@@ -144,6 +144,7 @@
   font-family: var(--font-editorial, serif);
   font-size: clamp(.86rem, 3cqw, .99rem);
   font-weight: 600;
+  text-wrap: balance;
 }
 .openingCaption small { color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .openingControls {
@@ -161,6 +162,7 @@
   gap: 2px;
 }
 .opening .openingControls .openingLanguages button {
+  flex: none;
   padding: 0 6px;
   min-height: 28px;
   border: 0;
@@ -170,6 +172,7 @@
   font: inherit;
   font-size: .75rem;
   line-height: 1.15;
+  white-space: nowrap;
   cursor: pointer;
 }
 .opening .openingControls .openingLanguages button:hover { color: var(--color-text, #182b3d); }
