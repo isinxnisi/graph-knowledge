@@ -133,27 +133,22 @@
 .openingPoster:hover .openingPlay { background: #fff; color: #124366; }
 .openingCaption {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
   padding: 6px 1px 0;
   line-height: 1.35;
-  overflow-wrap: anywhere;
 }
 .openingCaption strong {
+  flex: 1 1 0;
   min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-editorial, serif);
-  font-size: clamp(.78rem, 3cqw, .86rem);
+  font-size: clamp(.78rem, 3cqw, .84rem);
   font-weight: 400;
-  text-wrap: balance;
 }
-.openingTitleQuote {
-  display: inline-block;
-  max-inline-size: 100%;
-  vertical-align: top;
-  text-wrap: pretty;
-}
-.openingCaption small { color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.openingCaption small { flex: none; color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .openingControls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 110px) minmax(0, 1fr);

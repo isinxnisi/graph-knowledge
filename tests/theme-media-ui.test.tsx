@@ -116,16 +116,16 @@ it("navigates from the next thumbnail or keyboard and remembers each work's vide
  expect(screen.getByRole("button",{name:/English Film/})).toBeTruthy();
  expect(screen.getByRole("button",{name:"English",pressed:true})).toBeTruthy();
 });
-it("keeps quoted Japanese work names and title separators together in the opening title",()=>{
+it("keeps the complete opening title available when the visible caption is truncated",()=>{
  const title="「気骨のある漫画家は、いないのかね」――『アトム』から『PLUTO』へ";
  const titled={...film,editions:{...film.editions,ja:{...video,title}}};
  render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[titled]} language="ja" position={top} variant="opening"/>);
  const caption=document.querySelector("strong[lang='ja']")!;
  expect(caption.textContent).toBe(title);
- expect([...caption.querySelectorAll("span")].map(span=>span.textContent)).toEqual(["「気骨のある漫画家は、いないのかね」――","『アトム』","『PLUTO』"]);
+ expect(caption.getAttribute("title")).toBe(title);
  expect(screen.getByRole("button",{name:`動画を再生: ${title}`})).toBeTruthy();
  fireEvent.click(screen.getByRole("button",{name:"English"}));
- expect(screen.getByText("English Film").querySelector("span")).toBeNull();
+ expect(screen.getByText("English Film").getAttribute("title")).toBe("English Film");
 });
 it("keeps vertical gestures on the current work and does not play on a swipe",()=>{
  const second:MediaSlide={...film,id:"second",kind:"video",format:"landscape",

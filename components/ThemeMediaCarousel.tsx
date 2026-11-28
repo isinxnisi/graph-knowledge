@@ -103,13 +103,6 @@ function VideoDialog({edition,language,short,close}:{edition:VideoEdition;langua
     <YouTubeView key={edition.videoId} edition={edition} short={short} language={language}/>
   </dialog>;
 }
-function openingTitle(title: string, language: MediaLanguage) {
-  if (language !== "ja") return title;
-  return title.split(/((?:「[^」]+」|『[^』]+』)(?:[―—]{2,})?)/u).map((part, index) =>
-    index % 2 === 0 ? part : <span key={index} className={css.openingTitleQuote}>{part}</span>
-  );
-}
-
 function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSlide[];initial:number;query:string;language:MediaLanguage;preview:boolean;opening:boolean}){
   const [{index,direction},setSlide]=useState<{index:number;direction:"forward"|"backward"|null}>({index:initial,direction:null});
   const [editions,setEditions]=useState<Partial<Record<string,MediaLanguage>>>({}),[playing,setPlaying]=useState(false);
@@ -195,7 +188,7 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
             {artwork(<button type="button" className={css.openingPoster} data-short={short} aria-haspopup="dialog" aria-label={`${watchLabel}: ${e.title}`} onClick={start}>
               {thumbnail}<span className={css.openingPlay} aria-hidden="true">▶</span>
             </button>)}
-            <div className={css.openingCaption} aria-live="polite"><strong lang={l}>{openingTitle(e.title,l)}</strong>
+            <div className={css.openingCaption} aria-live="polite"><strong lang={l} title={e.title}>{e.title}</strong>
               <small>{!languages&&l!==language&&(en?"Japanese · ":"英語版 · ")}{short?"Shorts · ":""}{duration}</small>
             </div>
           </>}
