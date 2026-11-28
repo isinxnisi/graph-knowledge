@@ -140,7 +140,7 @@
   border-radius: 7px;
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
-.openingLanguages button {
+.opening .openingControls .openingLanguages button {
   padding: 0 8px;
   min-height: 24px;
   border: 0;
@@ -152,8 +152,8 @@
   line-height: 1.15;
   cursor: pointer;
 }
-.openingLanguages button:hover { color: var(--color-text, #182b3d); }
-.openingLanguages button[aria-pressed="true"] {
+.opening .openingControls .openingLanguages button:hover { color: var(--color-text, #182b3d); }
+.opening .openingControls .openingLanguages button[aria-pressed="true"] {
   background: var(--color-panel, #fffdf8);
   color: var(--color-text, #182b3d);
   box-shadow: 0 1px 2px #13243414;
@@ -167,11 +167,12 @@
   margin-inline: auto;
 }
 .openingLanguages + .openingDots { margin-inline-end: 0; }
-.openingDots button {
+.opening .openingControls .openingDots button {
   display: grid;
   place-items: center;
   width: 24px;
   height: 28px;
+  min-height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
