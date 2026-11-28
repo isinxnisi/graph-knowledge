@@ -88,7 +88,12 @@
   grid-row:auto;
   display:block;
 }
-.editorial .media {min-width:0;width:100%;}
+.editorial .media {
+  /* The lower half of the pager sits in the introduction's existing padding. */
+  --opening-pager-overhang:12px;
+  min-width:0;
+  width:100%;
+}
 
 @container (max-width:745px) {
   .hero.editorial {grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;}

@@ -66,13 +66,18 @@
   color: var(--color-text, #182b3d);
 }
 .openingLayout {
-  position: relative;
+  --opening-layout-width: min(96cqw, 25.5rem);
+  --opening-gap: 8px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  width: 96%;
-  max-width: 25.5rem;
+  column-gap: var(--opening-gap);
+  width: var(--opening-layout-width);
   margin-inline: auto;
+}
+.openingLayout[data-multiple="true"] {
+  --opening-next-width: clamp(42px, 15cqw, 60px);
+  --opening-slide-width: calc(var(--opening-layout-width) - var(--opening-gap) - var(--opening-next-width));
+  grid-template-columns: minmax(0, 1fr) var(--opening-next-width);
 }
 .openingMedia { min-width: 0; }
 .openingArtwork {
@@ -110,7 +115,7 @@
   object-fit: cover;
 }
 .openingPoster[data-short="true"] img { object-fit: contain; background: #ded6c6; }
-.openingPoster:focus-visible, .openingLanguages button:focus-visible, .openingDots button:focus-visible,
+.openingPoster:focus-visible, .openingDots button:focus-visible,
 .openingNext:focus-visible, .openingPrevious:focus-visible {
   outline: 2px solid var(--color-accent, #246c99);
   outline-offset: 2px;
@@ -149,55 +154,52 @@
   font-weight: 400;
 }
 .openingCaption small { flex: none; color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.openingControls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 110px) minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 1px 0 0;
-}
 .openingLanguages {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: start;
+  position: absolute;
+  inset-inline-start: 6px;
+  inset-block-end: 5px;
+  z-index: 2;
   display: inline-flex;
-  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: #142836ed;
 }
-.opening .openingControls .openingLanguages button {
+.opening .openingArtwork .openingLanguages button {
   flex: none;
-  padding: 0 6px;
-  min-height: 28px;
+  padding: 0 7px;
+  min-height: 24px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--color-muted, #426177);
+  color: #eef3f4;
   font: inherit;
-  font-size: .75rem;
+  font-size: .69rem;
   line-height: 1.15;
   white-space: nowrap;
   cursor: pointer;
 }
-.opening .openingControls .openingLanguages button:hover { color: var(--color-text, #182b3d); }
-.opening .openingControls .openingLanguages button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--color-accent, #246c99) 12%, transparent);
-  color: var(--color-accent, #246c99);
-  font-weight: 650;
+.opening .openingArtwork .openingLanguages button:hover,
+.opening .openingArtwork .openingLanguages button[aria-pressed="true"] {
+  background: #ffffff26;
+  color: #fff;
 }
+.opening .openingArtwork .openingLanguages button[aria-pressed="true"] { font-weight: 650; }
+.opening .openingArtwork .openingLanguages button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .openingDots {
-  grid-column: 2;
-  grid-row: 1;
+  grid-column: 1 / -1;
   justify-self: center;
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  max-width: min(110px, max(48px, calc(100cqw - 185px)));
+  max-inline-size: 100%;
+  margin-block-end: calc(-1 * var(--opening-pager-overhang, 0px));
 }
-.opening .openingControls .openingDots button {
+.opening .openingDots button {
   display: grid;
   place-items: center;
   width: 24px;
-  height: 28px;
-  min-height: 28px;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -208,19 +210,19 @@
 .openingDots button::before {
   content: "";
   grid-area: 1 / 1;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   box-sizing: border-box;
   border: 1px solid currentColor;
   border-radius: 50%;
 }
 .openingDots button:hover, .openingDots button[aria-current="true"] { color: var(--color-accent, #246c99); }
-.openingDots button[aria-current="true"]::before { width: 11px; height: 11px; }
+.openingDots button[aria-current="true"]::before { width: 10px; height: 10px; }
 .openingDots button[aria-current="true"]::after {
   content: "";
   grid-area: 1 / 1;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -252,8 +254,9 @@
   position: relative;
   width: 100%;
   min-height: 36px;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2 / 3;
   align-self: start;
+  margin-top: max(6px, calc(var(--opening-slide-width) * 9 / 32 - var(--opening-next-width) * 3 / 4));
   overflow: hidden;
   border-radius: 7px;
   background: color-mix(in srgb, var(--color-accent, #246c99) 7%, var(--color-panel, #fffdf8));
@@ -303,52 +306,35 @@
   z-index: 2;
 }
 .openingPrevious::after { transform: translateX(1px) rotate(-135deg); }
+.opening .openingLayout .openingNext[data-preview="true"] {
+  background: transparent;
+  border-color: transparent;
+  border-inline-start-color: #182b3d0f;
+}
+.openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
+/* The window reveals the start of a full-size landscape slide. */
+.openingNext[data-photo="false"] .nextArtwork {
+  inset-block: 50% auto;
+  inset-inline: 0 auto;
+  width: var(--opening-slide-width);
+  aspect-ratio: 16 / 9;
+  transform: translateY(-50%);
+}
+.openingNext[data-short="true"] .nextArtwork {
+  inset-block: 0;
+  inset-inline: 50% auto;
+  width: calc(var(--opening-next-width) * 27 / 32);
+  aspect-ratio: auto;
+  transform: translateX(-50%);
+}
 @container (min-width: 430px) {
   .openingLayout[data-multiple="true"] {
     --opening-next-width: clamp(100px, 23cqw, 128px);
+    --opening-gap: 10px;
     --opening-layout-width: min(96cqw, 35rem);
-    --opening-slide-width: calc(var(--opening-layout-width) - 10px - var(--opening-next-width));
-    max-width: 35rem;
-    grid-template-columns: minmax(0, 1fr) var(--opening-next-width);
-  }
-  .opening .openingLayout .openingNext {
-    aspect-ratio: 2 / 3;
-    margin-top: max(6px, calc(var(--opening-slide-width) * 9 / 32 - var(--opening-next-width) * 3 / 4));
-  }
-  .opening .openingLayout .openingNext[data-preview="true"] {
-    background: transparent;
-    border-color: transparent;
-    border-inline-start-color: #182b3d0f;
-  }
-  .openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
-  /* The window reveals the start of a full-size landscape slide. */
-  .openingNext[data-photo="false"] .nextArtwork {
-    inset-block: 50% auto;
-    inset-inline: 0 auto;
-    width: var(--opening-slide-width);
-    aspect-ratio: 16 / 9;
-    transform: translateY(-50%);
-  }
-  .openingNext[data-short="true"] .nextArtwork {
-    inset-block: 0;
-    inset-inline: 50% auto;
-    width: calc(var(--opening-next-width) * 27 / 32);
-    aspect-ratio: auto;
-    transform: translateX(-50%);
   }
 }
 @container (max-width: 429px) {
-  .openingLayout[data-multiple="true"] { --opening-next-width: clamp(76px, 28cqw, 96px); }
-  .opening .openingLayout .openingNext {
-    position: absolute;
-    inset-inline-end: 0;
-    inset-block-end: 0;
-    width: var(--opening-next-width);
-  }
   .nextGlyph { inset-inline-end: 4px; width: 23px; height: 23px; }
   .openingNext[data-short="true"] .nextArtwork img { object-fit: contain; }
-  .openingLayout[data-multiple="true"] .openingControls { min-height: calc(var(--opening-next-width) * 9 / 16 + 6px); }
-  .openingLayout[data-multiple="true"] .openingDots {
-    max-width: clamp(48px, calc(100cqw - 2 * var(--opening-next-width) - 22px), 110px);
-  }
 }

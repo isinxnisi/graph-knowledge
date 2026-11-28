@@ -132,13 +132,17 @@ it("keeps vertical gestures on the current work and does not play on a swipe",()
   editions:{ja:{...video,title:"Second film"}}};
  render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[film,second]} language="ja" position={top} variant="opening"/>);
  const play=screen.getByRole("button",{name:"動画を再生: Film"});
- const swipe=(endX:number,endY:number)=>{
+ const swipe=(endX:number,endY:number,target=play)=>{
   for(const [type,x,y] of [["pointerdown",220,75],["pointerup",endX,endY]] as const){
    const event=new MouseEvent(type,{bubbles:true,clientX:x,clientY:y});
    Object.defineProperties(event,{isPrimary:{value:true},pointerType:{value:"touch"},pointerId:{value:1}});
-   fireEvent(play,event);
+   fireEvent(target,event);
   }
  };
+ const english=screen.getByRole("button",{name:"English"});
+ expect(play.contains(english)).toBe(false);
+ swipe(110,80,english);
+ expect(screen.getByRole("button",{name:"スライド1を表示"}).getAttribute("aria-current")).toBe("true");
  swipe(215,160);
  expect(screen.getByRole("button",{name:"スライド1を表示"}).getAttribute("aria-current")).toBe("true");
  swipe(110,80);

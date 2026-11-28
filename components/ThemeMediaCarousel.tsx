@@ -146,7 +146,8 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
     const artwork=(content:ReactNode)=><div className={css.openingArtwork} onPointerDown={event=>{
       if(!event.isPrimary)return;
       suppressClick.current=false;
-      touch.current=next&&event.pointerType==="touch"?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
+      const onFrame=event.target instanceof Element&&event.target.closest(`.${css.openingFrame}`);
+      touch.current=next&&event.pointerType==="touch"&&onFrame?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
     }} onPointerCancel={()=>{touch.current=null;}} onPointerUp={event=>{
       const start=touch.current;
       if(!start||event.pointerId!==start.id)return;
@@ -167,6 +168,7 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
         if(previousIndex===0&&event.detail===0)nextControl.current?.focus();
         go(previousIndex,"backward");
       }}/>}
+      {languages}
     </div>;
     const dots=slides.length>1&&<nav className={css.openingDots} aria-label={en?"Choose media":"掲載素材を選ぶ"} onKeyDown={event=>{
       if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return;
@@ -192,7 +194,6 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
               <small>{!languages&&l!==language&&(en?"Japanese · ":"英語版 · ")}{short?"Shorts · ":""}{duration}</small>
             </div>
           </>}
-          {(languages||dots)&&<div className={css.openingControls}>{dots}{languages}</div>}
         </div>
         {next&&<button type="button" className={css.openingNext} data-photo={!!nextPhoto} data-short={next.kind==="video"&&next.format==="short"} data-preview={!!previewImage}
           ref={nextControl} aria-label={en?"Next slide":"次のスライド"} title={nextEdition?.title||nextPhoto?.alt} onClick={()=>go(nextIndex,"forward")}>
@@ -204,6 +205,7 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
           </span>}
           <span className={css.nextGlyph} aria-hidden="true"/>
         </button>}
+        {dots}
       </div>
       {dialog}
     </section>;
