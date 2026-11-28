@@ -179,7 +179,7 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
     </nav>;
     return <section className={css.opening} aria-label={en?"Theme media":"テーマの映像と画像"} aria-roledescription={en?"carousel":"カルーセル"}>
       <div className={css.openingLayout} data-multiple={!!next}>
-        <div className={css.openingCard}>
+        <div className={css.openingMedia}>
           {photo?<figure className={css.openingFigure}>
             {artwork(<Image unoptimized src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} style={{objectPosition:photo.focus}}/>)}
             <figcaption>{imageCredit}</figcaption>

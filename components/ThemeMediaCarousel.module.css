@@ -70,24 +70,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  max-width: 26rem;
+  width: 96%;
+  max-width: 25.5rem;
   margin-inline: auto;
 }
-.openingCard {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--color-panel, #fffdf8) 77%, transparent);
-}
-.openingArtwork { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
+.openingMedia { min-width: 0; }
+.openingArtwork { position: relative; overflow: hidden; border-radius: 8px; touch-action: pan-y pinch-zoom; }
 .openingFrame[data-direction="forward"] { --opening-enter: 9px; animation: openingEnter 180ms ease-out both; }
 .openingFrame[data-direction="backward"] { --opening-enter: -9px; animation: openingEnter 180ms ease-out both; }
 @keyframes openingEnter { from { opacity: .58; transform: translateX(var(--opening-enter)); } }
 @media (prefers-reduced-motion: reduce) {
   .openingFrame[data-direction] { animation: none; }
 }
-.opening .openingCard .openingPoster {
+.opening .openingMedia .openingPoster {
   position: relative;
   display: grid;
   place-items: center;
@@ -114,7 +109,7 @@
   outline: 2px solid var(--color-accent, #246c99);
   outline-offset: 2px;
 }
-.opening .openingCard .openingPoster:focus-visible,
+.opening .openingMedia .openingPoster:focus-visible,
 .opening .openingLayout .openingNext:focus-visible { outline-offset: -3px; }
 .openingPlay {
   display: grid;
@@ -135,11 +130,10 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 11px 0;
+  padding: 6px 1px 0;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.openingCaption:last-child { padding-bottom: 10px; }
 .openingCaption strong {
   font-family: var(--font-editorial, serif);
   font-size: clamp(.86rem, 3cqw, .99rem);
@@ -152,7 +146,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 110px) minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  padding: 3px 9px 5px;
+  padding: 1px 0 0;
 }
 .openingLanguages {
   grid-column: 3;
@@ -232,7 +226,7 @@
   background: #e9dfcc70;
 }
 .openingFigure figcaption {
-  padding: 7px 11px;
+  padding: 6px 1px 0;
   font-size: .83rem;
   color: var(--color-muted, #425568);
   overflow-wrap: anywhere;
@@ -304,8 +298,8 @@
 @container (min-width: 430px) {
   .openingLayout[data-multiple="true"] {
     --opening-next-width: clamp(100px, 23cqw, 128px);
-    --opening-layout-width: min(100cqw, 36rem);
-    max-width: 36rem;
+    --opening-layout-width: min(96cqw, 35rem);
+    max-width: 35rem;
     grid-template-columns: minmax(0, 1fr) var(--opening-next-width);
   }
   .opening .openingLayout .openingNext {
@@ -324,13 +318,13 @@
   .openingLayout[data-multiple="true"] { --opening-next-width: clamp(76px, 28cqw, 96px); }
   .opening .openingLayout .openingNext {
     position: absolute;
-    inset-inline-end: 8px;
-    inset-block-end: 6px;
+    inset-inline-end: 0;
+    inset-block-end: 0;
     width: var(--opening-next-width);
   }
   .nextGlyph { inset-inline-end: 4px; width: 23px; height: 23px; }
   .openingNext[data-short="true"] .nextArtwork img { object-fit: contain; }
-  .openingLayout[data-multiple="true"] .openingControls { min-height: calc(var(--opening-next-width) * 9 / 16 + 13px); }
+  .openingLayout[data-multiple="true"] .openingControls { min-height: calc(var(--opening-next-width) * 9 / 16 + 6px); }
   .openingLayout[data-multiple="true"] .openingDots {
     max-width: clamp(48px, calc(100cqw - 2 * var(--opening-next-width) - 22px), 110px);
   }
