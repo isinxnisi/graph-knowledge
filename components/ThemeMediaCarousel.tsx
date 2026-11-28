@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useId,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useId,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import Image from "next/image";
 import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
 import {positionKey,slidesAt,type MediaLanguage,type MediaPosition,type MediaSlide,type VideoEdition} from "../lib/domain/theme-media";
@@ -104,11 +104,18 @@ function VideoDialog({edition,language,short,close}:{edition:VideoEdition;langua
   </dialog>;
 }
 function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSlide[];initial:number;query:string;language:MediaLanguage;preview:boolean;opening:boolean}){
-  const [index,setIndex]=useState(initial),[editionChoice,setEdition]=useState<MediaLanguage>(),[playing,setPlaying]=useState(false);
+  const [{index,direction},setSlide]=useState<{index:number;direction:"forward"|"backward"|null}>({index:initial,direction:null});
+  const [editions,setEditions]=useState<Partial<Record<string,MediaLanguage>>>({}),[playing,setPlaying]=useState(false);
   const [broken,setBroken]=useState<Set<string>>(()=>new Set());
+  const touch=useRef<{id:number;x:number;y:number}|null>(null),suppressClick=useRef(false);
+  const nextControl=useRef<HTMLButtonElement>(null);
   const owner=useId(),en=language==="en",s=slides[index]??slides[0];
   useEffect(()=>{const stop=(e:Event)=>{if((e as CustomEvent).detail!==owner)setPlaying(false);};window.addEventListener("plunode-theme-play",stop);return ()=>window.removeEventListener("plunode-theme-play",stop);},[owner]);
-  const go=(next:number)=>{setIndex(next);setPlaying(false);setEdition(undefined);};
+  const go=(next:number,move:"forward"|"backward"=next>index?"forward":"backward")=>{
+    if(next===index)return;
+    setSlide({index:next,direction:move});setPlaying(false);
+  };
+  const editionChoice=editions[s.id];
   const l=s.kind==="video"?(editionChoice&&s.editions[editionChoice]?editionChoice:s.editions[language]?language:s.editions.ja?"ja":"en"):language;
   const e=s.kind==="video"?s.editions[l]:null;
   const start=()=>{window.dispatchEvent(new CustomEvent("plunode-theme-play",{detail:owner}));setPlaying(true);};
@@ -121,45 +128,83 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
   const short=s.kind==="video"&&s.format==="short";
   const dialog=e&&playing&&(opening||short)&&<VideoDialog edition={e} language={language} short={short} close={()=>setPlaying(false)}/>;
   const languages=s.kind==="video"&&s.editions.ja&&s.editions.en&&<div className={opening?css.openingLanguages:css.languages} role="group" aria-label={en?"Video language":"動画の言語"}>
-    {(["ja","en"] as const).map(k=><button key={k} type="button" lang={k} aria-pressed={k===l} onClick={()=>{setEdition(k);setPlaying(false);}}>{k==="ja"?"日本語":"English"}</button>)}
+    {(["ja","en"] as const).map(k=><button key={k} type="button" lang={k} aria-pressed={k===l} onClick={()=>{
+      if(k===l)return;
+      setEditions(current=>({...current,[s.id]:k}));
+      setPlaying(false);
+    }}>{k==="ja"?"日本語":"English"}</button>)}
   </div>;
   const photo=s.kind==="image"?s.image:null;
   const imageCredit=photo&&<>{[photo.caption,photo.credit].filter(Boolean).join(" · ")} {photo.sourceUrl&&<a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">{en?"Source":"出典"}</a>} {photo.termsUrl&&<a href={photo.termsUrl} target="_blank" rel="noopener noreferrer">{en?"Usage terms":"利用条件"}</a>}</>;
-  const nextIndex=(index+1)%slides.length;
+  const nextIndex=(index+1)%slides.length,previousIndex=(index+slides.length-1)%slides.length;
   if(opening){
     const next=slides.length>1?slides[nextIndex]:undefined;
     const nextPhoto=next?.kind==="image"?next.image:null;
-    const nextPoster=next?.kind==="video"?poster(next.editions[language]??next.editions.ja??next.editions.en):undefined;
-    const peek=nextPhoto?.src??nextPoster??"";
-    const dots=slides.length>1&&<nav className={css.openingDots} aria-label={en?"Choose media":"掲載素材を選ぶ"}>
+    const nextEdition=next?.kind==="video"?next.editions[language]??next.editions.ja??next.editions.en:undefined;
+    const nextImage=nextPhoto?.src??poster(nextEdition);
+    const artwork=(content:ReactNode)=><div className={css.openingArtwork} onPointerDown={event=>{
+      if(!event.isPrimary)return;
+      suppressClick.current=false;
+      touch.current=next&&event.pointerType==="touch"?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
+    }} onPointerCancel={()=>{touch.current=null;}} onPointerUp={event=>{
+      const start=touch.current;
+      if(!start||event.pointerId!==start.id)return;
+      touch.current=null;
+      const dx=event.clientX-start.x,dy=event.clientY-start.y;
+      if(Math.abs(dx)<42||Math.abs(dx)<1.35*Math.abs(dy))return;
+      suppressClick.current=true;
+      const forward=dx<0;
+      go(forward?nextIndex:previousIndex,forward?"forward":"backward");
+    }} onClickCapture={event=>{
+      if(!suppressClick.current||event.detail===0)return;
+      suppressClick.current=false;
+      event.preventDefault();
+      event.stopPropagation();
+    }}>
+      <div key={s.id} className={css.openingFrame} data-direction={direction??undefined}>{content}</div>
+      {index>0&&<button type="button" className={css.openingPrevious} aria-label={en?"Previous slide":"前のスライド"} onClick={event=>{
+        if(previousIndex===0&&event.detail===0)nextControl.current?.focus();
+        go(previousIndex,"backward");
+      }}/>}
+    </div>;
+    const dots=slides.length>1&&<nav className={css.openingDots} aria-label={en?"Choose media":"掲載素材を選ぶ"} onKeyDown={event=>{
+      if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return;
+      event.preventDefault();
+      const next=event.key==="ArrowRight"?nextIndex:previousIndex;
+      go(next,event.key==="ArrowRight"?"forward":"backward");
+      event.currentTarget.querySelectorAll("button")[next]?.focus();
+    }}>
       {slides.map((slide,i)=><button key={slide.id} type="button" aria-current={i===index?"true":undefined}
         aria-label={en?`Show slide ${i+1}`:`スライド${i+1}を表示`} onClick={()=>{if(i!==index)go(i);}}/>)}
     </nav>;
     return <section className={css.opening} aria-label={en?"Theme media":"テーマの映像と画像"} aria-roledescription={en?"carousel":"カルーセル"}>
-      <div className={css.openingLayout} data-peek={!!peek}>
-        <div className={css.openingVisual}>
+      <div className={css.openingLayout} data-multiple={!!next}>
+        <div className={css.openingCard}>
           {photo?<figure className={css.openingFigure}>
-            <Image unoptimized src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} style={{objectPosition:photo.focus}}/>
+            {artwork(<Image unoptimized src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} style={{objectPosition:photo.focus}}/>)}
             <figcaption>{imageCredit}</figcaption>
           </figure>:e&&<>
-            <button type="button" className={css.openingPoster} data-short={short} aria-haspopup="dialog" aria-label={`${watchLabel}: ${e.title}`} onClick={start}>
+            {artwork(<button type="button" className={css.openingPoster} data-short={short} aria-haspopup="dialog" aria-label={`${watchLabel}: ${e.title}`} onClick={start}>
               {thumbnail}<span className={css.openingPlay} aria-hidden="true">▶</span>
-            </button>
-            <div className={css.openingCaption}><strong lang={l}>{e.title}</strong>
+            </button>)}
+            <div className={css.openingCaption} aria-live="polite"><strong lang={l}>{e.title}</strong>
               <small>{!languages&&l!==language&&(en?"Japanese · ":"英語版 · ")}{short?"Shorts · ":""}{duration}</small>
             </div>
           </>}
-          {(languages||dots)&&<div className={css.openingControls}>{languages}{dots}</div>}
+          {(languages||dots)&&<div className={css.openingControls}>{dots}{languages}</div>}
         </div>
-        {peek&&<div className={css.openingPeek} aria-hidden="true">
-          {!broken.has(peek)&&<Image unoptimized src={peek} width={nextPhoto?.width??480} height={nextPhoto?.height??360} alt="" style={{objectPosition:nextPhoto?.focus}} onError={()=>markBroken(peek)}/>}
-        </div>}
+        {next&&<button type="button" className={css.openingNext} data-photo={!!nextPhoto} data-short={next.kind==="video"&&next.format==="short"}
+          ref={nextControl} aria-label={en?"Next slide":"次のスライド"} title={nextEdition?.title||nextPhoto?.alt} onClick={()=>go(nextIndex,"forward")}>
+          {nextImage&&!broken.has(nextImage)&&<Image unoptimized src={nextImage} width={nextPhoto?.width??480} height={nextPhoto?.height??360}
+            alt="" onError={()=>markBroken(nextImage)}/>}
+          <span aria-hidden="true"/>
+        </button>}
       </div>
       {dialog}
     </section>;
   }
   const navigation=slides.length>1&&<nav aria-label={en?"Media navigation":"メディアを送る"} className={css.nav}>
-    <button type="button" aria-label={en?"Previous slide":"前のスライド"} onClick={()=>go((index+slides.length-1)%slides.length)}>←</button>
+    <button type="button" aria-label={en?"Previous slide":"前のスライド"} onClick={()=>go(previousIndex)}>←</button>
     <span aria-live="polite">{index+1} / {slides.length}</span>
     <button type="button" aria-label={en?"Next slide":"次のスライド"} onClick={()=>go(nextIndex)}>→</button>
   </nav>;

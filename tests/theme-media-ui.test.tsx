@@ -84,14 +84,8 @@ it("keeps the playback viewport mounted while connecting, playing, and reporting
  fireEvent.click(screen.getByRole("button",{name:"閉じる"}));
  expect(destroyed).toHaveBeenCalledOnce();
 });
-it("uses the next selected image as the opening peek and shows its credit when selected",()=>{
- const rendered=render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[film,image]} language="ja" position={top} variant="opening"/>);
- const peek=rendered.container.querySelector('div[aria-hidden="true"] img[alt=""]')!;
- const reserved=peek.parentElement!;
- expect(peek.getAttribute("src")).toContain("/theme-assets/img.png");
- fireEvent.error(peek);
- expect(reserved.parentElement?.getAttribute("data-peek")).toBe("true");
- expect(reserved.querySelector("img")).toBeNull();
+it("navigates from the next thumbnail or keyboard and remembers each work's video language",()=>{
+ render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[film,image]} language="ja" position={top} variant="opening"/>);
  expect(screen.queryByAltText("Artifact")).toBeNull();
  const first=screen.getByRole("button",{name:"スライド1を表示"});
  const second=screen.getByRole("button",{name:"スライド2を表示"});
@@ -99,13 +93,41 @@ it("uses the next selected image as the opening peek and shows its credit when s
  fireEvent.click(screen.getByRole("button",{name:"English"}));
  expect(screen.getByRole("button",{name:/English Film/})).toBeTruthy();
  expect(first.getAttribute("aria-current")).toBe("true");
- fireEvent.click(second);
+ const next=screen.getByRole("button",{name:"次のスライド"});
+ expect(next.querySelector("img")?.getAttribute("src")).toContain("/theme-assets/img.png");
+ fireEvent.click(next);
  expect(second.getAttribute("aria-current")).toBe("true");
+ fireEvent.click(screen.getByRole("button",{name:"前のスライド"}));
+ expect(screen.getByRole("button",{name:"English",pressed:true})).toBeTruthy();
+ first.focus();
+ fireEvent.keyDown(first,{key:"ArrowRight"});
+ expect(second.getAttribute("aria-current")).toBe("true");
+ expect(document.activeElement).toBe(second);
  expect(first.hasAttribute("aria-current")).toBe(false);
  expect(screen.getByAltText("Artifact")).toBeTruthy();
  expect(screen.getByText(/Museum/)).toBeTruthy();
  expect(screen.getByRole("link",{name:"出典"}).getAttribute("href")).toBe("https://example.com/source");
  expect(screen.getByRole("link",{name:"利用条件"}).getAttribute("href")).toBe("https://example.com/terms");
  fireEvent.click(first);
- expect(screen.getByRole("button",{name:"動画を再生: Film"})).toBeTruthy();
+ expect(screen.getByRole("button",{name:/English Film/})).toBeTruthy();
+ expect(screen.getByRole("button",{name:"English",pressed:true})).toBeTruthy();
+});
+it("keeps vertical gestures on the current work and does not play on a swipe",()=>{
+ const second:MediaSlide={...film,id:"second",kind:"video",format:"landscape",
+  editions:{ja:{...video,title:"Second film"}}};
+ render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[film,second]} language="ja" position={top} variant="opening"/>);
+ const play=screen.getByRole("button",{name:"動画を再生: Film"});
+ const swipe=(endX:number,endY:number)=>{
+  for(const [type,x,y] of [["pointerdown",220,75],["pointerup",endX,endY]] as const){
+   const event=new MouseEvent(type,{bubbles:true,clientX:x,clientY:y});
+   Object.defineProperties(event,{isPrimary:{value:true},pointerType:{value:"touch"},pointerId:{value:1}});
+   fireEvent(play,event);
+  }
+ };
+ swipe(215,160);
+ expect(screen.getByRole("button",{name:"スライド1を表示"}).getAttribute("aria-current")).toBe("true");
+ swipe(110,80);
+ expect(screen.getByRole("button",{name:"スライド2を表示"}).getAttribute("aria-current")).toBe("true");
+ fireEvent.click(screen.getByRole("button",{name:"動画を再生: Second film"}),{detail:1});
+ expect(screen.queryByRole("dialog")).toBeNull();
 });
