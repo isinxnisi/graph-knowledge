@@ -195,9 +195,11 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
         </div>
         {next&&<button type="button" className={css.openingNext} data-photo={!!nextPhoto} data-short={next.kind==="video"&&next.format==="short"}
           ref={nextControl} aria-label={en?"Next slide":"次のスライド"} title={nextEdition?.title||nextPhoto?.alt} onClick={()=>go(nextIndex,"forward")}>
-          {nextImage&&!broken.has(nextImage)&&<Image unoptimized src={nextImage} width={nextPhoto?.width??480} height={nextPhoto?.height??360}
-            alt="" onError={()=>markBroken(nextImage)}/>}
-          <span aria-hidden="true"/>
+          {nextImage&&!broken.has(nextImage)&&<span className={css.nextArtwork}>
+            <Image unoptimized src={nextImage} width={nextPhoto?.width??480} height={nextPhoto?.height??360}
+              alt="" style={{objectPosition:nextPhoto?.focus}} onError={()=>markBroken(nextImage)}/>
+          </span>}
+          <span className={css.nextGlyph} aria-hidden="true"/>
         </button>}
       </div>
       {dialog}

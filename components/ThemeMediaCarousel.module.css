@@ -256,15 +256,15 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--color-accent, #246c99) 7%, var(--color-panel, #fffdf8));
 }
-.openingNext img {
+.nextArtwork { position: absolute; inset: 0; overflow: hidden; }
+.nextArtwork img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.openingNext[data-photo="true"] img, .openingNext[data-short="true"] img { object-fit: contain; }
-.openingNext span, .opening .openingArtwork .openingPrevious {
+.nextGlyph, .opening .openingArtwork .openingPrevious {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -272,7 +272,7 @@
   background: #fffffff2;
   box-shadow: 0 1px 6px #142b4550;
 }
-.openingNext span {
+.nextGlyph {
   position: absolute;
   inset-inline-end: 5px;
   width: 27px;
@@ -281,8 +281,8 @@
   transform: translateY(-50%);
 }
 .opening .openingLayout .openingNext:hover:not(:disabled) { border-color: var(--color-accent, #246c99); }
-.openingNext:hover span { background: #fff; }
-.openingNext span::after, .openingPrevious::after {
+.openingNext:hover .nextGlyph { background: #fff; }
+.nextGlyph::after, .openingPrevious::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -303,23 +303,36 @@
 .openingPrevious::after { transform: translateX(1px) rotate(-135deg); }
 @container (min-width: 430px) {
   .openingLayout[data-multiple="true"] {
-    --opening-next-width: clamp(76px, 18cqw, 104px);
-    --opening-layout-width: min(100cqw, 34rem);
-    max-width: 34rem;
+    --opening-next-width: clamp(100px, 23cqw, 128px);
+    --opening-layout-width: min(100cqw, 36rem);
+    max-width: 36rem;
     grid-template-columns: minmax(0, 1fr) var(--opening-next-width);
   }
   .opening .openingLayout .openingNext {
-    margin-top: calc((var(--opening-layout-width) - 10px - 2 * var(--opening-next-width)) * 9 / 32);
+    aspect-ratio: 2 / 3;
+    margin-top: max(6px, calc((var(--opening-layout-width) - 10px - var(--opening-next-width)) * 9 / 32 - var(--opening-next-width) * 3 / 4));
   }
+  /* Frame the video first, so the side preview crops the artwork rather than its thumbnail padding. */
+  .openingNext[data-photo="false"] .nextArtwork {
+    inset-inline: 50% auto;
+    width: calc(var(--opening-next-width) * 8 / 3);
+    transform: translateX(-50%);
+  }
+  .openingNext[data-short="true"] .nextArtwork { width: calc(var(--opening-next-width) * 27 / 32); }
 }
 @container (max-width: 429px) {
+  .openingLayout[data-multiple="true"] { --opening-next-width: clamp(76px, 28cqw, 96px); }
   .opening .openingLayout .openingNext {
     position: absolute;
     inset-inline-end: 8px;
     inset-block-end: 6px;
-    width: 65px;
+    width: var(--opening-next-width);
   }
-  .openingNext span { inset-inline-end: 3px; width: 21px; height: 21px; }
-  .openingLayout[data-multiple="true"] .openingControls { min-height: 48px; }
+  .nextGlyph { inset-inline-end: 4px; width: 23px; height: 23px; }
+  .openingNext[data-short="true"] .nextArtwork img { object-fit: contain; }
+  .openingLayout[data-multiple="true"] .openingControls { min-height: calc(var(--opening-next-width) * 9 / 16 + 13px); }
+  .openingLayout[data-multiple="true"] .openingDots {
+    max-width: clamp(48px, calc(100cqw - 2 * var(--opening-next-width) - 22px), 110px);
+  }
   .openingLayout[data-multiple="true"] .openingLanguages { grid-column: 1; justify-self: start; }
 }
