@@ -135,7 +135,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 6px 1px 0;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -144,13 +144,14 @@
   min-inline-size: 0;
   font-family: var(--font-editorial, serif);
   font-size: clamp(.78rem, 3cqw, .86rem);
-  font-weight: 600;
+  font-weight: 400;
   text-wrap: balance;
 }
 .openingTitleQuote {
   display: inline-block;
   max-inline-size: 100%;
   vertical-align: top;
+  text-wrap: pretty;
 }
 .openingCaption small { color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .openingControls {
@@ -161,9 +162,9 @@
   padding: 1px 0 0;
 }
 .openingLanguages {
-  grid-column: 3;
+  grid-column: 1;
   grid-row: 1;
-  justify-self: end;
+  justify-self: start;
   display: inline-flex;
   gap: 2px;
 }
@@ -287,8 +288,7 @@
   transform: translateY(-50%);
   z-index: 1;
 }
-.opening .openingLayout .openingNext:hover:not(:disabled) { border-color: var(--color-accent, #246c99); }
-.openingNext:hover .nextGlyph { background: #fff; }
+.openingNext:hover .nextGlyph { background: #fff; color: #124366; }
 .nextGlyph::after, .openingPrevious::after {
   content: "";
   width: 7px;
@@ -325,15 +325,6 @@
     border-color: transparent;
   }
   .openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
-  .openingNext .nextViewport::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    width: 5px;
-    background: linear-gradient(to right, #182b3d21, transparent);
-    pointer-events: none;
-  }
   /* The window reveals the start of a full-size landscape slide. */
   .openingNext[data-photo="false"] .nextArtwork {
     inset-block: 50% auto;
@@ -364,5 +355,4 @@
   .openingLayout[data-multiple="true"] .openingDots {
     max-width: clamp(48px, calc(100cqw - 2 * var(--opening-next-width) - 22px), 110px);
   }
-  .openingLayout[data-multiple="true"] .openingLanguages { grid-column: 1; justify-self: start; }
 }

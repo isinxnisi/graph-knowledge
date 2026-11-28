@@ -116,13 +116,13 @@ it("navigates from the next thumbnail or keyboard and remembers each work's vide
  expect(screen.getByRole("button",{name:/English Film/})).toBeTruthy();
  expect(screen.getByRole("button",{name:"English",pressed:true})).toBeTruthy();
 });
-it("keeps quoted Japanese work names together in the opening title",()=>{
- const title="二本の角を追って。『鉄腕アトム』から『PLUTO』へ";
+it("keeps quoted Japanese work names and title separators together in the opening title",()=>{
+ const title="「気骨のある漫画家は、いないのかね」――『アトム』から『PLUTO』へ";
  const titled={...film,editions:{...film.editions,ja:{...video,title}}};
  render(<ThemeMediaCarousel query="themeId=theme&revision=1" slides={[titled]} language="ja" position={top} variant="opening"/>);
  const caption=document.querySelector("strong[lang='ja']")!;
  expect(caption.textContent).toBe(title);
- expect([...caption.querySelectorAll("span")].map(span=>span.textContent)).toEqual(["『鉄腕アトム』","『PLUTO』"]);
+ expect([...caption.querySelectorAll("span")].map(span=>span.textContent)).toEqual(["「気骨のある漫画家は、いないのかね」――","『アトム』","『PLUTO』"]);
  expect(screen.getByRole("button",{name:`動画を再生: ${title}`})).toBeTruthy();
  fireEvent.click(screen.getByRole("button",{name:"English"}));
  expect(screen.getByText("English Film").querySelector("span")).toBeNull();

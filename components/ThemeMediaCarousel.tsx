@@ -105,7 +105,7 @@ function VideoDialog({edition,language,short,close}:{edition:VideoEdition;langua
 }
 function openingTitle(title: string, language: MediaLanguage) {
   if (language !== "ja") return title;
-  return title.split(/(「[^」]+」|『[^』]+』)/u).map((part, index) =>
+  return title.split(/((?:「[^」]+」|『[^』]+』)(?:[―—]{2,})?)/u).map((part, index) =>
     index % 2 === 0 ? part : <span key={index} className={css.openingTitleQuote}>{part}</span>
   );
 }
