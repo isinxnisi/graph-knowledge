@@ -323,6 +323,7 @@
   .opening .openingLayout .openingNext[data-preview="true"] {
     background: transparent;
     border-color: transparent;
+    border-inline-start-color: #182b3d0f;
   }
   .openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
   /* The window reveals the start of a full-size landscape slide. */
