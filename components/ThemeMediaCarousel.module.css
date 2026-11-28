@@ -75,7 +75,13 @@
   margin-inline: auto;
 }
 .openingMedia { min-width: 0; }
-.openingArtwork { position: relative; overflow: hidden; border-radius: 8px; touch-action: pan-y pinch-zoom; }
+.openingArtwork {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #182b3d12, 0 2px 6px #182b3d16;
+  touch-action: pan-y pinch-zoom;
+}
 .openingFrame[data-direction="forward"] { --opening-enter: 9px; animation: openingEnter 180ms ease-out both; }
 .openingFrame[data-direction="backward"] { --opening-enter: -9px; animation: openingEnter 180ms ease-out both; }
 @keyframes openingEnter { from { opacity: .58; transform: translateX(var(--opening-enter)); } }
@@ -135,10 +141,16 @@
   overflow-wrap: anywhere;
 }
 .openingCaption strong {
+  min-inline-size: 0;
   font-family: var(--font-editorial, serif);
-  font-size: clamp(.86rem, 3cqw, .99rem);
+  font-size: clamp(.78rem, 3cqw, .86rem);
   font-weight: 600;
   text-wrap: balance;
+}
+.openingTitleQuote {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: top;
 }
 .openingCaption small { color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .openingControls {
@@ -313,6 +325,15 @@
     border-color: transparent;
   }
   .openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
+  .openingNext .nextViewport::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 5px;
+    background: linear-gradient(to right, #182b3d21, transparent);
+    pointer-events: none;
+  }
   /* The window reveals the start of a full-size landscape slide. */
   .openingNext[data-photo="false"] .nextArtwork {
     inset-block: 50% auto;
