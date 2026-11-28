@@ -162,7 +162,7 @@
   display: inline-flex;
   padding: 2px;
   border-radius: 6px;
-  background: #142836ed;
+  background: #efe9dbb8;
 }
 .opening .openingArtwork .openingLanguages button {
   flex: none;
@@ -171,20 +171,21 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #eef3f4;
+  color: #263a45;
   font: inherit;
   font-size: .69rem;
+  font-weight: 500;
   line-height: 1.15;
   white-space: nowrap;
   cursor: pointer;
 }
-.opening .openingArtwork .openingLanguages button:hover,
+.opening .openingArtwork .openingLanguages button:hover { background: #263a450d; }
 .opening .openingArtwork .openingLanguages button[aria-pressed="true"] {
-  background: #ffffff26;
-  color: #fff;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
-.opening .openingArtwork .openingLanguages button[aria-pressed="true"] { font-weight: 650; }
-.opening .openingArtwork .openingLanguages button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.opening .openingArtwork .openingLanguages button:focus-visible { outline: 2px solid #2b4a58; outline-offset: -2px; }
 .openingDots {
   grid-column: 1 / -1;
   justify-self: center;
