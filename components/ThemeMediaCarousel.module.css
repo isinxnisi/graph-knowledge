@@ -308,11 +308,14 @@
   }
   /* Frame the video first, so the side preview crops the artwork rather than its thumbnail padding. */
   .openingNext[data-photo="false"] .nextArtwork {
-    inset-inline: 50% auto;
+    inset-inline: 0 auto;
     width: calc(var(--opening-next-width) * 8 / 3);
+  }
+  .openingNext[data-short="true"] .nextArtwork {
+    inset-inline: 50% auto;
+    width: calc(var(--opening-next-width) * 27 / 32);
     transform: translateX(-50%);
   }
-  .openingNext[data-short="true"] .nextArtwork { width: calc(var(--opening-next-width) * 27 / 32); }
 }
 @container (max-width: 429px) {
   .openingLayout[data-multiple="true"] { --opening-next-width: clamp(76px, 28cqw, 96px); }
