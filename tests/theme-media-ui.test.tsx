@@ -94,7 +94,11 @@ it("navigates from the next thumbnail or keyboard and remembers each work's vide
  expect(screen.getByRole("button",{name:/English Film/})).toBeTruthy();
  expect(first.getAttribute("aria-current")).toBe("true");
  const next=screen.getByRole("button",{name:"次のスライド"});
- expect(next.querySelector("img")?.getAttribute("src")).toContain("/theme-assets/img.png");
+ const preview=next.querySelector("img")!;
+ expect(preview.getAttribute("src")).toContain("/theme-assets/img.png");
+ fireEvent.error(preview);
+ expect(screen.getByRole("button",{name:"次のスライド"})).toBe(next);
+ expect(next.getAttribute("data-preview")).toBe("false");
  fireEvent.click(next);
  expect(second.getAttribute("aria-current")).toBe("true");
  fireEvent.click(screen.getByRole("button",{name:"前のスライド"}));

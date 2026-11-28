@@ -250,7 +250,7 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--color-accent, #246c99) 7%, var(--color-panel, #fffdf8));
 }
-.nextArtwork { position: absolute; inset: 0; overflow: hidden; }
+.nextViewport, .nextArtwork { position: absolute; inset: 0; overflow: hidden; }
 .nextArtwork img {
   position: absolute;
   inset: 0;
@@ -273,6 +273,7 @@
   height: 27px;
   inset-block-start: 50%;
   transform: translateY(-50%);
+  z-index: 1;
 }
 .opening .openingLayout .openingNext:hover:not(:disabled) { border-color: var(--color-accent, #246c99); }
 .openingNext:hover .nextGlyph { background: #fff; }
@@ -299,21 +300,32 @@
   .openingLayout[data-multiple="true"] {
     --opening-next-width: clamp(100px, 23cqw, 128px);
     --opening-layout-width: min(96cqw, 35rem);
+    --opening-slide-width: calc(var(--opening-layout-width) - 10px - var(--opening-next-width));
     max-width: 35rem;
     grid-template-columns: minmax(0, 1fr) var(--opening-next-width);
   }
   .opening .openingLayout .openingNext {
     aspect-ratio: 2 / 3;
-    margin-top: max(6px, calc((var(--opening-layout-width) - 10px - var(--opening-next-width)) * 9 / 32 - var(--opening-next-width) * 3 / 4));
+    margin-top: max(6px, calc(var(--opening-slide-width) * 9 / 32 - var(--opening-next-width) * 3 / 4));
   }
-  /* Frame the video first, so the side preview crops the artwork rather than its thumbnail padding. */
+  .opening .openingLayout .openingNext[data-preview="true"] {
+    background: transparent;
+    border-color: transparent;
+  }
+  .openingNext .nextViewport { mask-image: linear-gradient(to right, #000 76%, transparent); }
+  /* The window reveals the start of a full-size landscape slide. */
   .openingNext[data-photo="false"] .nextArtwork {
+    inset-block: 50% auto;
     inset-inline: 0 auto;
-    width: calc(var(--opening-next-width) * 8 / 3);
+    width: var(--opening-slide-width);
+    aspect-ratio: 16 / 9;
+    transform: translateY(-50%);
   }
   .openingNext[data-short="true"] .nextArtwork {
+    inset-block: 0;
     inset-inline: 50% auto;
     width: calc(var(--opening-next-width) * 27 / 32);
+    aspect-ratio: auto;
     transform: translateX(-50%);
   }
 }

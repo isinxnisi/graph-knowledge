@@ -142,6 +142,7 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
     const nextPhoto=next?.kind==="image"?next.image:null;
     const nextEdition=next?.kind==="video"?next.editions[language]??next.editions.ja??next.editions.en:undefined;
     const nextImage=nextPhoto?.src??poster(nextEdition);
+    const previewImage=nextImage&&!broken.has(nextImage)?nextImage:undefined;
     const artwork=(content:ReactNode)=><div className={css.openingArtwork} onPointerDown={event=>{
       if(!event.isPrimary)return;
       suppressClick.current=false;
@@ -193,11 +194,13 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
           </>}
           {(languages||dots)&&<div className={css.openingControls}>{dots}{languages}</div>}
         </div>
-        {next&&<button type="button" className={css.openingNext} data-photo={!!nextPhoto} data-short={next.kind==="video"&&next.format==="short"}
+        {next&&<button type="button" className={css.openingNext} data-photo={!!nextPhoto} data-short={next.kind==="video"&&next.format==="short"} data-preview={!!previewImage}
           ref={nextControl} aria-label={en?"Next slide":"次のスライド"} title={nextEdition?.title||nextPhoto?.alt} onClick={()=>go(nextIndex,"forward")}>
-          {nextImage&&!broken.has(nextImage)&&<span className={css.nextArtwork}>
-            <Image unoptimized src={nextImage} width={nextPhoto?.width??480} height={nextPhoto?.height??360}
-              alt="" style={{objectPosition:nextPhoto?.focus}} onError={()=>markBroken(nextImage)}/>
+          {previewImage&&<span className={css.nextViewport}>
+            <span className={css.nextArtwork}>
+              <Image unoptimized src={previewImage} width={nextPhoto?.width??480} height={nextPhoto?.height??360}
+                alt="" style={{objectPosition:nextPhoto?.focus}} onError={()=>markBroken(previewImage)}/>
+            </span>
           </span>}
           <span className={css.nextGlyph} aria-hidden="true"/>
         </button>}
