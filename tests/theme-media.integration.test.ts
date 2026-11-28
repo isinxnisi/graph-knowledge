@@ -3,6 +3,7 @@ import {Pool} from "pg";
 import {randomUUID} from "node:crypto";
 import {migrateMemberDatabase} from "../lib/server/member/migrate";
 import {operateThemeMedia,publicThemeMedia} from "../lib/server/theme-media-http";
+import {withPublishedThemeMedia} from "../lib/server/published-theme-media";
 import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
 import type {MediaSlot} from "../lib/domain/theme-media";
 const fixture=vi.hoisted(()=>({reader:vi.fn(),videos:vi.fn(),operator:vi.fn(),runtime:vi.fn()}));
@@ -23,6 +24,27 @@ const getPublic=()=>publicThemeMedia(new Request(origin+"/api/knowledge/theme-me
 function publication(revision:number):KnowledgeThemeRead{
   return {theme:{id:"theme",revision,content:{title:"Fixture",description:"",reading:[]}},snapshot:{entities:[],records:[{id:"record",revision:1,content:{assertion:"Record",times:[]}}]},records:[]} as unknown as KnowledgeThemeRead;
 }
+it("serves localized media and its poster on a public revision with untranslated text",async()=>{
+  const read=publication(2);
+  const query=vi.fn().mockResolvedValue({rows:[{generation:1,slots:[slot]}]});
+  fixture.runtime.mockReturnValue({pool:{query}});
+  fixture.reader.mockResolvedValueOnce(read);
+  const english={title:"English",videoId:"twoVideo002",privacy:"unlisted",duration:20,thumbnail:"https://i.ytimg.com/example.jpg"};
+  fixture.videos.mockResolvedValue(new Map([["en:twoVideo002",english]]));
+  const bundled=await withPublishedThemeMedia(read,"en");
+  expect(bundled.publishedMedia).toMatchObject({language:"en",slides:[{id:"film",editions:{en:english}}]});
+  const request=new Request(origin+"/api/knowledge/theme-media/poster?themeId=theme&revision=2&language=en&id=twoVideo002");
+  const fetchPoster=vi.fn().mockResolvedValue(new Response("image",{headers:{"Content-Type":"image/jpeg"}}));
+  vi.stubGlobal("fetch",fetchPoster);
+  try{
+    expect((await publicThemeMedia(request,true)).status).toBe(200);
+    expect(fixture.reader).toHaveBeenLastCalledWith({themeId:"theme",revision:2,language:"en"},{localeEdition:true});
+    fixture.reader.mockRejectedValueOnce(Object.assign(Error("Not public"),{status:404}));
+    expect((await publicThemeMedia(request,true)).status).toBe(404);
+    expect(fetchPoster).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(2);
+  }finally{vi.unstubAllGlobals();}
+});
 // Only run against a disposable localhost database explicitly named for this suite.
 const testUrl=process.env.THEME_MEDIA_TEST_DATABASE;
 it.skipIf(!testUrl)("persists exactly once, protects competing operators, serves pinned editions and can detach old media",async()=>{

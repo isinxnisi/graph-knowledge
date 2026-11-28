@@ -120,19 +120,21 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
   const duration=e&&`${Math.floor(e.duration/60)}:${String(Math.floor(e.duration%60)).padStart(2,"0")}`;
   const short=s.kind==="video"&&s.format==="short";
   const dialog=e&&playing&&(opening||short)&&<VideoDialog edition={e} language={language} short={short} close={()=>setPlaying(false)}/>;
-  const languages=s.kind==="video"&&s.editions.ja&&s.editions.en&&<div className={css.languages} aria-label={en?"Video language":"動画の言語"}>{(["ja","en"] as const).map(k=><button key={k} lang={k} aria-pressed={k===l} onClick={()=>{setEdition(k);setPlaying(false);}}>{k==="ja"?"日本語":"English"}</button>)}</div>;
+  const languages=s.kind==="video"&&s.editions.ja&&s.editions.en&&<div className={opening?css.openingLanguages:css.languages} role="group" aria-label={en?"Video language":"動画の言語"}>
+    {(["ja","en"] as const).map(k=><button key={k} type="button" lang={k} aria-pressed={k===l} onClick={()=>{setEdition(k);setPlaying(false);}}>{k==="ja"?"日本語":"English"}</button>)}
+  </div>;
   const photo=s.kind==="image"?s.image:null;
   const imageCredit=photo&&<>{[photo.caption,photo.credit].filter(Boolean).join(" · ")} {photo.sourceUrl&&<a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">{en?"Source":"出典"}</a>} {photo.termsUrl&&<a href={photo.termsUrl} target="_blank" rel="noopener noreferrer">{en?"Usage terms":"利用条件"}</a>}</>;
   const nextIndex=(index+1)%slides.length;
-  const navigation=slides.length>1&&<nav aria-label={en?"Media navigation":"メディアを送る"} className={css.nav}>
-    <button type="button" aria-label={en?"Previous slide":"前のスライド"} onClick={()=>go((index+slides.length-1)%slides.length)}>{opening?"‹":"←"}</button>
-    <span aria-live="polite">{index+1} / {slides.length}</span>
-    <button type="button" className={opening?css.openingNext:undefined} aria-label={en?"Next slide":"次のスライド"} onClick={()=>go(nextIndex)}>{opening?"›":"→"}</button></nav>;
   if(opening){
     const next=slides.length>1?slides[nextIndex]:undefined;
     const nextPhoto=next?.kind==="image"?next.image:null;
     const nextPoster=next?.kind==="video"?poster(next.editions[language]??next.editions.ja??next.editions.en):undefined;
     const peek=nextPhoto?.src??nextPoster??"";
+    const dots=slides.length>1&&<nav className={css.openingDots} aria-label={en?"Choose media":"掲載素材を選ぶ"}>
+      {slides.map((slide,i)=><button key={slide.id} type="button" aria-current={i===index?"true":undefined}
+        aria-label={en?`Show slide ${i+1}`:`スライド${i+1}を表示`} onClick={()=>{if(i!==index)go(i);}}/>)}
+    </nav>;
     return <section className={css.opening} aria-label={en?"Theme media":"テーマの映像と画像"} aria-roledescription={en?"carousel":"カルーセル"}>
       <div className={css.openingLayout} data-peek={!!peek}>
         <div className={css.openingVisual}>
@@ -143,19 +145,24 @@ function Viewer({slides,initial,query,language,preview,opening}:{slides:MediaSli
             <button type="button" className={css.openingPoster} data-short={short} aria-haspopup="dialog" aria-label={`${watchLabel}: ${e.title}`} onClick={start}>
               {thumbnail}<span className={css.openingPlay} aria-hidden="true">▶</span>
             </button>
-            <div className={css.openingCaption}><strong lang={l}>{e.title}</strong><small>{short?"Shorts · ":""}{duration}</small></div>
-            {l!==language&&<small className={css.openingAlternate}>{watchLabel}</small>}
-            {languages}
+            <div className={css.openingCaption}><strong lang={l}>{e.title}</strong>
+              <small>{!languages&&l!==language&&(en?"Japanese · ":"英語版 · ")}{short?"Shorts · ":""}{duration}</small>
+            </div>
           </>}
+          {(languages||dots)&&<div className={css.openingControls}>{languages}{dots}</div>}
         </div>
         {peek&&<div className={css.openingPeek} aria-hidden="true">
           {!broken.has(peek)&&<Image unoptimized src={peek} width={nextPhoto?.width??480} height={nextPhoto?.height??360} alt="" style={{objectPosition:nextPhoto?.focus}} onError={()=>markBroken(peek)}/>}
         </div>}
-        {navigation}
       </div>
       {dialog}
     </section>;
   }
+  const navigation=slides.length>1&&<nav aria-label={en?"Media navigation":"メディアを送る"} className={css.nav}>
+    <button type="button" aria-label={en?"Previous slide":"前のスライド"} onClick={()=>go((index+slides.length-1)%slides.length)}>←</button>
+    <span aria-live="polite">{index+1} / {slides.length}</span>
+    <button type="button" aria-label={en?"Next slide":"次のスライド"} onClick={()=>go(nextIndex)}>→</button>
+  </nav>;
   return <section className={css.carousel} aria-label={en?"Theme media":"テーマの映像と画像"} aria-roledescription={en?"carousel":"カルーセル"}>
     {photo?<figure className={css.figure}>
       <Image unoptimized src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} style={{objectPosition:photo.focus}}/>

@@ -66,13 +66,12 @@
   color: var(--color-text, #182b3d);
 }
 .openingLayout {
-  --opening-peek-width: clamp(68px, 20cqw, 104px);
-  max-width: 35rem;
+  --opening-peek-width: clamp(48px, 12cqw, 66px);
+  max-width: 32rem;
   margin-inline: auto;
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: 12px;
+  column-gap: 10px;
 }
 .openingLayout:not([data-peek="true"]) { max-width: 28.5rem; }
 .openingVisual { min-width: 0; }
@@ -98,9 +97,9 @@
   object-fit: cover;
 }
 .openingPoster[data-short="true"] img { object-fit: contain; background: #ded6c6; }
-.openingPoster:focus-visible, .opening .nav button:focus-visible {
-  outline: 2px solid #246c99;
-  outline-offset: 3px;
+.openingPoster:focus-visible, .openingLanguages button:focus-visible, .openingDots button:focus-visible {
+  outline: 2px solid var(--color-accent, #246c99);
+  outline-offset: 2px;
 }
 .openingPlay {
   display: grid;
@@ -126,9 +125,79 @@
   overflow-wrap: anywhere;
 }
 .openingCaption strong { font-size: clamp(.84rem, 3cqw, 1.02rem); }
-.openingCaption small { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.openingAlternate { display: block; margin: 4px 2px 0; color: var(--color-muted, #426177); }
-.opening .languages { padding: 5px 0 0; }
+.openingCaption small { color:var(--color-muted, #426177); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.openingControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 4px;
+}
+.openingLanguages {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.openingLanguages button {
+  padding: 0 8px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-muted, #426177);
+  font: inherit;
+  font-size: .75rem;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.openingLanguages button:hover { color: var(--color-text, #182b3d); }
+.openingLanguages button[aria-pressed="true"] {
+  background: var(--color-panel, #fffdf8);
+  color: var(--color-text, #182b3d);
+  box-shadow: 0 1px 2px #13243414;
+  font-weight: 650;
+}
+.openingDots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 0;
+  margin-inline: auto;
+}
+.openingLanguages + .openingDots { margin-inline-end: 0; }
+.openingDots button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-muted, #426177);
+  cursor: pointer;
+}
+.openingDots button::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.openingDots button:hover, .openingDots button[aria-current="true"] { color: var(--color-accent, #246c99); }
+.openingDots button[aria-current="true"]::before { width: 11px; height: 11px; }
+.openingDots button[aria-current="true"]::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .openingFigure { margin: 0; }
 .openingFigure img {
   display: block;
@@ -147,28 +216,6 @@
 }
 .openingFigure a { color: var(--color-accent, #246c99); }
 .openingPeek { display: none; }
-.opening .nav {
-  padding: 4px 0 0;
-  gap: 5px;
-  justify-self: end;
-  color: var(--color-muted, #40586d);
-}
-.opening .nav button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  min-width: 0;
-  padding: 0 0 2px;
-  border: 1px solid #28658b26;
-  border-radius: 50%;
-  background: #fffdf8;
-  color: #246c99;
-  font-size: 1.22rem;
-  line-height: 1;
-  cursor: pointer;
-}
-.opening .nav button:hover { background: #e9f3fa; }
 @container (min-width: 430px) {
   .openingLayout[data-peek="true"] { grid-template-columns: minmax(0, 1fr) var(--opening-peek-width); }
   .openingPeek {
@@ -180,11 +227,4 @@
     border-radius: 7px;
   }
   .openingPeek img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .openingLayout[data-peek="true"] .openingNext {
-    position: absolute;
-    inset-inline-end: 4px;
-    inset-block-start: calc(12px + var(--opening-peek-width) * .75);
-    transform: translateY(-50%);
-    box-shadow: 0 1px 7px #192c3b2b;
-  }
 }

@@ -4,7 +4,6 @@ import {themeOperator} from "./theme-operator-preview";
 import {knowledgePublicationPreview} from "./knowledge-publication-preview";
 import {knowledgeReadGuard} from "./knowledge-read-runtime";
 import {knowledgeIdSchema,knowledgeRevisionSchema} from "../domain/knowledge-ids";
-import {hasThemeLocale} from "../domain/theme-locale";
 import {mediaChange,type MediaLanguage} from "../domain/theme-media";
 import {scopedActor,mediaImages,mediaTargets,mediaReceipt,savePlacement,settings,validatePlacement,projectSlides,placementHistory,removalOnly} from "./theme-media";
 import {checkedVideos,MediaProblem} from "./theme-media-youtube";
@@ -24,9 +23,7 @@ function pin(id:string|null,rev:number){
 }
 async function readTheme(id:string,revision?:number,language:MediaLanguage="ja"){
   const reader=await knowledgePublicationPreview();
-  const read=await reader.theme({themeId:id,revision,language},{localeEdition:true});
-  if(!hasThemeLocale(read,language))throw new MediaProblem(404,"THEME_UNAVAILABLE","この言語のテーマは公開されていません。");
-  return read;
+  return reader.theme({themeId:id,revision,language},{localeEdition:true});
 }
 export async function publicThemeMedia(request:Request,poster=false){
   try{
