@@ -162,7 +162,7 @@
   display: inline-flex;
   padding: 2px;
   border-radius: 6px;
-  background: #efe9dbb8;
+  background: #efe9dba8;
 }
 .opening .openingArtwork .openingLanguages button {
   flex: none;
@@ -171,7 +171,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #263a45;
+  color: #1a2e38;
   font: inherit;
   font-size: .69rem;
   font-weight: 500;
