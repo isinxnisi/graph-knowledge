@@ -271,6 +271,18 @@
       </section>
     </main>
   </div>
+  <dialog id="theme-video-trash-dialog" aria-labelledby="theme-video-trash-heading" aria-describedby="theme-video-trash-description" class="library-preview theme-video-trash-dialog">
+    <form id="theme-video-trash-form">
+      <h2 id="theme-video-trash-heading">ゴミ箱に移動しますか？</h2>
+      <p id="theme-video-trash-title"></p>
+      <p id="theme-video-trash-description">制作一覧のゴミ箱から復元できます。</p>
+      <p id="theme-video-trash-error" role="alert"></p>
+      <div class="inline theme-video-trash-buttons">
+        <button id="theme-video-trash-cancel" type="button" class="quiet small" autofocus>キャンセル</button>
+        <button id="theme-video-trash-confirm" type="submit" class="secondary small danger-link">ゴミ箱へ移動</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="library-preview" aria-labelledby="library-preview-title" class="library-preview">
     <header class="library-preview-header">
       <div><h2 id="library-preview-title"></h2><p id="library-preview-time" class="library-time" hidden></p></div>

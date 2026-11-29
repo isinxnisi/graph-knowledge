@@ -470,7 +470,18 @@ button.library-thumb { cursor: zoom-in; }
 .theme-video-stage-choices input[type="radio"] { display: inline-block; width: 13px; min-width: 0; height: 13px; min-height: 0; margin: 0; accent-color: var(--teal); }
 .theme-video-list-actions { gap: 4px; }
 .theme-video-works { margin: 0 0 0 19px; padding: 0; list-style: none; border-left: 1px solid var(--line); }
-.theme-video-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(75px, 90px) minmax(85px, 106px) minmax(85px, 106px); align-items: center; gap: 3px 10px; min-height: 38px; padding: 3px 7px; border-bottom: 1px solid var(--line); }
+.theme-video-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(75px, 90px) minmax(85px, 106px) minmax(85px, 106px) max-content; align-items: center; gap: 3px 10px; min-height: 38px; padding: 3px 7px; border-bottom: 1px solid var(--line); }
+.theme-video-work-actions { display: flex; align-items: center; justify-content: end; gap: 8px; white-space: nowrap; }
+.theme-video-work-actions .library-score { min-width: 22px; font-size: 12px; text-align: center; }
+.theme-video-trash { min-height: 27px; padding: 1px 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.theme-video-trash-dialog { width: min(410px, calc(100vw - 24px)); }
+#theme-video-trash-form { padding: 16px; }
+#theme-video-trash-form h2 { margin: 0 0 12px; font-size: 16px; }
+#theme-video-trash-title { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+#theme-video-trash-description { margin: 4px 0 14px; color: var(--muted); font-size: 13px; }
+#theme-video-trash-error { margin: 6px 0; color: #923e29; font-size: 13px; }
+#theme-video-trash-error:empty { display: none; }
+.theme-video-trash-buttons { justify-content: end; gap: 6px; }
 .theme-video-work:last-child { border-bottom: 0; }
 .theme-video-work:hover { background: var(--surface); }
 .theme-video-work .library-thumb { width: 47px; flex-basis: 47px; }
@@ -492,7 +503,8 @@ button.library-thumb { cursor: zoom-in; }
   .theme-video-list-actions > button { min-height: 30px; padding-inline: 6px; font-size: 11px; }
   .theme-video-works { margin-inline-start: 13px; }
   .theme-video-work { grid-template-columns: minmax(0, 1fr) max-content; gap: 2px 6px; }
-  .theme-video-work .library-work { grid-column: 1 / -1; }
+  .theme-video-work .library-work { grid-column: 1; }
+  .theme-video-work-actions { grid-column: 2; grid-row: 1; gap: 4px; }
   .theme-video-distribution { font-size: 10px; }
   .theme-video-distribution:empty { display: none; }
 }

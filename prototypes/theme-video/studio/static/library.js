@@ -8,6 +8,12 @@ const youtubeLabels = {
   attention: "要対応", failed: "要対応", rejected: "要対応", missing: "YouTubeで削除", private: "非公開", unlisted: "限定公開", public: "公開",
 };
 
+function libraryScore(rating) {
+  const score = node("span", rating ? "★ " + rating : "—", "library-score");
+  score.title = rating ? "評価 " + rating + " / 7" : "未評価";
+  return score;
+}
+
 function libraryViewName() {
   return productionLibrary.trash ? "trash" : "library";
 }
@@ -180,7 +186,7 @@ function drawProductionLibrary() {
     const model = libraryCell(row, "モデル・生成時間・トークン");
     model.className = "library-model-cell";
     model.append(libraryModels(item.models));
-    libraryCell(row, "評価").append(node("span", item.rating ? "★ " + item.rating : "—", "library-score"));
+    libraryCell(row, "評価").append(libraryScore(item.rating));
     libraryCell(row, "YouTube").append(libraryStatuses(item.id, youtube, "YouTube"));
     libraryCell(row, "テーマ掲載").append(libraryStatuses(item.id, placements, "テーマ掲載"));
     libraryCell(row, dateLabel).textContent = when(sort === "updated" ? item.updated : item.created);
@@ -282,7 +288,10 @@ function previewStars(open, disabled = false) {
       open.item.rating = result.rating;
       const listed = productionLibrary.cases.find((item) => item.id === open.item.id);
       if (listed) listed.rating = result.rating;
-      if (state.routeVersion === open.version && !$("library-view").hidden) drawProductionLibrary();
+      if (state.routeVersion === open.version) {
+        if (!$("library-view").hidden) drawProductionLibrary();
+        else if (!$("themes-view").hidden) drawThemeVideoList();
+      }
       if (libraryPreview === open) feedback.textContent = "評価を保存しました。";
     } catch (error) {
       if (libraryPreview === open) feedback.textContent = error.message;
@@ -422,9 +431,62 @@ function themeVideoWork(item) {
   if (themeVideoList.placements.some((slot) => slot.caseId === item.id)) {
     placements.append(node("small", "テーマ掲載"), libraryStatuses(item.id, themeVideoList.placements, "掲載"));
   }
-  row.append(work, details, distribution, placements);
+  const actions = node("div", null, "theme-video-work-actions");
+  const trash = node("button", "ゴミ箱へ", "quiet small theme-video-trash");
+  trash.type = "button";
+  trash.setAttribute("aria-label", item.title + "をゴミ箱へ");
+  trash.onclick = () => openThemeVideoTrash(item);
+  actions.append(libraryScore(item.rating), trash);
+  row.append(work, details, distribution, placements, actions);
   return row;
 }
+
+const themeVideoTrashDialog = document.getElementById("theme-video-trash-dialog");
+const themeVideoTrashConfirm = document.getElementById("theme-video-trash-confirm");
+const themeVideoTrashCancel = document.getElementById("theme-video-trash-cancel");
+let themeVideoTrashTarget = null;
+let themeVideoTrashBackdropDown = false;
+
+function openThemeVideoTrash(item) {
+  themeVideoTrashTarget = item;
+  $("theme-video-trash-title").textContent = item.title;
+  $("theme-video-trash-error").textContent = "";
+  themeVideoTrashDialog.showModal();
+}
+
+themeVideoTrashCancel.addEventListener("click", () => themeVideoTrashDialog.close());
+themeVideoTrashDialog.addEventListener("pointerdown", (event) => {
+  themeVideoTrashBackdropDown = event.target === themeVideoTrashDialog;
+});
+themeVideoTrashDialog.addEventListener("click", (event) => {
+  if (themeVideoTrashBackdropDown && event.target === themeVideoTrashDialog && !themeVideoTrashConfirm.disabled) {
+    themeVideoTrashDialog.close();
+  }
+});
+themeVideoTrashDialog.addEventListener("cancel", (event) => {
+  if (themeVideoTrashConfirm.disabled) event.preventDefault();
+});
+document.getElementById("theme-video-trash-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (themeVideoTrashConfirm.disabled || !themeVideoTrashTarget) return;
+  const item = themeVideoTrashTarget;
+  themeVideoTrashConfirm.disabled = themeVideoTrashCancel.disabled = true;
+  $("theme-video-trash-error").textContent = "";
+  try {
+    await api("/api/cases/" + encodeURIComponent(item.id) + "/library", {action: "trash"});
+    themeVideoList.cases = themeVideoList.cases.filter((entry) => entry.id !== item.id);
+    state.cases = state.cases.filter((entry) => entry.id !== item.id);
+    themeVideoTrashDialog.close();
+    drawThemeVideoList();
+    renderNav();
+    $("theme-video-refresh").focus({preventScroll: true});
+    notify("「" + item.title + "」をゴミ箱に移しました。");
+  } catch (error) {
+    $("theme-video-trash-error").textContent = error.message;
+  } finally {
+    themeVideoTrashConfirm.disabled = themeVideoTrashCancel.disabled = false;
+  }
+});
 
 function rememberThemeVideoPosition() {
   themeVideoList.scroll = window.scrollY;
