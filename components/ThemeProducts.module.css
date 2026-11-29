@@ -37,6 +37,10 @@
 .noImage { display:flex; gap:6px; align-items:center; color:var(--color-muted); font-size:10px; }
 .noImage :global(.ui-icon) { width:18px; height:18px; }
 .disclosure { margin:8px 0 0; font-size:11px; line-height:1.65; color:var(--color-muted); }
+.otherEditions > summary { cursor:pointer; color:var(--color-muted); font-size:12px; }
+.otherEditions[open] > summary { margin-bottom:8px; }
+.regionCredit { margin:0; color:var(--color-muted); font-size:10px; }
+.regionCredit a { color:inherit; }
 .notice { font-size:12px; color:var(--color-muted); }
 @container(max-width:350px) { .main { grid-template: "image copy" auto "description description" auto / 96px minmax(0,1fr); gap:8px 10px; } .copy { display:contents; } .description .reason { margin-top:0; } }
 @container(max-width:260px) { .main { grid-template: "image" auto "copy" auto "description" auto / minmax(0,1fr); gap:10px; } .figure { width:152px; margin:0 auto; } }

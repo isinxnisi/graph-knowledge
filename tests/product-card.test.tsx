@@ -5,10 +5,17 @@ vi.mock('next/image',()=>({default:({unoptimized,...props}:React.ImgHTMLAttribut
  // Native image events are used to exercise the component's failure state.
  // eslint-disable-next-line @next/next/no-img-element
  return <img {...props} alt={props.alt??''}/>; }}));
-vi.mock('../lib/client/ui-locale',()=>({useUiLocale:()=>({locale:'ja'})}));
+const uiLocale=vi.hoisted(()=>({current:'ja' as 'ja'|'en'}));
+vi.mock('../lib/client/ui-locale',()=>({useUiLocale:()=>({locale:uiLocale.current})}));
 import {RelatedProducts,EntityProducts,ThemeProductLinks,type ProductCardItem} from '../components/ThemeProducts';
-afterEach(cleanup);
-const item:ProductCardItem={product:{id:'calendar:one',workId:'calendar:one',title:'Original long English title',displayName:{ja:'ジェームズ・ウェッブ宇宙望遠鏡 カレンダー',en:'Webb calendar'},author:'',edition:'',language:'en',category:'calendar',year:2027,metadataSource:'https://www.amazon.co.jp/dp/B0GMV4CK32',image:{url:'/api/knowledge/product-images/'+'a'.repeat(64),width:1254,height:1254,role:'illustration',alt:{ja:'紹介イラスト',en:'Illustration'}}},reason:{ja:'宇宙の景色を日々の暮らしへ。',en:'Space in everyday life.'},target:{kind:'theme',id:'t',revision:1},status:'ready',offer:{productId:'calendar:one',marketplace:'JP',asin:'B0GMV4CK32',status:'ready',affiliateUrl:'https://link.amazon/B0cLIilgt',checkedAt:'2026-11-10T00:00:00Z',image:undefined},alternatives:[]};
+import {PurchaseRegionProvider} from '../components/PurchaseRegion';
+const purchaseRegionKey='plunode.purchase-region.v1';
+afterEach(()=>{
+ cleanup();
+ localStorage.removeItem(purchaseRegionKey);
+ uiLocale.current='ja';
+});
+const item:ProductCardItem={product:{id:'calendar:one',workId:'calendar:one',title:'Original long English title',displayName:{ja:'ジェームズ・ウェッブ宇宙望遠鏡 カレンダー',en:'Webb calendar'},author:'',edition:'',language:'ja',category:'calendar',year:2027,metadataSource:'https://www.amazon.co.jp/dp/B0GMV4CK32',image:{url:'/api/knowledge/product-images/'+'a'.repeat(64),width:1254,height:1254,role:'illustration',alt:{ja:'紹介イラスト',en:'Illustration'}}},reason:{ja:'宇宙の景色を日々の暮らしへ。',en:'Space in everyday life.'},target:{kind:'theme',id:'t',revision:1},status:'ready',offer:{productId:'calendar:one',marketplace:'JP',asin:'B0GMV4CK32',status:'ready',affiliateUrl:'https://link.amazon/B0cLIilgt',checkedAt:'2026-11-10T00:00:00Z',image:undefined},alternatives:[]};
 it('完成画面に画像・紹介・購入ボタン・短い広告表記・参加者表示を一緒に出す',()=>{
  render(<RelatedProducts items={[item]} market="JP" onMarket={()=>{}} en={false}/>);
  expect(screen.getByText('関連アイテム')).toBeTruthy();expect(screen.getByText('Amazonアフィリエイト')).toBeTruthy();expect(screen.getByText('紹介用イメージ')).toBeTruthy();expect(screen.getByRole('img',{name:'紹介イラスト'}).getAttribute('src')).toContain('size=small');
@@ -98,4 +105,48 @@ it("小さい商品カードは紐づき先を添え、購入先ではなくそ�
  fireEvent.click(screen.getByRole("button",{name:/打上げ$/}));expect(open).toHaveBeenLastCalledWith("record","launch");
  expect(screen.queryByRole("link",{name:/Amazon/})).toBeNull();expect(fetch).toHaveBeenCalledWith(expect.stringContaining("associations=1"),expect.anything());
  } finally {vi.unstubAllGlobals();}
+});
+
+it('購入地域は保存済みの選択、接続元、ページの言語の順で決まる',async()=>{
+ const fixture=(market:'JP'|'US'|'UK'):ProductCardItem=>({...item,product:{...item.product,language:'und'},
+  offer:{...item.offer!,marketplace:market}});
+ const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async url=>{
+  const market=new URL(String(url),'https://example.com').searchParams.get('marketplace') as 'JP'|'US'|'UK';
+  return {ok:true,json:async()=>({products:[fixture(market)]})} as Response;
+ });
+ uiLocale.current='en';
+ try{
+  const english=render(<EntityProducts entityId="english-fallback"/>);
+  await waitFor(()=>expect((screen.getByRole('combobox',{name:'Store region'}) as HTMLSelectElement).value).toBe('US'));
+  expect(String(fetchMock.mock.calls[0][0])).toContain('marketplace=US');
+  english.unmount();
+  const british=render(<PurchaseRegionProvider suggested="UK"><EntityProducts entityId="british"/></PurchaseRegionProvider>);
+  const select=await screen.findByRole('combobox',{name:'Store region'}) as HTMLSelectElement;
+  expect(select.value).toBe('UK');
+  expect(screen.getByRole('link',{name:'IP Geolocation by DB-IP'})).toBeTruthy();
+  fireEvent.change(select,{target:{value:'JP'}});
+  await waitFor(()=>expect(localStorage.getItem(purchaseRegionKey)).toBe('JP'));
+  expect(screen.queryByRole('link',{name:'IP Geolocation by DB-IP'})).toBeNull();
+  british.unmount();
+  render(<PurchaseRegionProvider suggested="US"><EntityProducts entityId="another-theme"/></PurchaseRegionProvider>);
+  await waitFor(()=>expect((screen.getByRole('combobox',{name:'Store region'}) as HTMLSelectElement).value).toBe('JP'));
+  expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('marketplace=JP');
+ }finally{fetchMock.mockRestore();}
+});
+
+it('同じ地域で買える商品はページ言語の版を先に出し、別の言語を開いて読める',()=>{
+ const edition=(id:string,language:string,marketplace='JP' as 'JP'|'US'):ProductCardItem=>({
+  ...item,product:{...item.product,id,title:id,displayName:undefined,language},
+  offer:{...item.offer!,marketplace,productId:id},
+ });
+ render(<RelatedProducts items={[
+  edition('言語指定なし','und'),edition('日本語版の本','ja-JP'),edition('英語版の本','en-US'),edition('米国で買える本','en','US'),
+ ]} market="JP" onMarket={()=>{}} en={false}/>);
+ const details=screen.getByText('他の言語の版を見る').closest('details')!;
+ const cards=[...document.querySelectorAll('article')];
+ expect(cards.map(card=>card.getAttribute('aria-label'))).toEqual(['日本語版の本','言語指定なし','英語版の本']);
+ expect(details.open).toBe(false);
+ expect(details.querySelector('article')?.getAttribute('aria-label')).toBe('英語版の本');
+ expect(screen.queryByText('米国で買える本')).toBeNull();
+ expect(screen.queryByText('この地域の購入リンクはありません。')).toBeNull();
 });
