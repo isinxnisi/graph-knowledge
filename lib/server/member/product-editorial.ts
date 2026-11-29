@@ -3,6 +3,7 @@ import type {Pool,PoolClient} from "pg";
 import {createHash} from "node:crypto";
 import {productAuthoringCommandSchema,type ProductAuthoringCommand,type ThemeSourceImageImport} from "../../domain/product-authoring";
 import {productSchema,type ProductCatalogue} from "../../domain/product-contract";
+import {productPinSchema} from '../../domain/product-pins';
 import {processProductImage} from "../product-image-processing";
 import {fetchThemeSourceImage} from "../theme-source-image";
 import {KnowledgeError} from "../knowledge-foundation";
@@ -22,7 +23,8 @@ export async function validateProductPins(c:Pool|PoolClient,pins:{id:string;revi
  for(const p of pins)await readEditorialProduct(c,p.id,p.revision);
 }
 /** Every write uses the same operator authorization, immutable versions and replay contract on HTTP and MCP. */
-export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:ProductAuthoringCommand){
+type SaveProductHook=(client:PoolClient,pin:{id:string;revision:number})=>Promise<void>;
+export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:ProductAuthoringCommand,themeManaged=false,onSave?:SaveProductHook){
  const command=productAuthoringCommandSchema.parse(raw);await authorizeProductOperator(pool,owner);
  if(command.action==="save-product"||command.action==="upload-product-image")await guardThemeProductionRequest(pool,owner,command);
  if(command.action==="find-products"){
@@ -30,7 +32,7 @@ export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:Produc
   return {products:rows.slice(0,20).map(v=>({id:v.id,revision:v.revision,...v.content})),nextCursor:rows.length>20?command.cursor+20:null};
  }
  if(command.action==="read-product")return readEditorialProduct(pool,command.id,command.revision);
- return writeProductEditorial(pool,owner,command);
+ return writeProductEditorial(pool,owner,command,themeManaged,onSave);
 }
 
 type SourceImageCommand=ThemeSourceImageImport&{action:'import-theme-source-image'};
@@ -50,8 +52,8 @@ async function editorialReplay(c:Pool|PoolClient,owner:string,command:ProductWri
   return {...previous.result,replayed:true};
 }
 
-async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite){
- const digest=createHash("sha256").update(JSON.stringify(command)).digest("hex");
+async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite,themeManaged=false,onSave?:SaveProductHook){
+ const digest=createHash("sha256").update(JSON.stringify(themeManaged?{command,themeManaged}:command)).digest("hex");
  let sourceImage:Awaited<ReturnType<typeof fetchThemeSourceImage>>['sourceImage']|undefined;
  // Bound and validate binary before obtaining a database transaction; no temporary file is created.
  let processed:Awaited<ReturnType<typeof processProductImage>>|undefined;
@@ -71,7 +73,10 @@ async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite
   await authorizeProductOperator(c,owner);
   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",['product-editorial']);
   const replay=await editorialReplay(c,owner,command,digest);
-  if(replay)return replay;
+  if(replay){
+   if(command.action==='save-product'&&onSave)await onSave(c,productPinSchema.parse({id:replay.id,revision:replay.revision}));
+   return replay;
+  }
   if(Number((await c.query("SELECT count(*) AS n FROM product_editorial_request WHERE owner_id=$1 AND created_at>clock_timestamp()-interval '1 day'",[owner])).rows[0].n)>=500)throw new KnowledgeError("本日の素材登録上限です。既存素材は引き続き使えます。",429,"EDITORIAL_DAILY_LIMIT");
   let result:Record<string,unknown>;
   if(command.action!=='save-product'&&processed){
@@ -94,13 +99,17 @@ async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite
    result={imageId:id,url:'/api/knowledge/product-images/'+id,width:processed.width,height:processed.height,bytes:processed.processedBytes,thumbnailBytes:processed.thumbnailBytes,original,role};
   }else if(command.action==="save-product"){
    const current=Number((await c.query('SELECT coalesce(max(revision),0) AS revision FROM product_editorial_version WHERE id=$1',[command.product.id])).rows[0].revision);
-   if(current!==command.expectedRevision)throw fail("商品が更新されました。read_productで最新の版を確認してください。");
+   // A scoped save validates its own theme's staged edition in the same transaction.
+   // Allocate a fresh global revision even if a different theme has saved another edition meanwhile.
+   const scopedExisting=themeManaged&&onSave&&command.expectedRevision>0;
+   if(current!==command.expectedRevision&&!scopedExisting)throw fail("商品が更新されました。read_productで最新の版を確認してください。");
    if(command.offers.some(o=>o.productId!==command.product.id))throw fail("商品と販売先のIDを揃えてください。");
    if(new Set(command.offers.map(o=>o.marketplace)).size!==command.offers.length)throw fail("販売地域ごとに一つの販売先を指定してください。");
    if(command.product.imageId&&!(await c.query('SELECT 1 FROM product_image_asset WHERE id=$1',[command.product.imageId])).rowCount)throw fail("画像IDを確認してください。");
-   const revision=current+1,content={product:{...command.product,workId:command.product.workId||command.product.id},reason:command.reason,offers:command.offers,appliesTo:command.appliesTo};
+   const revision=current+1,content={product:{...command.product,workId:command.product.workId||command.product.id},reason:command.reason,offers:command.offers,appliesTo:command.appliesTo,...(themeManaged?{themeManaged:true}:{})};
    await c.query('INSERT INTO product_editorial_version(id,revision,content,image_id,created_by) VALUES($1,$2,$3,$4,$5)',[command.product.id,revision,JSON.stringify(content),command.product.imageId??null,owner]);
    result={id:command.product.id,revision};
+   if(onSave)await onSave(c,{id:command.product.id,revision});
   }else throw fail("操作を確認してください。");
   await c.query('INSERT INTO product_editorial_request(request_id,owner_id,digest,result) VALUES($1,$2,$3,$4) ON CONFLICT(request_id) DO NOTHING',[command.requestId,owner,digest,JSON.stringify(result)]);await assertThemeProductionLease(c);return result;
  });
@@ -116,7 +125,7 @@ export async function collectUnusedProductImages(pool:Pool){return memberTransac
  if(hasThemeRefs)await c.query("DELETE FROM theme_editorial_asset_reference t USING knowledge_missions.theme_registrations r WHERE r.request_id=t.request_id AND NOT t.published AND r.state NOT IN('saved','processing') AND t.created_at<clock_timestamp()-interval '7 days'");
  return (await c.query("DELETE FROM product_image_asset WHERE id IN(SELECT a.id FROM product_image_asset a WHERE a.created_at<clock_timestamp()-interval '7 days' AND NOT EXISTS(SELECT 1 FROM product_editorial_version p WHERE p.image_id=a.id)"+themeRetention+" LIMIT 100)" )).rowCount??0;
 });}
-export async function editorialCatalogue(pool:Pool,pins:{id:string;revision:number}[],theme:{id:string;revision:number}|null,base:ProductCatalogue){
+export async function editorialCatalogue(pool:Pool,pins:{id:string;revision:number;targets?:{kind:'entity'|'record';id:string}[]}[],theme:{id:string;revision:number}|null,base:ProductCatalogue){
  const catalog:ProductCatalogue={products:[...base.products],offers:[...base.offers],recommendations:[...base.recommendations]};
  for(const [order,pin] of pins.entries()){
   const v=await readEditorialProduct(pool,pin.id,pin.revision),p=productSchema.parse(v.product);
@@ -125,21 +134,24 @@ export async function editorialCatalogue(pool:Pool,pins:{id:string;revision:numb
   catalog.offers=catalog.offers.filter(o=>o.productId!==p.id);catalog.offers.push(...v.offers);
   catalog.recommendations=catalog.recommendations.filter(rec=>rec.productId!==p.id);
   if(theme)catalog.recommendations.push({id:'product:'+p.id,target:{kind:'theme',id:theme.id,revision:theme.revision},productId:p.id,reason:v.reason,order,state:'public'});
-  for(const t of v.appliesTo)catalog.recommendations.push({id:'product:'+p.id+':'+t.id,target:{...t,revision:1},productId:p.id,reason:v.reason,order,state:'public'});
+  for(const t of pin.targets??v.appliesTo)catalog.recommendations.push({id:'product:'+p.id+':'+t.id,target:{...t,revision:1},productId:p.id,reason:v.reason,order,state:'public'});
  }
  return catalog;
 }
 
 /** Saved operator products are editorial content. Discover by explicit associations,
  * independently of theme curation; choose the latest registered product edition. */
-export async function associatedEditorialCatalogue(pool:Pool,targets:{kind:"entity"|"record";id:string}[],base:ProductCatalogue){
+export async function associatedEditorialCatalogue(pool:Pool,targets:{kind:"entity"|"record";id:string}[],base:ProductCatalogue,themePins:{id:string;revision:number}[]=[]){
  if(!targets.length)return base;
  const rows=(await pool.query(`WITH current AS (
-  SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version ORDER BY id,revision DESC
+  SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version p
+  WHERE NOT (p.content ? 'themeManaged') OR EXISTS (
+   SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS pin(id text,revision int) WHERE pin.id=p.id AND pin.revision=p.revision
+  ) ORDER BY id,revision DESC
  ) SELECT id,revision FROM current WHERE EXISTS (
   SELECT 1 FROM jsonb_array_elements(content->'appliesTo') association
   JOIN jsonb_to_recordset($1::jsonb) AS target(kind text,id text)
    ON association->>'kind'=target.kind AND association->>'id'=target.id
- ) ORDER BY id`,[JSON.stringify(targets)])).rows;
+ ) ORDER BY id`,[JSON.stringify(targets),JSON.stringify(themePins)])).rows;
  return editorialCatalogue(pool,rows.map(row=>({id:row.id,revision:Number(row.revision)})),null,base);
 }

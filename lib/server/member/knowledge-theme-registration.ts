@@ -44,6 +44,11 @@ export async function dispatchThemeRegistration(owner:string,raw:ThemeOperatorCo
  try{
   await registration.authorize(owner);
   return await withOperatorThemeRead(async()=>{
+  if(raw.action==='manage-theme-products'){
+   const {productManagement}=await import('../product-management');
+   const {pool,config}=memberRuntime();
+   return productManagement(pool,knowledgePool!,config.origin,owner,raw.command);
+  }
   const production=themeProductionCommandSchema.safeParse(raw);
   const automation=themeAutomationActions.safeParse(raw);
   if(production.success||automation.success){
