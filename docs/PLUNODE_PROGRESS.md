@@ -1,3 +1,5 @@
+2026年11月29日 テーマ動画④dの正式Web・知識3 Worker・専用Worker・会員DBの切替まで完了｜残りは正式の掲載接続と日英プレビュー｜全体は④まで。正式 `fab9ec37`／build `ULPTPcHCIUCrP2vY8Tk3l`。本番HTTPSの検索・公開世代と『PLUTO』第23版の日英掲載読取を確認。再起動後に制作室の既存24案件と動画の読出し、βの掲載読取を復旧。[正式配備の記録](design/THEME_VIDEO_PUBLICATION_PLAN_20261128.md#2026年11月29日の正式配備) ／ [容量管理とFドライブ退避の設計](design/THEME_VIDEO_STORAGE.md)。
+
 2026年11月28日 公開資料画像の正式配備・ガイド第28版・通常Chatの実画像視認・両予定の更新まで完了｜残りは定期制作で実際に採用された最初の画像の配置確認｜全体は正式での初回採用確認まで。正式Webと既存4 Workerは `25e437f4`／build `lXyj2xEDxQLznY8NE1xOO`、追加SQL 0件。正式アプリの新定義・DARTの観測PNG・制作00分と独立見直し30分の指示を読戻し。[正式配備と確認の記録](runbooks/THEME_SOURCE_IMAGE_INTAKE.md#2026年11月28日の正式配備)。
 
 2026年11月28日 公開資料画像の通常Chat取り込み・日英の年表と詳細のHTTPS β確認まで完了｜残りは正式Web配備と正式アプリ・予定文の更新｜全体は正式の初回採用確認まで。β Web 81e028b2／build e3oCxkwPl690faJmAgffQ。DARTのNASA観測画像を通常Chatで視認し、来歴付き登録・再送・HTML取得失敗・非公開第2版の読戻しと日英表示を確認。[操作・検証・正式の適用順](runbooks/THEME_SOURCE_IMAGE_INTAKE.md)。
