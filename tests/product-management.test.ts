@@ -56,4 +56,49 @@ describe('local product management',()=>{
   expect(dispatchProductAuthoring).toHaveBeenCalledWith(pool,owner,expect.objectContaining({expectedRevision:4,appliesTo,offers:[existingOffer,expect.objectContaining({marketplace:'US',asin:'B000ABC123',affiliateUrl:link})]}),true);
   expect(dispatchThemeRegistration).toHaveBeenCalledWith(owner,expect.objectContaining({action:'update-theme',editorial:{base:{revision:2,releaseId:'release'}},changes:{productPins:[{id:product.id,revision:5},{id:'item:other',revision:1}]}}));
  });
+
+ it('returns the exact registered product details and its thumbnail only within the specified theme',async()=>{
+  const imageId='e'.repeat(64);
+  const pin={id:'item:detail',revision:3};
+  const product={id:pin.id,title:'A History',language:'en',imageId,metadataSource:'https://example.org/book'};
+  const offer={productId:pin.id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
+  const query=vi.fn().mockResolvedValueOnce({rows:[{...pin,content:{product,offers:[offer],reason:{ja:'関連商品',en:'Related item'},appliesTo:[]}}]})
+   .mockResolvedValueOnce({rows:[]}).mockResolvedValueOnce({rows:[{thumbnail:Buffer.from('test'),alt:{ja:'表紙'}}]});
+  const knowledge={query:vi.fn().mockResolvedValue({rows:[{id:'theme:one',title:'Theme',revision:2,published_revision:2,ordinary:true,working_pins:[pin],public_pins:[pin]}]})} as unknown as Pool;
+  await expect(productManagement({query} as unknown as Pool,knowledge,origin,owner,{action:'detail',themeId:'theme:one',product:pin})).resolves.toMatchObject({
+   product:{id:pin.id,title:product.title},revision:3,editable:true,workingOffers:[offer],publishedOffers:[offer],thumbnail:{base64:'dGVzdA==',alt:'表紙'},
+  });
+  expect(knowledge.query).toHaveBeenCalledWith(expect.stringContaining('o.id=$1'),['theme:one']);
+  const unrelated={query:vi.fn().mockResolvedValue({rows:[]})} as unknown as Pool;
+  await expect(productManagement({query:vi.fn().mockResolvedValue({rows:[]})} as unknown as Pool,unrelated,origin,owner,{action:'detail',themeId:'theme:unrelated',product:pin})).rejects.toMatchObject({code:'PRODUCT_NOT_IN_THEME'});
+ });
+
+ it('updates one existing link from the local edit command and preserves the image and other region',async()=>{
+  const id='item:manual', imageId='b'.repeat(64);
+  const target={id:'theme:one',revision:2};
+  const jp={productId:id,marketplace:'JP',asin:'B000JP0001',affiliateUrl:'https://www.amazon.co.jp/dp/B000JP0001?tag=test-22',status:'ready',checkedAt};
+  const us={productId:id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
+  read.mockResolvedValue({target,theme:{...target,content:{productPins:[{id,revision:4}]}},snapshot:{entities:[],records:[]}});
+  vi.mocked(readEditorialProduct).mockResolvedValue({id,revision:4,product:{id,title:'A History',language:'en',metadataSource:'https://example.org/book',imageId},offers:[jp,us],reason:{ja:'関連商品',en:'Related item'},appliesTo:[]});
+  vi.mocked(dispatchProductAuthoring).mockResolvedValue({id,revision:5});
+  vi.mocked(dispatchThemeRegistration).mockResolvedValue({state:'saved'});
+  const pool={} as Pool;
+  const editedLink=link.replace('test-20','other-20');
+  await productManagement(pool,pool,origin,owner,{action:'edit',requestId,checkedAt,themeId:target.id,themeRevision:2,product:{id,revision:4},change:{kind:'link',market:'US',link:editedLink}});
+  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[jp,{...us,affiliateUrl:editedLink}]}),true);
+  expect(dispatchThemeRegistration).toHaveBeenLastCalledWith(owner,expect.objectContaining({action:'update-theme',changes:{productPins:[{id,revision:5}]}}));
+ });
+
+ it('stores a pasted image as a new product version and keeps the registered offer',async()=>{
+  const id='item:image', target={id:'theme:one',revision:2}, imageId='a'.repeat(64);
+  const offer={productId:id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
+  read.mockResolvedValue({target,theme:{...target,content:{productPins:[{id,revision:4}]}},snapshot:{entities:[],records:[]}});
+  vi.mocked(readEditorialProduct).mockResolvedValue({id,revision:4,product:{id,title:'A History',language:'en',metadataSource:'https://example.org/book'},offers:[offer],reason:{ja:'関連商品',en:'Related item'},appliesTo:[]});
+  vi.mocked(dispatchProductAuthoring).mockResolvedValueOnce({imageId}).mockResolvedValueOnce({id,revision:5});
+  vi.mocked(dispatchThemeRegistration).mockResolvedValue({state:'saved'});
+  const pool={} as Pool;
+  await productManagement(pool,pool,origin,owner,{action:'edit',requestId,checkedAt,themeId:target.id,themeRevision:2,product:{id,revision:4},change:{kind:'image',image:{base64:'QUJDREVGRw==',provenance:{id:'product:art',kind:'generated',credit:'',terms:'生成画像'}}}});
+  expect(dispatchProductAuthoring).toHaveBeenCalledWith(pool,owner,expect.objectContaining({action:'upload-product-image',role:'illustration'}));
+  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[offer]}),true);
+ });
 });

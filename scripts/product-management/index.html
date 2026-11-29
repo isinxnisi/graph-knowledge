@@ -39,6 +39,7 @@
   thead { color: #12634e; background: #e3f2eb; }
   tr + tr { border-top: 1px solid #d8e6e2; }
   .badge { display: inline-block; padding: 2px 5px; font-size: 12px; border-radius: 5px; }
+  .product-name { border-color: transparent; padding: 3px 0; color: #12634e; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
   .ready { background: #e3f2eb; color: #12634e; }
   .draft { background: #f8edd8; color: #71501c; }
   .empty { padding: 10px; }
@@ -51,6 +52,16 @@
   dialog::backdrop { background: #153f3a65; }
   dialog header { display: flex; justify-content: space-between; align-items: start; gap: 9px; }
   #edit-fields, #prompt-panel, #image-provenance { display: grid; gap: 8px; margin-top: 10px; }
+  #registered-detail { margin-top: 10px; padding: 8px 10px; border: 1px solid #d8e6e2; border-radius: 6px; background: #f6faf9; }
+  #registered-detail summary { cursor: pointer; font-weight: 600; }
+  #registered-card { display: flex; align-items: flex-start; gap: 10px; margin-top: 7px; }
+  #registered-image { width: 85px; height: 85px; object-fit: contain; flex: none; background: white; border-radius: 4px; }
+  #registered-info { min-width: 0; overflow-wrap: anywhere; }
+  #registered-info a, #registered-offers a { color: #12634e; }
+  #registered-info dl { margin: 4px 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; font-size: 13px; }
+  #registered-info dd { margin: 0; }
+  #registered-offers { margin: 6px 0; padding: 0; list-style: none; }
+  #registered-offers li { padding-block: 4px; border-top: 1px solid #d8e6e2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
   .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   label { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
   input, select, textarea { background: white; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #bcd2c9; border-radius: 5px; }
@@ -69,13 +80,21 @@
  <div class="toolbar" id="filters" aria-label="登録状況で絞り込む"></div>
  <details id="drafts-box"><summary id="drafts-label">下書き</summary><ul id="drafts"></ul></details>
  <p id="status" role="status"></p>
+ <button type="button" id="retry-manual" hidden>商品変更を再試行</button>
  <div id="theme-list"></div>
 </main>
 <dialog id="editor" aria-labelledby="operation">
  <header><div><h2 id="operation"></h2><p class="sub" id="target"></p></div><button type="button" id="close">閉じる</button></header>
+ <details id="registered-detail" hidden>
+  <summary>登録済みの商品情報</summary>
+  <p class="sub" id="registered-message" role="status"></p>
+  <div id="registered-card"><img id="registered-image" alt="登録済みの商品画像" hidden><div id="registered-info"></div></div>
+  <ul id="registered-offers"></ul>
+  <button type="button" id="replace-image" hidden>画像を変更</button>
+ </details>
  <div id="edit-fields">
-  <div class="fields"><label>販売地域<select id="market"></select></label><label>ASIN（任意）<input id="asin" maxlength="10" placeholder="リンクから照合"></label></div>
-  <label>アフィリエイトリンク<input id="link" type="url" maxlength="2048" placeholder="https://…"></label>
+  <div class="fields" id="market-fields"><label>販売地域<select id="market"></select></label><label>ASIN（任意）<input id="asin" maxlength="10" placeholder="リンクから照合"></label></div>
+  <label id="link-field">アフィリエイトリンク<input id="link" type="url" maxlength="2048" placeholder="https://…"></label>
   <div id="image-fields">
    <label>商品画像（任意）<textarea id="paste-image" rows="1" placeholder="ここで Ctrl+V ／ ⌘V"></textarea></label>
    <div class="sub" id="image-label" role="status"></div>
@@ -86,6 +105,7 @@
    </div>
   </div>
   <div class="actions">
+   <button type="button" id="save-manual" hidden>リンクを手動で保存</button>
    <button type="button" id="save-draft">下書き保存</button>
    <button type="button" id="show-prompt">プロンプト表示</button>
    <button type="button" class="primary" id="run">Codexで直接実行</button>
@@ -103,7 +123,7 @@
  const $=selector=>document.querySelector(selector);
  const list=$('#theme-list'), editor=$('#editor'), formMessage=$('#form-message'), status=$('#status');
  const expanded=new Set();
- let themes=[], markets={}, filter='all', selection=null, image=null, pictureUrl=null, taskEpoch=0;
+ let themes=[], markets={}, filter='all', selection=null, image=null, pictureUrl=null, registeredUrl=null, taskEpoch=0;
  const text=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const ready=(product,market)=>product?.offers.some(offer=>offer.marketplace===market&&offer.status==='ready');
  const edition=(theme,product)=>theme.published.find(item=>item.id===product.id);
@@ -123,7 +143,7 @@
    if(filter==='empty'&&all.length||filter in markets&&!shown.length)return [];
    const open=expanded.has(theme.id), panel=`group-${index}`;
    const stats=Object.entries(markets).map(([market,item])=>`<span>${text(item.label)} ${all.length?`${all.filter(p=>state(theme,p,market)==='public').length}/${all.length}`:'—'}</span>`).join('');
-   const rows=shown.map(p=>`<tr><th scope="row">${text(p.title)}</th>${Object.keys(markets).map(market=>{
+   const rows=shown.map(p=>`<tr><th scope="row"><button type="button" class="product-name" data-detail="${text(p.id)}">${text(p.title)}</button></th>${Object.keys(markets).map(market=>{
     const s=state(theme,p,market),label=markets[market].label;
     const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">作業版</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
     return `<td>${cell}</td>`;
@@ -160,10 +180,59 @@
  const kind=$('#image-kind'), terms=$('#image-terms');
  function termsVisibility(){$('#terms-label').hidden=kind.value!=='licensed';}
  function invalidatePrompt(){$('#prompt-panel').hidden=true;$('#prompt').value='';}
- function openForm(theme,product,market,saved){
-  selection={themeId:theme.id,themeRevision:saved?.themeRevision??theme.revision,product:saved?.product??(product?{id:product.id,revision:product.revision}:undefined),id:saved?.id,runId:saved?.jobId??crypto.randomUUID(),key:null};
+ function clearDetail(){
+  if(registeredUrl)URL.revokeObjectURL(registeredUrl);
+  registeredUrl=null;
+  $('#registered-image').removeAttribute('src');
+  $('#registered-image').hidden=true;
+  $('#registered-info').replaceChildren();
+  $('#registered-offers').replaceChildren();
+  $('#replace-image').hidden=true;
+ }
+ function externalLink(value,label){
+  try{
+   const url=new URL(value);
+   if(url.protocol==='https:'&&!url.username&&!url.password)return `<a href="${text(url.href)}" target="_blank" rel="noreferrer">${text(label)}</a>`;
+  }catch{}
+  return '';
+ }
+ async function loadDetail(target){
+  const panel=$('#registered-detail');
+  clearDetail();
+  panel.hidden=!target.product;
+  if(!target.product)return;
+  panel.open=true;
+  const message=$('#registered-message');
+  message.textContent='登録情報を取得しています…';
+  try{
+   const data=await api('product-detail',{action:'detail',themeId:target.themeId,product:target.product});
+   if(selection!==target||!editor.open)return;
+   target.detail=data;
+   if(data.thumbnail){
+    registeredUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.thumbnail.base64),c=>c.charCodeAt(0))],{type:'image/webp'}));
+    const node=$('#registered-image');node.src=registeredUrl;node.alt=data.thumbnail.alt||'登録済みの商品画像';node.hidden=false;
+   }
+   const p=data.product;
+   const fields=[['商品名',p.title],['著者',p.author],['版',p.edition],['商品言語',p.language],['ISBN',p.isbn],['商品ID',p.id]];
+   $('#registered-info').innerHTML=`<dl>${fields.filter(([,value])=>value).map(([label,value])=>`<dt>${label}</dt><dd>${text(value)}</dd>`).join('')}</dl>${externalLink(p.metadataSource,'商品情報の出典')}`;
+   const available=new Set([...Object.keys(markets),...data.workingOffers.map(o=>o.marketplace),...data.publishedOffers.map(o=>o.marketplace)]);
+   $('#registered-offers').innerHTML=[...available].map(market=>{
+    const label=markets[market]?.label??market, work=data.workingOffers.find(o=>o.marketplace===market), publicOffer=data.publishedOffers.find(o=>o.marketplace===market);
+    const changed=work&&(work.affiliateUrl!==publicOffer?.affiliateUrl||work.status!==publicOffer?.status);
+    const show=(offer,stage)=>offer?`${externalLink(offer.affiliateUrl,stage+'リンク')} <span class="sub">${text(offer.asin)}${offer.status==='ready'?'':'（要確認）'}</span>`:'';
+    const links=[show(publicOffer,'公開版'),changed?show(work,'作業版'):''].filter(Boolean).join(' ／ ');
+    const edit=target.mode==='detail'&&data.editable&&Object.hasOwn(markets,market)?`<button type="button" data-edit-market="${text(market)}">${text(label)}リンクを${work?'変更':'追加'}</button>`:'';
+    return `<li><span><strong>${text(label)}</strong> ${links||'<span class="sub">未登録</span>'}</span>${edit}</li>`;
+   }).join('');
+   $('#replace-image').hidden=target.mode!=='detail'||!data.editable;
+   message.textContent=data.edition==='working'?'作業版の商品情報':'公開版の商品情報';
+  }catch(error){if(selection===target&&editor.open)message.textContent=error.message;}
+ }
+ function openForm(theme,product,market,saved,mode='registration'){
+  selection={theme,listedProduct:product,mode,themeId:theme.id,themeRevision:saved?.themeRevision??theme.revision,product:saved?.product??(product?{id:product.id,revision:product.revision}:undefined),id:saved?.id,runId:saved?.jobId??crypto.randomUUID(),key:null};
   const isExisting=Boolean(selection.product);
-  $('#operation').textContent=isExisting?'既存商品にリンクを追加':'新規商品を追加';
+  const imageEdit=mode==='image';
+  $('#operation').textContent=mode==='detail'?'商品情報':imageEdit?'商品画像を変更':mode==='link'?'販売リンクを編集':isExisting?'既存商品にリンクを追加':'新規商品を追加';
   $('#target').textContent=theme.title+(product?' ／ '+product.title:'');
   $('#market').innerHTML=Object.entries(markets).map(([key,m])=>`<option value="${key}">${text(m.label)}</option>`).join('');
   $('#market').value=market;
@@ -171,7 +240,15 @@
   $('#link').value=saved?.link??'';
   $('#asin').value=saved?.asin??'';
   $('#paste-image').value='';
-  $('#image-fields').hidden=isExisting;
+  $('#edit-fields').hidden=mode==='detail';
+  $('#market-fields').hidden=imageEdit;
+  $('#link-field').hidden=imageEdit;
+  $('#image-fields').hidden=isExisting&&!imageEdit;
+  $('#save-manual').hidden=!isExisting||mode==='detail';
+  $('#save-manual').classList.toggle('primary',isExisting);
+  $('#run').classList.toggle('primary',!isExisting);
+  $('#save-manual').textContent=imageEdit?'画像を手動で保存':'リンクを手動で保存';
+  for(const button of ['#save-draft','#show-prompt','#run'])$(button).hidden=mode!=='registration';
   $('#prompt-panel').hidden=true;
   $('#prompt').value='';
   kind.value=saved?.image?.provenance.kind??'';
@@ -180,17 +257,21 @@
   setImage(saved?.image?new Blob([Uint8Array.from(atob(saved.image.base64),value=>value.charCodeAt(0))],{type:'image/png'}):null,saved?.image?.base64);
   formMessage.textContent=saved&&theme.revision!==saved.themeRevision?'テーマ版が変わりました。登録する前に一覧で対象を選び直してください。':'';
   if(saved?.jobId)selection.key=inputKey(input(true));
-  editor.showModal();
-  $('#link').focus();
+  if(!editor.open)editor.showModal();
+  void loadDetail(selection);
+  $(mode==='detail'?'#close':imageEdit?'#paste-image':'#link').focus();
+ }
+ function imageInput(draft){
+  if(!draft&&image&&(!kind.value||kind.value==='licensed'&&!terms.value.trim()))throw new Error('画像の由来と、必要な利用条件を指定してください。');
+  const imageTerms=kind.value==='original'?'運営者の自作画像':kind.value==='generated'?'運営者が利用する生成画像':terms.value.trim();
+  return image?{base64:image.base64,provenance:{id:`product:pasted:${selection.runId}`,kind:kind.value,terms:imageTerms}}:undefined;
  }
  function input(draft){
   if(!draft&&!/^https:\/\//i.test($('#link').value.trim()))throw new Error('HTTPSのアフィリエイトリンクを貼ってください。');
-  if(!draft&&image&&(!kind.value||kind.value==='licensed'&&!terms.value.trim()))throw new Error('画像の由来と、必要な利用条件を指定してください。');
   const asin=$('#asin').value.trim().toUpperCase();
   if(!draft&&asin&&!/^[A-Z0-9]{10}$/.test(asin))throw new Error('ASINは10桁の英数字を指定してください。');
-  const imageTerms=kind.value==='original'?'運営者の自作画像':kind.value==='generated'?'運営者が利用する生成画像':terms.value.trim();
   return {themeId:selection.themeId,themeRevision:selection.themeRevision,product:selection.product,market:$('#market').value,link:$('#link').value.trim(),asin:draft?asin:asin||undefined,
-   image:image?{base64:image.base64,provenance:{id:`product:pasted:${selection.runId}`,kind:kind.value,terms:imageTerms}}:undefined};
+   image:imageInput(draft)};
  }
  function action(button,fn){
   $(button).addEventListener('click',async()=>{const el=$(button);el.disabled=true;try{await fn();}catch(error){formMessage.textContent=error.message;}finally{el.disabled=false;}});
@@ -203,6 +284,7 @@
    while(epoch===taskEpoch){
     const job=await api('jobs/'+id);
     status.textContent=job.message;
+    const retry=$('#retry-manual');retry.hidden=!(job.manual&&job.state==='failed');retry.dataset.job=id;
     if(['saved','failed','needs-input'].includes(job.state)){
      sessionStorage.removeItem('plunode-product-job');
      if(job.state==='saved')await refresh();else if(job.state==='needs-input'&&selection?.runId===id)selection.runId=crypto.randomUUID();
@@ -222,6 +304,10 @@
    button.setAttribute('aria-expanded',open);button.querySelector('span').textContent=open?'▾':'▸';
    document.getElementById(button.getAttribute('aria-controls')).hidden=!open;
   }else if(button.hasAttribute('data-create'))openForm(theme,null,filter in markets?filter:Object.keys(markets)[0]);
+  else if(button.dataset.detail){
+   const registered=[...theme.working,...theme.published].find(p=>p.id===button.dataset.detail);
+   openForm(theme,registered,Object.keys(markets)[0],undefined,'detail');
+  }
   else if(button.dataset.product)openForm(theme,theme.working.find(p=>p.id===button.dataset.product),button.dataset.market);
  });
  $('#filters').addEventListener('click',event=>{
@@ -239,8 +325,19 @@
    openForm(theme,product,d.market,d);
   }catch(error){status.textContent=error.message;}
  });
+ $('#registered-offers').addEventListener('click',event=>{
+  const market=event.target.closest('[data-edit-market]')?.dataset.editMarket;
+  if(!market||!selection?.detail?.editable)return;
+  const {theme,listedProduct,detail}=selection;
+  const offer=detail.workingOffers.find(o=>o.marketplace===market);
+  openForm(theme,listedProduct,market,{market,link:offer?.affiliateUrl??'',asin:offer?.asin??''},'link');
+ });
+ $('#replace-image').addEventListener('click',()=>{
+  const {theme,listedProduct}=selection;
+  openForm(theme,listedProduct,Object.keys(markets)[0],undefined,'image');
+ });
  document.addEventListener('paste',async event=>{
-  if(!editor.open||selection.product)return;
+  if(!editor.open||$('#image-fields').hidden)return;
   const item=Array.from(event.clipboardData?.items||[]).find(i=>i.kind==='file'&&i.type.startsWith('image/'));
   if(!item)return;
   event.preventDefault();
@@ -261,6 +358,7 @@
   }catch(error){formMessage.textContent=error.message||'クリップボードの画像を読み取れません。';}
  });
  $('#close').addEventListener('click',()=>editor.close());
+ editor.addEventListener('close',()=>{if(!editor.open)clearDetail();});
  $('#remove-image').addEventListener('click',()=>{setImage(null);invalidatePrompt();});
  $('#edit-fields').addEventListener('input',invalidatePrompt);
  kind.addEventListener('change',termsVisibility);
@@ -273,6 +371,30 @@
   const {prompt}=await api('prompt',input(false));$('#prompt').value=prompt;$('#prompt-panel').hidden=false;$('#image-note').hidden=!image;$('#prompt').focus();
  });
  action('#copy-prompt',async()=>{await navigator.clipboard.writeText($('#prompt').value);formMessage.textContent='プロンプトをコピーしました。';});
+ action('#save-manual',async()=>{
+  const target=selection;
+  let change;
+  if(target.mode==='image'){
+   const pasted=imageInput(false);
+   if(!pasted)throw new Error('新しい商品画像を貼り付けてください。');
+   change={kind:'image',image:pasted};
+  }else{
+   const {market,link,asin}=input(false);
+   change={kind:'link',market,link,asin};
+  }
+  const key=JSON.stringify(change);
+  if(target.manual?.key!==key)target.manual={key,requestId:crypto.randomUUID(),checkedAt:new Date().toISOString()};
+  const job=await api('manual-edits',{action:'edit',requestId:target.manual.requestId,checkedAt:target.manual.checkedAt,
+   themeId:target.themeId,themeRevision:target.themeRevision,product:target.product,change});
+  if(selection===target)editor.close();
+  void follow(job.id);
+ });
+ $('#retry-manual').addEventListener('click',async event=>{
+  const button=event.currentTarget;button.disabled=true;
+  try{const job=await api('manual-edits/'+button.dataset.job+'/retry',{});void follow(job.id);}
+  catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+ });
  action('#run',async()=>{
   let body=input(false);
   const key=inputKey(body);

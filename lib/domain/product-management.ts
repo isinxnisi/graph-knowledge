@@ -39,3 +39,17 @@ export const productManagementCommand=z.discriminatedUnion('action',[
  z.strictObject({action:z.literal('status'),requestId:z.uuidv4()}),
 ]);
 export type ProductManagementCommand=z.infer<typeof productManagementCommand>;
+
+export const productDetailCommand=z.strictObject({action:z.literal('detail'),themeId,
+ product:z.strictObject({id:productPinSchema.shape.id,revision:revision.nullable()})});
+export const productManualEdit=z.strictObject({action:z.literal('edit'),requestId:z.uuidv4(),checkedAt:z.iso.datetime(),themeId,themeRevision:revision,
+ product:productPinSchema,
+ change:z.discriminatedUnion('kind',[
+  z.strictObject({kind:z.literal('link'),market:managedMarket,link:z.url().max(2048),asin:productAsin.optional()}),
+  z.strictObject({kind:z.literal('image'),image:managedImage}),
+ ]),
+});
+export const productManagementBridgeCommand=z.discriminatedUnion('action',[
+ ...productManagementCommand.options,productDetailCommand,productManualEdit,
+]);
+export type ProductManagementBridgeCommand=z.infer<typeof productManagementBridgeCommand>;

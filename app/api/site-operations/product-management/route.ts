@@ -1,4 +1,4 @@
-import {productManagementCommand} from '../../../../lib/domain/product-management';
+import {productManagementBridgeCommand} from '../../../../lib/domain/product-management';
 import {KnowledgeError} from '../../../../lib/server/knowledge-foundation';
 import {memberHandle,memberInput,memberJson} from '../../../../lib/server/member/http';
 import {authorizeProductOperator} from '../../../../lib/server/member/product-editorial';
@@ -15,7 +15,7 @@ export async function POST(request:Request){
    const {pool,config}=memberRuntime();
    const owner=productBridgeOwner(request.headers,config.origin);
    await authorizeProductOperator(pool,owner);
-   const command=await memberInput(request,productManagementCommand,11_300_000);
+   const command=await memberInput(request,productManagementBridgeCommand,11_300_000);
    const value=await productManagement(pool,await operatorThemePool(),config.origin,owner,command);
    return memberJson(value);
   }catch(error){

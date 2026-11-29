@@ -4,7 +4,7 @@ import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
-import {productRegistrationInput,productRegistrationRequest,type ProductManagementCommand} from '../../lib/domain/product-management';
+import {productDetailCommand,productManualEdit,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt,prepareWithCodex} from './codex';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??3281);
@@ -20,8 +20,9 @@ const draftSchema=z.strictObject({id:uuid.optional(),jobId:uuid.optional(),theme
   provenance:z.strictObject({id:z.string().max(121),kind:z.enum(['','original','generated','licensed']),terms:z.string().max(2000)})}).optional(),
 });
 type SavedDraft=z.infer<typeof draftSchema>&{id:string;updatedAt:string;origin:string};
+type ManualEdit=z.infer<typeof productManualEdit>;
 type Job={id:string;origin:string;state:'preparing'|'submitting'|'submitted'|'saved'|'needs-input'|'failed';message:string;
- command?:z.infer<typeof productRegistrationRequest>};
+ command?:z.infer<typeof productRegistrationRequest>|ManualEdit};
 type Settings=z.infer<typeof settingsSchema>;
 
 const productMatch=z.object({id:z.string(),revision:z.number().int().positive(),product:z.object({title:z.string()})});
@@ -34,7 +35,7 @@ async function settings(){
  try{return settingsSchema.parse(JSON.parse(await readFile(configPath,'utf8')));}
  catch{throw new BridgeError('Plunodeの商品管理接続を設定してください。','CONNECTION_REQUIRED',503);}
 }
-async function plunode(config:Settings,command:ProductManagementCommand){
+async function plunode(config:Settings,command:ProductManagementBridgeCommand){
  const response=await fetch((config.transport??config.origin)+'/api/site-operations/product-management',{method:'POST',redirect:'error',
   headers:{Authorization:'Bearer '+config.token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(40_000)});
  const value:unknown=await response.json().catch(()=>null);
@@ -58,12 +59,13 @@ async function load<T>(kind:'draft'|'job',id:string){
  });
  return raw===null?null:JSON.parse(raw) as T;
 }
-const publicJob=({id,origin,state,message}:Job)=>({id,origin,state,message});
+const publicJob=({id,origin,state,message,command}:Job)=>({id,origin,state,message,manual:command?.action==='edit'});
 let running:string|null=null;
 
-async function runJob(config:Settings,job:Job,input:z.infer<typeof productRegistrationInput>){
+async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegistrationInput>){
  try{
   if(!job.command){
+   if(!input)throw new Error('保存する商品情報を取得できませんでした。');
    const [rawContext,rawLink]=await Promise.all([plunode(config,{action:'context',themeId:input.themeId}),plunode(config,{action:'resolve',link:input.link,market:input.market,asin:input.asin})]);
    const context=contextShape.parse(rawContext),link=resolveShape.parse(rawLink);
    if(context.revision!==input.themeRevision)throw new Error('テーマが更新されました。最新の一覧を読み直して対象を選んでください。');
@@ -81,7 +83,10 @@ async function runJob(config:Settings,job:Job,input:z.infer<typeof productRegist
   }
   job.state='submitting';job.message='Plunodeへ保存しています。';
   await store('job',job.id,job);
-  await plunode(config,job.command);
+  const result=await plunode(config,job.command);
+  if(job.command.action==='edit'&&z.object({unchanged:z.literal(true)}).safeParse(result).success){
+   job.state='saved';job.message='登録済みのリンクと同じ内容です。';return;
+  }
   job.state='submitted';job.message='Plunodeが受け付けました。作業版への反映を確認しています。';
  }catch(error){
   job.state='failed';job.message=error instanceof Error?error.message:'商品登録が中断しました。';
@@ -96,13 +101,28 @@ async function refreshJob(config:Settings,job:Job){
   catch(error){if(error instanceof BridgeError&&error.code==='NOT_FOUND')return job;throw error;}
   job.state=['published','published-with-issues'].includes(result.state)?'saved':
    ['needs-changes','cancelled'].includes(result.state)?'needs-input':'submitted';
-  job.message=job.state==='saved'?'テーマの作業版に登録しました。公開状態は一覧から確認できます。':result.reason??'Plunodeで確認中です。';
+  job.message=job.state==='saved'?(job.command.action==='edit'?'テーマの作業版に変更を保存しました。':'テーマの作業版に登録しました。公開状態は一覧から確認できます。'):result.reason??'Plunodeで確認中です。';
   await store('job',job.id,job);
  }
  if(job.state==='preparing'&&running!==job.id){
   job.state='failed';job.message='ローカルの処理が中断しました。下書きから再実行できます。';
   await store('job',job.id,job);
  }
+ return job;
+}
+
+async function beginJob(config:Settings,id:string,input?:z.infer<typeof productRegistrationInput>,manual?:ManualEdit){
+ const prior=await load<Job>('job',id);
+ if(prior){
+  if(manual&&JSON.stringify(prior.command)!==JSON.stringify(manual))throw new BridgeError('同じ受付IDに別の変更は送れません。','REQUEST_CHANGED',409);
+  const current=await refreshJob(config,prior);
+  if(running===id||['submitted','saved','needs-input'].includes(current.state))return current;
+ }
+ if(running)throw new BridgeError('別の商品を処理中です。結果が出てから実行してください。','CODEX_BUSY',409);
+ running=id;
+ const job:Job={id,origin:config.origin,state:'preparing',message:manual?'商品情報の変更を保存しています。':'ローカルのCodexで商品と掲載先を確認しています。',command:prior?.command??manual};
+ try{await store('job',id,job);}catch(error){running=null;throw error;}
+ void runJob(config,job,input).catch(()=>{running=null;});
  return job;
 }
 
@@ -128,6 +148,10 @@ createServer(async(req,res)=>{
   if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(await readFile(htmlPath));return;}
   const config=await settings();
   if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,{origin:config.origin,data:await plunode(config,{action:'list'})});return;}
+  if(req.method==='POST'&&url.pathname==='/api/product-detail'){
+   const detail=productDetailCommand.parse(await json(req));
+   response(res,200,await plunode(config,detail));return;
+  }
   if(req.method==='GET'&&url.pathname==='/api/drafts'){
    const files=await readdir(storage).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error;});
    const items=[];
@@ -162,16 +186,17 @@ createServer(async(req,res)=>{
   }
   if(req.method==='POST'&&url.pathname==='/api/jobs'){
    const {id,input}=z.strictObject({id:uuid,input:productRegistrationInput}).parse(await json(req));
-   const prior=await load<Job>('job',id);
-   if(prior){
-    const current=await refreshJob(config,prior);
-    if(running===id||['submitted','saved','needs-input'].includes(current.state)){response(res,202,publicJob(current));return;}
-   }
-   if(running)throw new BridgeError('別の商品を処理中です。結果が出てから実行してください。','CODEX_BUSY',409);
-   running=id;
-   const job:Job={id,origin:config.origin,state:'preparing',message:'ローカルのCodexで商品と掲載先を確認しています。',command:prior?.command};
-   try{await store('job',id,job);}catch(error){running=null;throw error;}
-   void runJob(config,job,input).catch(()=>{running=null;});response(res,202,publicJob(job));return;
+   response(res,202,publicJob(await beginJob(config,id,input)));return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/manual-edits'){
+   const edit=productManualEdit.parse(await json(req));
+   response(res,202,publicJob(await beginJob(config,edit.requestId,undefined,edit)));return;
+  }
+  const manualRetry=url.pathname.match(/^\/api\/manual-edits\/([a-f0-9-]+)\/retry$/i);
+  if(req.method==='POST'&&manualRetry){
+   const prior=await load<Job>('job',manualRetry[1]);
+   if(prior?.command?.action!=='edit')throw new BridgeError('再試行できる商品変更がありません。','NOT_FOUND',404);
+   response(res,202,publicJob(await beginJob(config,prior.id,undefined,prior.command)));return;
   }
   response(res,404,{message:'指定した操作はありません。'});
  }catch(error){

@@ -1,7 +1,7 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {productAsin,productMarkets,type ManagedMarket,type ProductManagementCommand} from '../domain/product-management';
+import {productAsin,productMarkets,type ManagedMarket,type ProductManagementBridgeCommand} from '../domain/product-management';
 import {productSchema,offerSchema} from '../domain/product-contract';
 import {productCatalogue} from '../domain/theme-products';
 import {productPinSchema} from '../domain/product-pins';
@@ -67,6 +67,31 @@ function summarizeProduct(row:StoredProduct){
  return {id:row.id,revision:row.revision,title:row.product.displayName?.ja||row.product.title,offers:row.offers};
 }
 
+async function productThumbnail(pool:Pool,id:string|undefined){
+ if(!id)return null;
+ const asset=(await pool.query('SELECT thumbnail,alt FROM product_image_asset WHERE id=$1',[id])).rows[0];
+ return asset&&Buffer.isBuffer(asset.thumbnail)?{base64:asset.thumbnail.toString('base64'),alt:asset.alt?.ja??asset.alt?.en??''}:null;
+}
+
+async function saveSelectedProduct(pool:Pool,owner:string,requestId:string,selected:StoredProduct,offers:StoredProduct['offers']){
+ const result=await dispatchProductAuthoring(pool,owner,{
+  action:'save-product',requestId:requestKey(requestId,'product'),expectedRevision:selected.revision,
+  product:selected.product,reason:selected.reason,appliesTo:selected.appliesTo,
+  offers:offers.map(({image,...offer})=>{void image;return offer;}),
+ },true);
+ return productPinSchema.parse(result);
+}
+
+async function pinProduct(owner:string,requestId:string,target:{id:string;revision:number},base:{revision:number|null;releaseId:string|null},
+ pins:z.infer<typeof productPinsSchema>,saved:z.infer<typeof productPinSchema>,reason:string){
+ const productPins=pins.some(pin=>pin.id===saved.id)?pins.map(pin=>pin.id===saved.id?saved:pin):[...pins,saved];
+ const payload=themeUpdateInputSchema.parse({requestId:requestKey(requestId,'theme'),target,editorial:{base},changes:{productPins},reason});
+ const receipt=await dispatchThemeRegistration(owner,{action:'update-theme',...payload});
+ const rejected=z.object({ok:z.literal(false),code:z.string(),message:z.string(),retryable:z.boolean().optional()}).safeParse(receipt);
+ if(rejected.success)throw problem(rejected.data.message,rejected.data.code,rejected.data.retryable?503:409);
+ return {requestId,product:saved,receipt};
+}
+
 async function standardAssociations(pool:Pool){
  const result=await pool.query(`WITH current AS (
   SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version WHERE NOT (content ? 'themeManaged') ORDER BY id,revision DESC
@@ -74,7 +99,7 @@ async function standardAssociations(pool:Pool){
  return result.rows.map(row=>parseProduct({...row.content,id:row.id,revision:row.revision}));
 }
 
-export async function productManagement(pool:Pool,knowledge:Pool,origin:string,owner:string,command:ProductManagementCommand){
+export async function productManagement(pool:Pool,knowledge:Pool,origin:string,owner:string,command:ProductManagementBridgeCommand){
  if(command.action==='status')return dispatchThemeRegistration(owner,{action:'theme-status',requestId:requestKey(command.requestId,'theme')});
  if(command.action==='resolve'){
   const target=await resolveProductLink(command.market,command.link,command.asin);
@@ -83,8 +108,9 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   const matches=saved.rows.map(r=>parseProduct({...r.content,id:r.id,revision:r.revision}));
   return {...target,matches};
  }
- if(command.action==='list'){
+ if(command.action==='list'||command.action==='detail'){
   const {rows}=await knowledge.query(`SELECT o.id,editing.content->>'title' AS title,editing.revision,p.published_revision,
+   (d.revision IS NOT NULL OR p.published_revision IS NOT NULL) AS ordinary,
    editing.content->'productPins' AS working_pins,released.content->'productPins' AS public_pins,
    editing.content->'entityPins' AS working_entities,editing.content->'recordPins' AS working_records,
    released.content->'entityPins' AS public_entities,released.content->'recordPins' AS public_records
@@ -92,7 +118,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
    LEFT JOIN knowledge75.theme_operator_drafts d ON d.theme_id=o.id
    JOIN knowledge75.revisions editing ON editing.kind='theme' AND editing.id=o.id AND editing.revision=COALESCE(d.revision,p.published_revision,o.current_revision)
    LEFT JOIN knowledge75.revisions released ON released.kind='theme' AND released.id=o.id AND released.revision=p.published_revision
-   WHERE o.kind='theme' AND o.visibility='public' ORDER BY o.id`);
+   WHERE o.kind='theme' AND o.visibility='public' AND ($1::text IS NULL OR o.id=$1) ORDER BY o.id`,[command.action==='detail'?command.themeId:null]);
   const all=rows.flatMap(row=>[...productPinsSchema.parse(row.working_pins??[]),...productPinsSchema.parse(row.public_pins??[])]);
   const loaded=all.length?(await pool.query(`SELECT DISTINCT p.id,p.revision,p.content FROM product_editorial_version p
    JOIN jsonb_to_recordset($1::jsonb) AS pin(id text,revision int) ON p.id=pin.id AND p.revision=pin.revision`,[JSON.stringify(all)])).rows:[];
@@ -114,8 +140,22 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
    })():[];
    return [...selected,...matches.map(summarizeProduct),...legacy];
   };
-  return {markets:productMarkets,items:rows.map(r=>({id:r.id,title:r.title,revision:r.revision,publishedRevision:r.published_revision,
-   working:read(r.working_pins,r.id,r.revision,r.working_entities,r.working_records),published:read(r.public_pins,r.id,r.published_revision,r.public_entities,r.public_records)}))};
+  const items=rows.map(r=>({id:r.id,title:r.title,revision:r.revision,publishedRevision:r.published_revision,
+   ordinary:r.ordinary,working:read(r.working_pins,r.id,r.revision,r.working_entities,r.working_records),published:read(r.public_pins,r.id,r.published_revision,r.public_entities,r.public_records)}));
+  if(command.action==='list')return {markets:productMarkets,items};
+  const item=items[0];
+  const working=item?.working.find(p=>p.id===command.product.id);
+  const published=item?.published.find(p=>p.id===command.product.id);
+  const matching=[working,published].find(p=>p?.revision===command.product.revision);
+  if(!matching)throw problem('このテーマの登録商品を読み直してください。','PRODUCT_NOT_IN_THEME',404);
+  const row=matching.revision===null?null:byPin.get(matching.id+'@'+matching.revision)??associated.find(p=>p.id===matching.id&&p.revision===matching.revision);
+  const product=row?.product??productCatalogue.products.find(p=>p.id===matching.id);
+  if(!product)throw problem('登録商品を取得できません。','PRODUCT_REFERENCE_MISSING',503);
+  return {product,revision:matching.revision,themeTitle:item.title,reason:row?.reason.ja??null,
+   edition:matching.revision===published?.revision?'published':'working',
+   workingOffers:working?.offers??[],publishedOffers:published?.offers??[],
+   editable:item.ordinary&&matching.revision!==null&&working?.revision===matching.revision,
+   thumbnail:await productThumbnail(pool,product.imageId)};
  }
 
  const editions=await themeEditions(knowledge,command.themeId);
@@ -133,6 +173,33 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  if(command.themeRevision!==ordinaryRevision)throw problem('テーマ版が更新されました。登録画面を読み直してください。','REVISION_CONFLICT',409);
  if(!read.theme.content.productPins&&productCatalogue.recommendations.some(r=>r.target.kind==='theme'&&r.target.id===read.theme.id&&r.target.revision===read.theme.revision&&r.state==='public')){
   throw problem('このテーマは旧形式の商品を参照しています。掲載中の商品を現行の商品版へ移してから追加してください。','LEGACY_PRODUCTS',409);
+ }
+
+ if(command.action==='edit'){
+  const selected=parseProduct(await readEditorialProduct(pool,command.product.id,command.product.revision));
+  const currentPin=pins.find(p=>p.id===selected.id);
+  if(currentPin?.revision!==selected.revision&&(currentPin||selected.themeManaged||!selected.appliesTo.some(matchesNode))){
+   throw problem('このテーマに掲載されている商品の版を選んでください。','PRODUCT_PIN_CHANGED',409);
+  }
+  if(!currentPin&&pins.length>=24)throw problem('このテーマの紹介商品は上限の24件に達しました。','PRODUCT_PIN_LIMIT',409);
+  const change=command.change;
+  let offers=selected.offers;
+  if(change.kind==='link'){
+   const {asin}=await resolveProductLink(change.market,change.link,change.asin);
+   const previous=offers.find(offer=>offer.marketplace===change.market);
+   if(previous&&previous.asin!==asin&&change.asin!==asin)throw problem('リンク先のASINが変わります。同じ商品であることを確認し、新しいASINを入力してください。','PRODUCT_EDITION_CHANGED',409);
+   if(previous?.affiliateUrl===change.link&&previous.status==='ready')return {requestId:command.requestId,unchanged:true};
+   offers=[...offers.filter(offer=>offer.marketplace!==change.market),{productId:selected.id,marketplace:change.market,asin,
+    affiliateUrl:change.link,status:'ready',checkedAt:command.checkedAt}];
+  }else{
+   const result=await dispatchProductAuthoring(pool,owner,{action:'upload-product-image',requestId:requestKey(command.requestId,'image'),
+    role:change.image.provenance.kind==='generated'?'illustration':'product-photo',...change.image,
+    alt:selected.product.displayName??{ja:selected.product.title,en:selected.product.title}});
+   selected.product.imageId=z.object({imageId:z.string()}).parse(result).imageId;
+  }
+  const saved=await saveSelectedProduct(pool,owner,command.requestId,selected,offers);
+  return pinProduct(owner,command.requestId,read.target,editions.published,pins,saved,
+   change.kind==='image'?'商品管理から既存商品の画像を更新':'商品管理から既存商品の販売リンクを更新');
  }
 
  const {asin,metadataSource}=await resolveProductLink(command.market,command.link,command.asin);
@@ -161,15 +228,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   const image=await dispatchProductAuthoring(pool,owner,{action:'upload-product-image',requestId:requestKey(command.requestId,'image'),role:'product-photo',...command.image,alt:selected.product.displayName??{ja:selected.product.title,en:selected.product.title}});
   selected.product.imageId=z.object({imageId:z.string()}).parse(image).imageId;
  }
- const saved=confirmedReuse?productPinSchema.parse({id:selected.id,revision:selected.revision}):productPinSchema.parse(await dispatchProductAuthoring(pool,owner,{
-  action:'save-product',requestId:requestKey(command.requestId,'product'),expectedRevision:selected.revision,product:selected.product,reason:selected.reason,appliesTo:selected.appliesTo,
-  offers:[...selected.offers.filter(o=>o.marketplace!==command.market).map(({image,...o})=>{void image;return o;}),{productId:selected.id,marketplace:command.market,asin,affiliateUrl:command.link,status:'ready',checkedAt:command.checkedAt}],
- },true));
- const productPins=pins.some(pin=>pin.id===saved.id)?pins.map(pin=>pin.id===saved.id?saved:pin):[...pins,saved];
- const themeRequestId=requestKey(command.requestId,'theme');
- const payload=themeUpdateInputSchema.parse({requestId:themeRequestId,target:read.target,editorial:{base:editions.published},changes:{productPins},reason:'商品管理から関連商品と販売リンクを保存'});
- const receipt=await dispatchThemeRegistration(owner,{action:'update-theme',...payload});
- const rejected=z.object({ok:z.literal(false),code:z.string(),message:z.string(),retryable:z.boolean().optional()}).safeParse(receipt);
- if(rejected.success)throw problem(rejected.data.message,rejected.data.code,rejected.data.retryable?503:409);
- return {requestId:command.requestId,product:saved,receipt};
+ const saved=confirmedReuse?productPinSchema.parse({id:selected.id,revision:selected.revision}):await saveSelectedProduct(pool,owner,command.requestId,selected,
+  [...selected.offers.filter(o=>o.marketplace!==command.market),{productId:selected.id,marketplace:command.market,asin,affiliateUrl:command.link,status:'ready',checkedAt:command.checkedAt}]);
+ return pinProduct(owner,command.requestId,read.target,editions.published,pins,saved,'商品管理から関連商品と販売リンクを保存');
 }
