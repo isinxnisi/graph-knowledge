@@ -236,6 +236,7 @@
  const $=selector=>document.querySelector(selector);
  const list=$('#theme-list'), editor=$('#editor'), formMessage=$('#form-message'), status=$('#status');
  const filters=$('#theme-filters'), queryInput=$('#theme-query'), productFilter=$('#product-filter');
+ const attachment=document.querySelector('meta[name="kg-admin-attachment"]');
  const expanded=new Map(), steps=[1,2,3];
  const checked=new Set(), savingChecks=new Map();
  const dateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tokyo'});
@@ -293,7 +294,8 @@
   const items=[...themes].sort(compareThemes).flatMap((theme,index)=>{
    if(stageFilters.some(radio=>checked.has(stepKey(theme.id,Number(radio.dataset.stepFilter)))!==(radio.value==='done')))return [];
    const all=[...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))];
-   if(filter==='empty'&&(!theme.canManage||all.length))return [];
+   const productsKnown=theme.productsKnown??theme.canManage;
+   if(filter==='empty'&&(!productsKnown||all.length))return [];
    const titleMatches=searchText(theme.title).includes(query);
    const matching=titleMatches?all:all.filter(p=>searchText(p.title).includes(query));
    const shown=filter==='pending'?matching.filter(p=>pending(theme,p)):marketFilter?matching.filter(p=>state(theme,p,filter)!=='public'):matching;
@@ -305,20 +307,21 @@
     const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">公開待ち</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
     return `<td>${cell}</td>`;
    }).join('')}<td aria-hidden="true"></td></tr>`).join('');
-   const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col class="region">').join('')}<col class="row-controls"></colgroup><thead class="visually-hidden"><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}<th aria-hidden="true"></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="sub empty">${theme.canManage?'登録商品はありません':'この接続先では商品情報を確認できません。'}</p>`;
+   const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col class="region">').join('')}<col class="row-controls"></colgroup><thead class="visually-hidden"><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}<th aria-hidden="true"></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="sub empty">${productsKnown?'登録商品はありません':'この接続先では商品情報を確認できません。'}</p>`;
    const date=theme.firstPublishedAt
     ?`<time class="theme-date" datetime="${text(theme.firstPublishedAt)}" title="初回公開日時 ${text(dateTimeFormat.format(new Date(theme.firstPublishedAt)))}">${text(dateFormat.format(new Date(theme.firstPublishedAt)))}</time>`
     :`<span class="theme-date">${officialAvailable&&!theme.official?'正式未掲載':'公開日時不明'}</span>`;
    const create=theme.canManage?`<button class="create" type="button" data-create aria-label="${text(theme.title)}に新規商品を追加">＋新規商品</button>`:'';
-   return `<article data-theme="${text(theme.id)}"><header class="group-header${all.length?'':' empty-theme'}"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><strong>${text(theme.title)}</strong></button>${date}<span class="stats"><span>商品 ${theme.canManage?all.length+'件':'—'}</span>${stats}</span><div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
+   return `<article data-theme="${text(theme.id)}"><header class="group-header${all.length?'':' empty-theme'}"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><strong>${text(theme.title)}</strong></button>${date}<span class="stats"><span>商品 ${productsKnown?all.length+'件':'—'}</span>${stats}</span><div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
   });
   $('#theme-count').textContent=`${items.length}件 / ${themes.length}テーマ`;
   list.innerHTML=items.join('')||'<p class="sub empty">該当するテーマはありません。</p>';
  }
  async function refresh(){
   try{
-   const {origin,data,officialAvailable:loaded,productAvailable}=await api('catalogue');
-   $('#origin').textContent=origin?'商品編集先 '+origin:'商品編集先が未設定です';
+   const {origin,data,officialAvailable:loaded,productAvailable,readOnly}=await api(attachment?'catalogue?scope=official':'catalogue');
+   $('#origin').textContent=readOnly?'正式の公開商品 · 閲覧':origin?'商品編集先 '+origin:'商品編集先が未設定です';
+   $('#drafts-box').hidden=readOnly;
    officialAvailable=loaded;
    themes=data.items;
    markets=data.markets;
@@ -326,11 +329,12 @@
    $('#theme-order').disabled=!themes.some(theme=>theme.firstPublishedAt);
    const messages=[];
    if(!loaded)messages.push('正式サイトの公開テーマを取得できません。');
-   if(!productAvailable)messages.push('商品編集先の商品情報に接続できません。');
+   if(!productAvailable)messages.push(readOnly?'一部のテーマの公開商品を取得できません。':'商品編集先の商品情報に接続できません。');
    $('#catalogue-status').hidden=!messages.length;
    $('#catalogue-status').textContent=messages.join(' ');
    render();
-   if(origin)await loadDrafts();
+   if(origin&&!readOnly)await loadDrafts();
+   return !readOnly;
   }catch(error){$('#origin').textContent='Plunodeに未接続';status.textContent=error.message;}
  }
  async function loadWorkflow(){
@@ -380,9 +384,9 @@
   $('#product-history').open=false;
   $('#product-history-list').replaceChildren();
  }
- function externalLink(value,label){
+ function externalLink(value,label,base){
   try{
-   const url=new URL(value);
+   const url=new URL(value,base);
    if(url.protocol==='https:'&&!url.username&&!url.password)return `<a href="${text(url.href)}" target="_blank" rel="noreferrer">${text(label)}</a>`;
   }catch{}
   return '';
@@ -396,7 +400,10 @@
   const message=$('#registered-message');
   message.textContent='登録情報を取得しています…';
   try{
-   const data=await api('product-detail',{action:'detail',themeId:target.themeId,product:target.product});
+   const listed=target.listedProduct;
+   const data=target.theme.canManage
+    ?await api('product-detail',{action:'detail',themeId:target.themeId,product:target.product})
+    :{product:listed,workingOffers:[],publishedOffers:listed.offers,editable:false};
    if(selection!==target||!editor.open)return;
    target.detail=data;
    if(data.thumbnail){
@@ -405,7 +412,8 @@
    }
    const p=data.product;
    const fields=[['商品名',p.title],['著者',p.author],['版',p.edition],['商品言語',p.language],['ISBN',p.isbn],['商品ID',p.id]];
-   $('#registered-info').innerHTML=`<dl>${fields.filter(([,value])=>value).map(([label,value])=>`<dt>${label}</dt><dd>${text(value)}</dd>`).join('')}</dl>${externalLink(p.metadataSource,'商品情報の出典')}`;
+   const publicImage=!target.theme.canManage&&p.image?.url?externalLink(p.image.url,'公開画像を開く','https://plunode.net'):'';
+   $('#registered-info').innerHTML=`<dl>${fields.filter(([,value])=>value).map(([label,value])=>`<dt>${label}</dt><dd>${text(value)}</dd>`).join('')}</dl>${[externalLink(p.metadataSource,'商品情報の出典'),publicImage].filter(Boolean).join(' ／ ')}`;
    const available=new Set([...Object.keys(markets),...data.workingOffers.map(o=>o.marketplace),...data.publishedOffers.map(o=>o.marketplace)]);
    $('#registered-offers').innerHTML=[...available].map(market=>{
     const label=markets[market]?.label??market, work=data.workingOffers.find(o=>o.marketplace===market), publicOffer=data.publishedOffers.find(o=>o.marketplace===market);
@@ -662,11 +670,12 @@
   await loadDrafts();
   const job=await api('jobs',{id:selection.runId,input:body});editor.close();void follow(job.id);
  });
- const attachment=document.querySelector('meta[name="kg-admin-attachment"]');
  if(attachment&&window.parent!==window)window.parent.postMessage(attachment.dataset.ready,attachment.content);
- void refresh();
+ void refresh().then(canEdit=>{
+  const priorJob=sessionStorage.getItem('plunode-product-job');
+  if(canEdit&&priorJob)void follow(priorJob);
+ });
  void loadWorkflow();
- const priorJob=sessionStorage.getItem('plunode-product-job');if(priorJob)void follow(priorJob);
 })();
 </script>
 </body>

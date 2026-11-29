@@ -2,6 +2,7 @@ import type {Pool,PoolClient} from 'pg';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {productBridgeOwner,productManagement,resolveProductLink} from '../lib/server/product-management';
 import {conversationPrompt} from '../scripts/product-management/codex';
+import {officialProductRows} from '../scripts/product-management/public-catalogue';
 import {dispatchThemeRegistration} from '../lib/server/member/knowledge-theme-registration';
 import {dispatchProductAuthoring,readEditorialProduct} from '../lib/server/member/product-editorial';
 import {insertProductEvent,productEvents,publicProductEvents,type ProductEvent} from '../lib/server/member/product-publications';
@@ -33,6 +34,40 @@ describe('local product management',()=>{
   vi.clearAllMocks();
   vi.mocked(productEvents).mockResolvedValue([]);
  });
+ it('combines products published on the formal theme and on its linked nodes without duplicating a product',async()=>{
+  const theme={id:'theme:formal',revision:7,title:'Official theme',firstPublishedAt:checkedAt};
+  const product={id:'item:one',title:'Official item',language:'ja',metadataSource:'https://example.org/book'};
+  const jp={productId:product.id,marketplace:'JP',asin:'B000JP0001',affiliateUrl:'https://www.amazon.co.jp/dp/B000JP0001?tag=test-22',status:'ready',checkedAt};
+  const us={productId:product.id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
+  const readPublic=vi.fn<typeof fetch>(async input=>{
+   const url=new URL(String(input));
+   expect(url.origin).toBe('https://plunode.net');
+   expect(url.searchParams.get('themeId')).toBe(theme.id);
+   expect(url.searchParams.get('revision')).toBe(String(theme.revision));
+   const rows=url.searchParams.has('associations')
+    ?[{product,offer:null,alternatives:[us]},{product:{...product,id:'item:node-only'},offer:null,alternatives:[]}]
+    :[{product,offer:jp,alternatives:[]}];
+   return Response.json({products:rows});
+  });
+  const [row]=await officialProductRows([theme],readPublic);
+  expect(row).toMatchObject({id:theme.id,canManage:false,productsKnown:true,working:[],
+   published:[{id:product.id,offers:[jp,us]},{id:'item:node-only',offers:[]}]});
+  expect(readPublic).toHaveBeenCalledTimes(2);
+ });
+
+ it('distinguishes a failed formal product read from a theme with no public products',async()=>{
+  const readPublic=vi.fn<typeof fetch>(async input=>{
+   const url=new URL(String(input));
+   return url.searchParams.get('themeId')==='theme:failed'&&url.searchParams.has('associations')
+    ?new Response(null,{status:503}):Response.json({products:[]});
+  });
+  const rows=await officialProductRows([
+   {id:'theme:failed',revision:2,title:'Read failure'},
+   {id:'theme:empty',revision:3,title:'No products'},
+  ],readPublic);
+  expect(rows.map(row=>[row.productsKnown,row.published])).toEqual([[false,[]],[true,[]]]);
+ });
+
  it('checks the affiliate retailer and item instead of inventing either',async()=>{
   await expect(resolveProductLink('US',link)).resolves.toEqual({asin:'B000ABC123',metadataSource:'https://www.amazon.com/dp/B000ABC123'});
   await expect(resolveProductLink('JP',link)).rejects.toThrow('販売地域');

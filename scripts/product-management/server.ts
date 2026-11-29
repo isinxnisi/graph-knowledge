@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
 import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt,prepareWithCodex} from './codex';
+import {officialOrigin,officialProductRows,officialThemes} from './public-catalogue';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??PRODUCT_MANAGER_PORT);
 const localOrigin=`http://127.0.0.1:${port}`;
@@ -37,9 +38,6 @@ const catalogueShape=z.object({items:z.array(z.object({
  id:z.string(),title:z.string(),revision:z.number().int().positive(),publishedRevision:z.number().int().positive().nullable(),
  working:z.array(z.unknown()),published:z.array(z.unknown()),
 })),markets:z.record(z.string(),z.object({label:z.string(),host:z.string()}))});
-const officialCatalogueShape=z.object({themes:z.array(z.object({
- id:z.string(),title:z.string(),firstPublishedAt:z.iso.datetime({offset:true}).nullish(),
-}))});
 class BridgeError extends Error{constructor(message:string,readonly code:string,readonly status:number){super(message);}}
 
 async function settings(){
@@ -67,24 +65,20 @@ function store(kind:'draft'|'job',id:string,data:SavedDraft|Job){
  return storeLocal(`${kind}-${id}.json`,data);
 }
 
-async function officialThemes(){
- const query=new URLSearchParams({mode:'themes',q:'',publicationDates:'1'});
- const response=await fetch('https://plunode.net/api/knowledge/public?'+query,{
-  headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12_000),
- });
- if(!response.ok)throw new Error('正式サイトの公開テーマを取得できません。');
- return officialCatalogueShape.parse(await response.json()).themes;
-}
-
-async function catalogue(config:Settings|null){
- const [products,official]=await Promise.allSettled([
-  config?plunode(config,{action:'list'}).then(value=>catalogueShape.parse(value)):Promise.reject(new Error('商品編集先が未設定です。')),
-  officialThemes(),
+async function catalogue(config:Settings|null,officialOnly:boolean){
+ const bridge=officialOnly&&config?.origin!==officialOrigin?null:config;
+ const [productData,official]=await Promise.all([
+  bridge?plunode(bridge,{action:'list'}).then(value=>catalogueShape.parse(value)).catch(()=>null):null,
+  officialThemes().catch(()=>null),
  ]);
- const productData=products.status==='fulfilled'?products.value:null;
+ if(officialOnly&&!productData){
+  const items=official?await officialProductRows(official):[];
+  return {origin:officialOrigin,readOnly:true,productAvailable:items.every(item=>item.productsKnown),
+   officialAvailable:official!==null,data:{markets:productMarkets,items}};
+ }
  const entries=new Map(productData?.items.map(item=>[item.id,{...item,canManage:true,official:false,firstPublishedAt:null as string|null}]));
- if(official.status==='fulfilled'){
-  for(const theme of official.value){
+ if(official){
+  for(const theme of official){
    const local=entries.get(theme.id);
    entries.set(theme.id,{
     ...local??{id:theme.id,revision:0,publishedRevision:null,working:[],published:[],canManage:false},
@@ -93,8 +87,8 @@ async function catalogue(config:Settings|null){
   }
  }
  return {
-  origin:config?.origin??null,productAvailable:products.status==='fulfilled',officialAvailable:official.status==='fulfilled',
-  data:{markets:productData?.markets??productMarkets,items:[...entries.values()]},
+  origin:bridge?.origin??null,readOnly:false,productAvailable:productData!==null,officialAvailable:official!==null,
+  data:{markets:productData?.markets??productMarkets,items:[...entries.values()].filter(item=>!officialOnly||item.official)},
  };
 }
 
@@ -209,7 +203,7 @@ createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html.replace('</head>',marker+'</head>'));return;
   }
   if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(await readFile(htmlPath));return;}
-  if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,await catalogue(await settings().catch(()=>null)));return;}
+  if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,await catalogue(await settings().catch(()=>null),url.searchParams.get('scope')==='official'));return;}
   if(url.pathname==='/api/workflow'){
    if(req.method==='GET'){response(res,200,{checks:await workflow()});return;}
    if(req.method==='POST'){
