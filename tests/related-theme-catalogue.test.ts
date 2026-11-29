@@ -11,3 +11,14 @@ it("SSRの関連一覧にも公開カタログの全Entity・Record・同一性�
  expect(read).toHaveBeenCalledWith({},true);
  expect(home.relatedCatalogue?.[0]).toMatchObject({id:"t",revision:3,entityIds:["a"],recordIds:["relation","episode","note"],focusAliases:{legacy:"a"}});
 });
+
+it("新着テーマは公開順の先頭12件を返し、関連テーマ用には全件を保持する", async () => {
+ const themes:KnowledgeThemeSummary[] = Array.from({length: 15}, (_, index) => ({
+   id: "theme:" + index, revision: 1, title: "テーマ " + index, description: "",
+   entityIds: [], initialView: "graph", hasTimeline: false,
+ }));
+ const home = await knowledgeThemeHome({themes: async () => ({themes})});
+ expect(home.recent).toEqual(themes.slice(0, 12));
+ expect(home.total).toBe(15);
+ expect(home.relatedCatalogue?.map(theme => theme.id)).toEqual(themes.map(theme => theme.id));
+});

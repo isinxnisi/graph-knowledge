@@ -30,7 +30,7 @@ export async function knowledgeThemeHome(service?: ThemeReader): Promise<Knowled
   return {
     relatedCatalogue: page.themes.map(({id,revision,title,entityIds,recordIds,focusAliases,initialView,hasTimeline,hasRelations,translations})=>({id,revision,title,description:"",entityIds,recordIds,focusAliases,initialView,hasTimeline,hasRelations,translations:translations?.filter(v=>(v.displayTarget??v.target).field==="title")})),
     featured: ids.flatMap(id => byId.has(id) ? [byId.get(id)!] : []),
-    recent: page.themes.slice(0, 8), total: page.themes.length,
+    recent: page.themes.slice(0, 12), total: page.themes.length,
   };
 }
 /** A failed Theme read must not hold the ordinary TOP indefinitely or bypass the preview Host guard. */

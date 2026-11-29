@@ -74,6 +74,22 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(candidate['workers'])
         self.assertEqual(candidate['recovery'], 'forward')
 
+    def test_theme_home_is_web_only_even_when_workers_lag(self):
+        self.put('lib/server/knowledge-theme-home.ts', 'Web-only theme catalogue')
+        web = commit(str(self.root), 'Theme home')
+        candidate = self.plan(web)
+        self.assertTrue(candidate['web'])
+        self.assertFalse(candidate['workers'])
+        self.assertEqual(candidate['migrations'], [])
+        self.assertEqual(candidate['recovery'], 'rollback-compatible')
+
+        self.baseline['services']['web']['source'] = web
+        self.put('lib/server/knowledge-publication.ts', 'Shared publication module')
+        shared = commit(str(self.root), 'Shared publication')
+        candidate = self.plan(shared)
+        self.assertTrue(candidate['web'])
+        self.assertTrue(candidate['workers'])
+
     def test_unrelated_docs_do_not_need_release(self):
         self.put('docs/PRODUCTION.md', 'Runbook')
         source = commit(str(self.root), 'Documentation')
