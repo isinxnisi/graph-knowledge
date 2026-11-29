@@ -5,56 +5,87 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>商品管理 · Plunode KGデータ管理</title>
 <style>
-  :root { color-scheme: light; font: 15px/1.55 system-ui, sans-serif; color: #193436; background: #f6faf9; }
+  :root {
+    color-scheme: light;
+    --paper: #fcfaf5;
+    --surface: #fffdf9;
+    --tint: #f0eee5;
+    --ink: #233337;
+    --muted: #566466;
+    --line: #d8d9cd;
+    --teal: #1e5753;
+    --active: #deebe3;
+    --region-width: 4.2rem;
+    --workflow-width: 6.7rem;
+    --create-width: 5.6rem;
+    font: 14px/1.45 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body, h1, h2, h3, p { margin: 0; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  button { padding: 6px 10px; border: 1px solid #bcd2c9; border-radius: 6px; background: white; cursor: pointer; }
+  button { padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); cursor: pointer; }
   button:disabled { opacity: .55; cursor: default; }
-  button:hover:not(:disabled), summary:hover { background: #e9f4ef; }
-  button.primary, button[aria-pressed="true"] { background: #17634f; color: white; border-color: #17634f; }
-  button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover { background: #105341; }
-  .masthead { background: white; border-bottom: 1px solid #d8e6e2; padding: 14px max(16px, calc((100% - 940px)/2)); display: flex; align-items: baseline; gap: 10px; }
-  .masthead strong { font-size: 22px; color: #12634e; }
-  main { max-width: 972px; margin: auto; padding: 20px 16px 30px; }
-  h1 { font-size: 26px; }
+  button:hover:not(:disabled), summary:hover { background: var(--active); }
+  button.primary { background: var(--teal); color: white; border-color: var(--teal); }
+  button.primary:hover:not(:disabled) { background: #164542; }
+  :focus-visible { outline: 2px solid #a95533; outline-offset: 2px; }
+  main { padding: 15px clamp(12px, 2.2vw, 36px) 30px; }
+  .view-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h1 { font: 700 clamp(25px, 2.1vw, 34px)/1.25 "Yu Mincho", "Hiragino Mincho ProN", Georgia, serif; }
   h2 { font-size: 17px; }
-  .sub, .stats { color: #4d6a62; font-size: 13px; }
-  .toolbar, .actions, .workflow-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .toolbar { margin-block: 14px 8px; }
-  .toolbar > .actions { flex: 1; }
-  .workflow-filters { min-width: 0; padding: 0; margin: 0 0 10px; border: 0; }
-  .workflow-filters label, .theme-workflow label { display: flex; align-items: center; white-space: nowrap; }
-  .workflow-filters select { width: auto; }
-  .toolbar button, .create, .offer { font-size: 13px; }
-  #theme-list { display: grid; gap: 7px; }
-  article { border: 1px solid #d8e6e2; border-radius: 8px; background: white; min-width: 0; }
-  .group-header { display: grid; grid-template-columns: minmax(0, 1fr) auto 6.3em; align-items: center; gap: 5px; padding: 4px 9px; }
-  .group-header button { border-color: transparent; }
-  .toggle { min-width: 0; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  #origin { overflow-wrap: anywhere; }
+  .actions, .workflow-filters { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .toolbar { display: grid; grid-template-columns: minmax(9.5rem, 1fr) max-content max-content; align-items: end; gap: 8px 12px; margin-block: 9px 6px; }
+  .toolbar > label, .stage-filter { color: var(--muted); font-size: 11px; }
+  .toolbar > label > :is(input, select) { color: var(--ink); min-height: 31px; padding: 4px 7px; font-size: 13px; }
+  .workflow-filters { min-width: 0; padding: 0; margin: 0; border: 0; gap: 4px 10px; }
+  .stage-choices { display: flex; align-items: center; gap: 2px; min-height: 31px; }
+  .stage-choices label, .theme-workflow label { display: flex; align-items: center; gap: 3px; white-space: nowrap; cursor: pointer; }
+  .stage-choices label { padding: 4px; border-radius: 4px; color: var(--ink); font-size: 11px; }
+  .stage-choices label:hover, .stage-choices label:has(input:checked), .theme-workflow label:hover { background: var(--active); }
+  .stage-choices input, .theme-workflow input { width: 13px; height: 13px; margin: 0; accent-color: var(--teal); }
+  .list-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 8px; margin-bottom: 4px; }
+  .list-summary > .actions { justify-content: end; }
+  .list-summary button, .create, .offer { font-size: 12px; min-height: 28px; }
+  #theme-list { border-top: 1px solid var(--line); }
+  article { min-width: 0; border-bottom: 1px solid var(--line); }
+  .group-header { display: grid; grid-template-columns: minmax(0, 1fr) 6.1rem max-content var(--workflow-width) var(--create-width); align-items: center; gap: 3px 8px; min-height: 38px; padding: 3px 8px; background: var(--tint); }
+  .group-header.empty-theme { background: var(--surface); }
+  .toggle { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 27px; padding: 2px 0; background: transparent; border: 0; text-align: left; }
+  .toggle::before { content: ""; flex: 0 0 6px; height: 6px; margin-left: 3px; border: solid var(--teal); border-width: 0 1px 1px 0; transform: translateY(-1px) rotate(-45deg); }
+  .toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
   .toggle strong { overflow-wrap: anywhere; }
-  .theme-label > .sub { display: block; }
-  .theme-workflow { display: flex; gap: 7px; justify-self: end; }
-  .theme-workflow input { width: auto; margin: 0; accent-color: #17634f; }
-  .group-content { border-top: 1px solid #d8e6e2; }
-  .stats { display: grid; grid-auto-flow: column; grid-auto-columns: 5em; gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+  .theme-date { color: var(--muted); text-align: right; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .theme-workflow { display: flex; justify-content: end; gap: 2px; }
+  .theme-workflow label { min-height: 28px; padding-inline: 3px; border-radius: 4px; color: var(--muted); font-size: 11px; }
+  .create { grid-column: 5; padding-inline: 4px; background: transparent; }
+  .group-content { margin-inline-start: 19px; border-left: 1px solid var(--line); }
+  .stats { display: grid; grid-auto-flow: column; grid-auto-columns: var(--region-width); justify-content: end; text-align: right; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .stats span, .offer, .create { white-space: nowrap; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  col:first-child { width: 53%; }
-  th, td { padding: 7px 9px; vertical-align: middle; text-align: left; overflow-wrap: anywhere; }
+  col.region { width: var(--region-width); }
+  col.row-controls { width: calc(var(--workflow-width) + var(--create-width) + 16px); }
+  th, td { height: 33px; padding: 2px 8px; vertical-align: middle; text-align: left; overflow-wrap: anywhere; }
+ td[aria-hidden="true"] { padding: 0; }
   th:not(:first-child), td:not(:first-child) { text-align: right; }
-  thead { color: #12634e; background: #e3f2eb; }
-  tr + tr { border-top: 1px solid #d8e6e2; }
-  .badge { display: inline-block; padding: 2px 5px; font-size: 12px; border-radius: 5px; }
-  .product-name { border-color: transparent; padding: 3px 0; color: #12634e; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
-  .ready { background: #e3f2eb; color: #12634e; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  tbody tr + tr { border-top: 1px solid var(--line); }
+  tbody tr:hover { background: var(--surface); }
+  .badge { display: inline-block; padding: 1px 4px; font-size: 11px; border-radius: 3px; }
+  .product-name { border: 0; padding: 2px 0; background: transparent; color: var(--teal); text-align: left; overflow-wrap: anywhere; }
+  .product-name:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .ready { background: var(--active); color: var(--teal); }
   .draft { background: #f8edd8; color: #71501c; }
-  .pending { display: block; width: fit-content; margin-top: 2px; font-weight: 400; }
-  .empty { padding: 10px; }
-  #drafts-box { margin-bottom: 10px; border: 1px solid #d8e6e2; border-radius: 6px; background: white; }
-  #drafts-box summary { padding: 7px 10px; cursor: pointer; }
-  #drafts-box ul { margin: 0; padding: 0 10px 8px; list-style: none; display: grid; gap: 5px; }
+  .pending { margin-inline-start: 6px; font-weight: 400; }
+  .empty { padding: 5px 8px; }
+  #drafts-box { position: relative; }
+  #drafts-box summary { min-height: 28px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font-size: 12px; cursor: pointer; }
+  #drafts-box ul { position: absolute; z-index: 2; top: calc(100% + 3px); right: 0; display: grid; gap: 4px; width: min(360px, 75vw); max-height: min(50vh, 420px); overflow: auto; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+  #drafts-box ul:empty { display: none; }
   #status:not(:empty), .message:not(:empty) { padding: 7px 9px; border-radius: 6px; background: #eaf3ee; overflow-wrap: anywhere; }
   #status:not(:empty) { margin: 8px 0; }
   dialog { border: 1px solid #bcd2c9; border-radius: 8px; color: #193436; padding: 15px; width: min(580px, calc(100% - 24px)); }
@@ -83,35 +114,77 @@
   #image-preview { display: block; width: auto; height: auto; max-width: min(120px, 100%); max-height: 105px; object-fit: contain; }
   #image-preview-area { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   #prompt { min-height: 145px; resize: vertical; font-size: 13px; }
-  @media (max-width: 760px) {
-    .group-header { grid-template-columns: minmax(0, 1fr) 6.3em; }
-    .theme-workflow { grid-row: 2; grid-column: 1 / -1; padding: 1px 6px 4px; }
-    .create { grid-row: 1; grid-column: 2; }
+  @media (max-width: 850px) {
+    .toolbar { grid-template-columns: minmax(0, 1fr) max-content; }
+    .workflow-filters { grid-column: 1 / -1; }
   }
-  @media (max-width: 550px) {
+  @media (max-width: 630px) {
+    .group-header { grid-template-columns: minmax(0, 1fr) max-content var(--create-width); gap: 1px 5px; }
+    .toggle { grid-column: 1 / -1; }
+    .theme-date { grid-row: 2; grid-column: 1; padding-inline-start: 17px; text-align: left; }
+    .stats { grid-row: 3; grid-column: 1 / -1; }
+    .theme-workflow { grid-row: 2; grid-column: 2; }
+    .create { grid-row: 2; grid-column: 3; }
+    col.row-controls { width: 0; }
+    th, td { padding-inline: 4px; }
+  }
+  @media (min-width: 370px) and (max-width: 630px) {
+    .group-header { --region-width: 3.25rem; }
+    .toggle { grid-row: 1; grid-column: 1 / 3; }
+    .theme-date { grid-row: 1; grid-column: 3; padding-inline-start: 0; text-align: right; }
+    .stats { grid-row: 2; grid-column: 1; }
+  }
+  @media (max-width: 480px) {
     main { padding-inline: 8px; }
-    .toggle { grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
-    .stats { grid-column: 1 / -1; justify-content: end; grid-auto-columns: 4em; }
-    th, td { padding: 5px 3px; }
+    .toolbar > label > :is(input, select) { font-size: 16px; }
+    .workflow-filters { display: grid; gap: 1px; }
+    .stage-filter { display: grid; grid-template-columns: 42px 1fr; align-items: center; }
+    .stage-choices label { font-size: 12px; }
+    .group-content { margin-inline-start: 12px; }
   }
 </style>
 </head>
 <body>
-<header class="masthead"><strong>Plunode</strong><span class="sub">KGデータ管理</span></header>
 <main>
- <h1>商品管理</h1>
- <p class="sub" id="origin">Plunodeへの接続を確認中…</p>
- <div class="toolbar">
-  <div class="actions" id="filters" role="group" aria-label="登録状況で絞り込む"></div>
-  <button id="theme-order" type="button" aria-label="公開日時 古い順。押すと新しい順" disabled>公開日時 ↑</button>
+ <header class="view-heading">
+  <h1>商品管理</h1><p class="sub" id="origin">Plunodeへの接続を確認中…</p>
+ </header>
+ <form class="toolbar" id="theme-filters" role="search">
+  <label>テーマ・商品<input id="theme-query" type="search" placeholder="テーマ名または商品名"></label>
+  <label>商品状況<select id="product-filter"><option value="all">すべて</option><option value="empty">商品0件</option><option value="pending">公開待ち</option></select></label>
+  <fieldset class="workflow-filters" id="workflow-filters" aria-label="工程で絞り込む" disabled>
+   <div class="stage-filter" role="radiogroup" aria-labelledby="stage-1-label">
+    <span id="stage-1-label">工程1</span><div class="stage-choices">
+     <label><input type="radio" name="step-1" data-step-filter="1" value="" checked>すべて</label>
+     <label><input type="radio" name="step-1" data-step-filter="1" value="done">完了</label>
+     <label><input type="radio" name="step-1" data-step-filter="1" value="open">未完了</label>
+    </div>
+   </div>
+   <div class="stage-filter" role="radiogroup" aria-labelledby="stage-2-label">
+    <span id="stage-2-label">工程2</span><div class="stage-choices">
+     <label><input type="radio" name="step-2" data-step-filter="2" value="" checked>すべて</label>
+     <label><input type="radio" name="step-2" data-step-filter="2" value="done">完了</label>
+     <label><input type="radio" name="step-2" data-step-filter="2" value="open">未完了</label>
+    </div>
+   </div>
+   <div class="stage-filter" role="radiogroup" aria-labelledby="stage-3-label">
+    <span id="stage-3-label">工程3</span><div class="stage-choices">
+     <label><input type="radio" name="step-3" data-step-filter="3" value="" checked>すべて</label>
+     <label><input type="radio" name="step-3" data-step-filter="3" value="done">完了</label>
+     <label><input type="radio" name="step-3" data-step-filter="3" value="open">未完了</label>
+    </div>
+   </div>
+  </fieldset>
+ </form>
+ <div class="list-summary">
+  <p class="sub" id="theme-count" role="status"></p>
+  <div class="actions">
+   <details id="drafts-box"><summary id="drafts-label">下書き</summary><ul id="drafts"></ul></details>
+   <button id="clear-filters" type="button" disabled>条件をクリア</button>
+   <button id="theme-order" type="button" aria-label="公開日時 古い順。押すと新しい順" disabled>公開日時 ↑</button>
+   <button id="refresh-list" type="button">一覧を更新</button>
+  </div>
  </div>
- <fieldset class="workflow-filters" id="workflow-filters" aria-label="工程で絞り込む" disabled>
-  <label>工程1 <select data-step-filter="1"><option value="">すべて</option><option value="done">完了</option><option value="open">未完了</option></select></label>
-  <label>工程2 <select data-step-filter="2"><option value="">すべて</option><option value="done">完了</option><option value="open">未完了</option></select></label>
-  <label>工程3 <select data-step-filter="3"><option value="">すべて</option><option value="done">完了</option><option value="open">未完了</option></select></label>
-  <button id="clear-filters" type="button" disabled>条件をクリア</button>
- </fieldset>
- <details id="drafts-box"><summary id="drafts-label">下書き</summary><ul id="drafts"></ul></details>
  <p class="sub" id="catalogue-status" role="status" hidden></p>
  <p class="sub" id="workflow-status" role="status"></p>
  <p id="status" role="status"></p>
@@ -162,13 +235,16 @@
 (() => {
  const $=selector=>document.querySelector(selector);
  const list=$('#theme-list'), editor=$('#editor'), formMessage=$('#form-message'), status=$('#status');
- const expanded=new Set();
- const steps=[1,2,3], stepFilters=[...document.querySelectorAll('[data-step-filter]')];
+ const filters=$('#theme-filters'), queryInput=$('#theme-query'), productFilter=$('#product-filter');
+ const expanded=new Map(), steps=[1,2,3];
  const checked=new Set(), savingChecks=new Map();
- const dateFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
+ const dateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tokyo'});
+ const dateTimeFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
+ let workflowVersion=0;
  let workflowReady=false, descending=false, officialAvailable=false;
- let themes=[], markets={}, filter='all', selection=null, image=null, pictureUrl=null, registeredUrl=null, taskEpoch=0;
+ let themes=[], markets={}, selection=null, image=null, pictureUrl=null, registeredUrl=null, taskEpoch=0;
  const text=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const searchText=value=>value.normalize('NFKC').toLocaleLowerCase('ja').trim();
  const ready=(product,market)=>product?.offers.some(offer=>offer.marketplace===market&&offer.status==='ready');
  const edition=(theme,product)=>theme.published.find(item=>item.id===product.id);
  const state=(theme,product,market)=>ready(edition(theme,product),market)?'public':ready(product,market)?'draft':'missing';
@@ -200,33 +276,43 @@
   return steps.map(step=>{
    const key=stepKey(theme.id,step);
    const label=step===1?' title="商品登録が完了したらチェック"':'';
-   return `<label${label}><input type="checkbox" data-step="${step}" aria-label="${text(theme.title)}の工程${step}" ${(savingChecks.get(key)??checked.has(key))?'checked':''} ${!workflowReady||savingChecks.has(key)?'disabled':''}>工程${step}</label>`;
+   return `<label${label}><input type="checkbox" data-step="${step}" aria-label="${text(theme.title)}の工程${step}" ${(savingChecks.get(key)??checked.has(key))?'checked':''} ${!workflowReady||savingChecks.has(key)?'disabled':''}>${step}</label>`;
   }).join('');
  }
+ function updateProductOptions(){
+  const current=productFilter.value;
+  const options=[['all','すべて'],['empty','商品0件'],['pending','公開待ち'],...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
+  productFilter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+  productFilter.value=options.some(([value])=>value===current)?current:'all';
+ }
  function render(){
-  const buttons=[['all','すべて'],['empty','商品0件'],['pending','公開待ち'],...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
-  $('#filters').innerHTML=buttons.map(([id,label])=>`<button type="button" data-filter="${id}" aria-pressed="${id===filter}">${text(label)}</button>`).join('');
-  const stageFilters=stepFilters.filter(select=>select.value);
-  $('#clear-filters').disabled=filter==='all'&&!stageFilters.length;
+  const query=searchText(queryInput.value), filter=productFilter.value;
+  const marketFilter=Object.hasOwn(markets,filter);
+  const stageFilters=[...filters.querySelectorAll('[data-step-filter]:checked')].filter(radio=>radio.value);
+  $('#clear-filters').disabled=!query&&filter==='all'&&!stageFilters.length;
   const items=[...themes].sort(compareThemes).flatMap((theme,index)=>{
-   if(stageFilters.some(select=>checked.has(stepKey(theme.id,Number(select.dataset.stepFilter)))!==(select.value==='done')))return [];
+   if(stageFilters.some(radio=>checked.has(stepKey(theme.id,Number(radio.dataset.stepFilter)))!==(radio.value==='done')))return [];
    const all=[...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))];
-   const shown=filter==='pending'?all.filter(p=>pending(theme,p)):filter in markets?all.filter(p=>state(theme,p,filter)!=='public'):all;
-   if(filter==='empty'&&(!theme.canManage||all.length)||(filter==='pending'||filter in markets)&&!shown.length)return [];
-   const open=expanded.has(theme.id), panel=`group-${index}`;
+   if(filter==='empty'&&(!theme.canManage||all.length))return [];
+   const titleMatches=searchText(theme.title).includes(query);
+   const matching=titleMatches?all:all.filter(p=>searchText(p.title).includes(query));
+   const shown=filter==='pending'?matching.filter(p=>pending(theme,p)):marketFilter?matching.filter(p=>state(theme,p,filter)!=='public'):matching;
+   if(!shown.length&&(!titleMatches||filter==='pending'||marketFilter))return [];
+   const open=query&&shown.length?true:expanded.get(theme.id)??Boolean(shown.length), panel=`group-${index}`;
    const stats=Object.entries(markets).map(([market,item])=>`<span>${text(item.label)} ${all.length?`${all.filter(p=>state(theme,p,market)==='public').length}/${all.length}`:'—'}</span>`).join('');
    const rows=shown.map(p=>`<tr><th scope="row"><button type="button" class="product-name" data-detail="${text(p.id)}">${text(p.title)}</button>${pending(theme,p)?`<span class="badge draft pending">公開待ち · ${text(productChanges(theme,p))}</span>`:''}</th>${Object.keys(markets).map(market=>{
     const s=state(theme,p,market),label=markets[market].label;
     const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">公開待ち</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
     return `<td>${cell}</td>`;
-   }).join('')}</tr>`).join('');
-   const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col>').join('')}</colgroup><thead><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:`<p class="sub empty">${theme.canManage?'登録商品はありません':'この接続先では商品情報を確認できません。'}</p>`;
+   }).join('')}<td aria-hidden="true"></td></tr>`).join('');
+   const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col class="region">').join('')}<col class="row-controls"></colgroup><thead class="visually-hidden"><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}<th aria-hidden="true"></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="sub empty">${theme.canManage?'登録商品はありません':'この接続先では商品情報を確認できません。'}</p>`;
    const date=theme.firstPublishedAt
-    ?`<time class="sub" datetime="${text(theme.firstPublishedAt)}">${text(dateFormat.format(new Date(theme.firstPublishedAt)))}</time>`
-    :`<span class="sub">${officialAvailable&&!theme.official?'正式未掲載':'初回公開日時不明'}</span>`;
+    ?`<time class="theme-date" datetime="${text(theme.firstPublishedAt)}" title="初回公開日時 ${text(dateTimeFormat.format(new Date(theme.firstPublishedAt)))}">${text(dateFormat.format(new Date(theme.firstPublishedAt)))}</time>`
+    :`<span class="theme-date">${officialAvailable&&!theme.official?'正式未掲載':'公開日時不明'}</span>`;
    const create=theme.canManage?`<button class="create" type="button" data-create aria-label="${text(theme.title)}に新規商品を追加">＋新規商品</button>`:'';
-   return `<article data-theme="${text(theme.id)}"><header class="group-header"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><span aria-hidden="true">${open?'▾':'▸'}</span><span class="theme-label"><strong>${text(theme.title)}</strong>${date}</span><span class="stats"><span>商品 ${theme.canManage?all.length+'件':'—'}</span>${stats}</span></button><div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
+   return `<article data-theme="${text(theme.id)}"><header class="group-header${all.length?'':' empty-theme'}"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><strong>${text(theme.title)}</strong></button>${date}<span class="stats"><span>商品 ${theme.canManage?all.length+'件':'—'}</span>${stats}</span><div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
   });
+  $('#theme-count').textContent=`${items.length}件 / ${themes.length}テーマ`;
   list.innerHTML=items.join('')||'<p class="sub empty">該当するテーマはありません。</p>';
  }
  async function refresh(){
@@ -236,6 +322,7 @@
    officialAvailable=loaded;
    themes=data.items;
    markets=data.markets;
+   updateProductOptions();
    $('#theme-order').disabled=!themes.some(theme=>theme.firstPublishedAt);
    const messages=[];
    if(!loaded)messages.push('正式サイトの公開テーマを取得できません。');
@@ -247,11 +334,16 @@
   }catch(error){$('#origin').textContent='Plunodeに未接続';status.textContent=error.message;}
  }
  async function loadWorkflow(){
+  if(savingChecks.size)return;
+  const version=workflowVersion;
   try{
    const {checks}=await api('workflow');
+   if(version!==workflowVersion)return;
+   checked.clear();
    checks.forEach(({themeId,step})=>checked.add(stepKey(themeId,step)));
    workflowReady=true;
    $('#workflow-filters').disabled=false;
+   $('#workflow-status').textContent='';
    render();
   }catch{
    $('#workflow-status').textContent='工程チェックを読み込めませんでした。';
@@ -407,11 +499,14 @@
   if(!item)return;
   const theme=themes.find(t=>t.id===item.dataset.theme);
   if(button.hasAttribute('data-toggle')){
-   const open=!expanded.has(theme.id);
-   if(open)expanded.add(theme.id);else expanded.delete(theme.id);
-   button.setAttribute('aria-expanded',open);button.querySelector('span').textContent=open?'▾':'▸';
+   const open=button.getAttribute('aria-expanded')!=='true';
+   expanded.set(theme.id,open);
+   button.setAttribute('aria-expanded',open);
    document.getElementById(button.getAttribute('aria-controls')).hidden=!open;
-  }else if(button.hasAttribute('data-create'))openForm(theme,null,filter in markets?filter:Object.keys(markets)[0]);
+  }else if(button.hasAttribute('data-create')){
+   const filter=productFilter.value;
+   openForm(theme,null,Object.hasOwn(markets,filter)?filter:Object.keys(markets)[0]);
+  }
   else if(button.dataset.detail){
    const registered=[...theme.working,...theme.published].find(p=>p.id===button.dataset.detail);
    openForm(theme,registered,Object.keys(markets)[0],undefined,'detail');
@@ -425,6 +520,7 @@
   if(savingChecks.has(key))return;
   const hadFocus=document.activeElement===input;
   const value=input.checked;
+  workflowVersion++;
   savingChecks.set(key,value);
   input.disabled=true;
   $('#workflow-status').textContent='';
@@ -443,7 +539,7 @@
     list.querySelector(`[data-theme="${CSS.escape(focusRow.dataset.theme)}"] [data-step="${focusStep}"]`)?.focus();
    }else if(hadFocus&&active===document.body){
     const control=list.querySelector(`[data-theme="${CSS.escape(themeId)}"] [data-step="${step}"]`);
-    (control??stepFilters[step-1]).focus();
+    (control??filters.querySelector(`[data-step-filter="${step}"]:checked`))?.focus();
    }
   }
  });
@@ -453,19 +549,20 @@
   event.currentTarget.setAttribute('aria-label',descending?'公開日時 新しい順。押すと古い順':'公開日時 古い順。押すと新しい順');
   render();
  });
- for(const select of stepFilters)select.addEventListener('change',render);
+ filters.addEventListener('submit',event=>event.preventDefault());
+ productFilter.addEventListener('change',render);
+ $('#workflow-filters').addEventListener('change',render);
+ queryInput.addEventListener('input',render);
  $('#clear-filters').addEventListener('click',()=>{
-  filter='all';
-  for(const select of stepFilters)select.value='';
+  filters.reset();
   render();
-  $('#filters [data-filter="all"]')?.focus();
+  queryInput.focus();
  });
- $('#filters').addEventListener('click',event=>{
-  const next=event.target.closest('[data-filter]');if(!next)return;
-  filter=next.dataset.filter;
-  if(filter in markets){const first=themes.find(t=>t.working.some(p=>state(t,p,filter)!=='public'));if(first)expanded.add(first.id);}
-  if(filter==='pending')for(const theme of themes)if(theme.working.some(p=>pending(theme,p)))expanded.add(theme.id);
-  render();$('#filters').querySelector(`[data-filter="${filter}"]`)?.focus();
+ $('#refresh-list').addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  try{await Promise.all([refresh(),loadWorkflow()]);}
+  finally{button.disabled=false;}
  });
  $('#drafts').addEventListener('click',async event=>{
   const button=event.target.closest('[data-draft]');if(!button)return;
