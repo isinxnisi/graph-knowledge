@@ -356,6 +356,26 @@ textarea { resize: vertical; }
 .case-publishing-actions { flex-wrap: wrap; margin-top: 8px; }
 .youtube-receipt, .youtube-draft { padding: 8px 0; border-top: 1px solid var(--line); margin-top: 6px; }
 .youtube-receipt button, .publishing-settings button { margin-inline-end: 4px; }
+.youtube-thumbnails { padding-block: 8px; }
+.youtube-thumbnails h3 { margin: 3px 0; font-size: 14px; }
+.youtube-thumbnail-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.youtube-thumbnail-toolbox { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.youtube-thumbnail-toolbox label { flex: 0 1 230px; min-width: min(100%, 160px); margin: 0; font-size: 12px; }
+.youtube-thumbnail-toolbox input { display: block; min-height: 36px; margin-top: 3px; padding: 5px 8px; }
+.youtube-thumbnail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); width: min(100%, 620px); gap: 8px; }
+.youtube-thumbnail-grid.portrait { grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr)); width: min(100%, 420px); }
+.youtube-thumbnail-grid:empty, .youtube-thumbnail-actions:empty, .youtube-thumbnails > .subtle:empty { display: none; }
+.youtube-thumbnail-grid:not(:empty), .youtube-thumbnail-actions:not(:empty) { margin-top: 9px; }
+.youtube-thumbnail-candidate { padding: 2px; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); text-align: left; }
+.youtube-thumbnail-candidate:hover { border-color: #aebbb0; }
+.youtube-thumbnail-candidate[aria-pressed="true"] { border-color: var(--teal); background: var(--active); font-weight: 650; }
+.youtube-thumbnail-candidate img { display: block; width: 100%; height: auto; border-radius: 2px; }
+.youtube-thumbnail-candidate span { display: block; padding: 2px 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.youtube-thumbnail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.youtube-thumbnail-actions .subtle { margin: 0; }
+.youtube-thumbnail-manual { margin-top: 6px; }
+.youtube-thumbnail-manual summary { width: fit-content; color: var(--teal); font-size: 13px; }
+.youtube-thumbnail-manual label { max-width: 340px; }
 .placement-search, .placement-forms { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 10px; }
 .placement-search label:nth-child(2) { flex: 1 1 220px; }
 .placement-search select, .placement-forms select { display: block; }

@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from author_files import plain_path, read_text
 from case_library import require_active
+from publication_thumbnails import candidate_path
 from youtube_account import ChannelAccounts, WindowsSecrets, language
 from youtube_wire import MANAGE, PRIVACY, RemoteError, YouTubeAPI
 
@@ -388,7 +389,12 @@ class YouTubePublication(ChannelAccounts):
                 if action == "thumbnail":
                     if account["intermediate"] == 0:
                         raise ValueError("カスタムサムネイルは中級者向け機能です。YouTubeで電話認証してください。")
-                    mime, raw = thumbnail_data(data)
+                    if "candidateId" in data:
+                        image = candidate_path(self.ledger, row["case_id"], row["run_id"], row["lang"], data["candidateId"])
+                        with image.open("rb") as source:
+                            mime, raw = checked_thumbnail("image/jpeg", source.read(50_000_001))
+                    else:
+                        mime, raw = thumbnail_data(data)
                     payload = {"contentType": mime, "imageBase64": base64.b64encode(raw).decode()}
                 if action == "captions":
                     path = self._medium(row["case_id"],row["run_id"],row["lang"],"subtitles.srt")
@@ -548,11 +554,23 @@ class YouTubePublication(ChannelAccounts):
                 raise ValueError("字幕ファイルが更新されました。現在の字幕を確認して登録し直してください。")
             self.api.captions(token,ident,row["lang"],data)
             updates["captions"] = "done"
-        if action == "thumbnail":
+        facts = remote_state(resource)
+        if action == "thumbnail" and facts["status"] != "rejected":
+            with self.ledger.db() as db:
+                short = db.execute("SELECT json_extract(snapshot,'$.shortSource') IS NOT NULL FROM cases WHERE id=?",
+                                   (row["case_id"],)).fetchone()[0]
+            processing = resource.get("processingDetails", {}).get("processingStatus")
+            if facts["status"] == "processing" or short and processing != "succeeded":
+                failures = row["failures"] + 1
+                if failures >= 10:
+                    self._update(row, **{**facts, "error": "YouTubeで映像の処理完了を確認してから、サムネイルを送ってください。"},
+                                 action_kind=None, action_data=None, failures=0, due=time.time() + 30)
+                else:
+                    self._update(row, **facts, failures=failures, due=time.time() + 30)
+                return
             mime, image = thumbnail_data(payload)
             self.api.thumbnail(token,ident,mime,image)
             updates["thumbnail"] = "done"
-        facts = remote_state(resource)
         self._update(row,**updates,**facts,video_id=ident,session=None,action_kind=None,action_data=None,
                      failures=0,due=time.time()+(30 if facts["status"] == "processing" else DAY))
 
@@ -577,7 +595,10 @@ def thumbnail_data(data):
         raw = base64.b64decode(text,validate=True)
     except ValueError:
         raise ValueError("サムネイルの画像データを確認してください。") from None
-    mime = data.get("contentType")
+    return checked_thumbnail(data.get("contentType"), raw)
+
+
+def checked_thumbnail(mime, raw):
     valid = (mime == "image/png" and raw.startswith(b"\x89PNG\r\n\x1a\n")) or (mime == "image/jpeg" and raw.startswith(b"\xff\xd8\xff"))
     if not valid or len(raw) > 50_000_000:
         raise ValueError("50MB以内のJPEGまたはPNGを選んでください。")

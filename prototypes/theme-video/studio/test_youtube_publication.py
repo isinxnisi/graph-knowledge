@@ -36,6 +36,8 @@ class Google:
         self.privacy = "unlisted"
         self.processing = "processed"
         self.thumb = 0
+        self.thumbnail_updates = []
+        self.processing_details = None
         self.caption = 0
 
     def token(self, form):
@@ -71,14 +73,18 @@ class Google:
     def video(self, token, ident):
         if ident == "missing1234":
             return None
-        return {"id":ident, "snippet":{"channelId":self.channel_id, "defaultAudioLanguage":self.language},
-                "status":{"privacyStatus":self.privacy, "uploadStatus":self.processing, "embeddable":True}}
+        result = {"id":ident, "snippet":{"channelId":self.channel_id, "defaultAudioLanguage":self.language},
+                  "status":{"privacyStatus":self.privacy, "uploadStatus":self.processing, "embeddable":True}}
+        if self.processing_details is not None:
+            result["processingDetails"] = {"processingStatus": self.processing_details}
+        return result
 
     def change_privacy(self, token, resource, privacy):
         self.privacy = privacy
 
     def thumbnail(self, token, video, mime, data):
         self.thumb += 1
+        self.thumbnail_updates.append((video, mime, data))
 
     def captions(self, token, video, lang, data):
         self.caption += 1
@@ -165,6 +171,43 @@ class PublicationTest(unittest.TestCase):
         self.yt.action(ident,"thumbnail",{"contentType":"image/png","imageBase64":base64.b64encode(b"\x89PNG\r\n\x1a\nmock").decode()})
         self.now()
         self.assertEqual((self.google.caption,self.google.thumb,self.google.created),(1,1,1))
+
+    def test_replace_existing_video_thumbnail_with_saved_candidate(self):
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        first = b"\xff\xd8\xfffirst"
+        self.yt.action(job["id"], "thumbnail", {"contentType": "image/jpeg", "imageBase64": base64.b64encode(first).decode()})
+        self.now()
+
+        current = b"\xff\xd8\xffselected"
+        picture = self.ledger.folder / "selection.jpg"
+        picture.write_bytes(current)
+        candidate = "2" * 32
+        with patch("youtube_publication.candidate_path", return_value=picture) as path:
+            self.yt.action(job["id"], "thumbnail", {"candidateId": candidate})
+        path.assert_called_once_with(self.ledger, self.case_id, self.run, "ja", candidate)
+        picture.write_bytes(b"\xff\xd8\xffchanged after queuing")
+        self.start()
+        self.now()
+
+        self.assertEqual(self.google.thumbnail_updates, [(video, "image/jpeg", first), (video, "image/jpeg", current)])
+        self.assertEqual((self.row()["videoId"], self.row()["thumbnail"], self.row()["privacy"], self.google.created),
+                         (video, "done", "unlisted", 0))
+
+    def test_short_thumbnail_waits_for_youtube_processing_details(self):
+        with self.ledger.db() as db:
+            db.execute("UPDATE cases SET snapshot=json_set(snapshot,'$.shortSource',json('{}')) WHERE id=?", (self.case_id,))
+        job = self.yt.register(self.case_id, self.run, "ja",
+                               {"videoId": "abcDEF-1234", "channelId": self.google.channel_id})
+        image = base64.b64encode(b"\xff\xd8\xffvertical").decode()
+        self.yt.action(job["id"], "thumbnail", {"contentType": "image/jpeg", "imageBase64": image})
+        self.google.processing_details = "processing"
+        self.now()
+        self.assertEqual((self.row()["action"], self.google.thumb), ("thumbnail", 0))
+
+        self.google.processing_details = "succeeded"
+        self.now()
+        self.assertEqual((self.row()["action"], self.row()["thumbnail"], self.google.thumb), (None, "done", 1))
 
     def test_expired_session_after_final_waits_for_identity(self):
         job = self.submit()

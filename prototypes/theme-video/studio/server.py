@@ -14,6 +14,7 @@ from access import CloudflareAccess
 from ledger import Ledger, ROOT, required
 from theme_media_bridge import PlacementProblem, ThemePlacement
 from publication_captions import PublicationCaptions
+from publication_thumbnails import PublicationThumbnails
 
 
 @contextmanager
@@ -211,6 +212,14 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube", path)
             if match:
                 return self.respond(200, self.server.youtube.draft(*match.groups()))
+            match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube/thumbnail-candidates(?:/([a-f0-9]{32})\.jpg)?", path)
+            if match:
+                case, run, lang, candidate = match.groups()
+                if candidate:
+                    with ledger.library_file_lock:
+                        image = self.server.publication_thumbnails.image(case, run, lang, candidate).read_bytes()
+                    return self.respond(200, image, "image/jpeg")
+                return self.respond(200, self.server.publication_thumbnails.list(case, run, lang))
             if path == "/api/models":
                 from editor import list_models
                 return self.respond(200, {"items": list_models(), "authorItems": list_models(author=True)})
@@ -292,6 +301,9 @@ class Handler(BaseHTTPRequestHandler):
                 operation = {"draft": self.server.youtube.save_draft, "submit": self.server.youtube.submit,
                              "register": self.server.youtube.register}[action]
                 return self.respond(200, operation(case_id, run, lang, data))
+            match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube/thumbnail-candidates", path)
+            if match:
+                return self.respond(200, self.server.publication_thumbnails.change(*match.groups(), data))
             if path == "/api/placement/theme":
                 env = required(data, "environment", 30)
                 command = {key: value for key, value in data.items() if key != "environment"}
@@ -378,6 +390,7 @@ def main():
                                             f"http://127.0.0.1:{server.server_port}")
         server.placements = ThemePlacement(server.ledger)
         server.publication_captions = PublicationCaptions(server.ledger)
+        server.publication_thumbnails = PublicationThumbnails(server.ledger)
         threading.Thread(target=server.publication_captions.run_worker, daemon=True).start()
         server.preview_slot = threading.Lock()
         threading.Thread(target=server.youtube.run_worker, daemon=True).start()
