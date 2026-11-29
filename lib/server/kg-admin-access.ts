@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { KG_ADMIN_HOST, PRODUCT_MANAGER_ORIGIN } from "../domain/kg-admin-products";
+import { KG_ADMIN_HOST } from "../domain/kg-admin-products";
 
 export const ADMIN_HOST = KG_ADMIN_HOST;
 export const ADMIN_HEADERS = {
@@ -7,8 +7,12 @@ export const ADMIN_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow, noarchive",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
-  "Content-Security-Policy": `frame-ancestors 'none'; frame-src ${PRODUCT_MANAGER_ORIGIN}; base-uri 'self'; form-action 'self'`,
-  "Permissions-Policy": `loopback-network=(self "${PRODUCT_MANAGER_ORIGIN}"), local-network-access=(self "${PRODUCT_MANAGER_ORIGIN}"), clipboard-write=(self "${PRODUCT_MANAGER_ORIGIN}")`,
+  "Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self'; base-uri 'self'; form-action 'self'",
+  "Permissions-Policy": "clipboard-write=(self)",
+};
+export const ADMIN_PRODUCT_DOCUMENT_HEADERS = {
+  ...ADMIN_HEADERS,
+  "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'",
 };
 const keysets = new Map<string, JWTVerifyGetKey>();
 export function adminConfiguration(env = process.env) {

@@ -6,8 +6,9 @@ import {join} from 'node:path';
 import {z} from 'zod';
 import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
 import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
-import {conversationPrompt,prepareWithCodex} from './codex';
-import {officialOrigin,officialProductRows,officialThemes} from './public-catalogue';
+import {conversationPrompt} from '../../lib/domain/product-management-prompt';
+import {prepareWithCodex} from './codex';
+import {officialOrigin,officialProductRows,officialThemes} from '../../lib/server/product-management-public';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??PRODUCT_MANAGER_PORT);
 const localOrigin=`http://127.0.0.1:${port}`;

@@ -1,6 +1,7 @@
 import { publicLocalePath } from "./lib/domain/public-routes";
 import { NextResponse, type NextRequest } from "next/server";
-import { adminAuthorized, ADMIN_HEADERS, ADMIN_HOST } from "./lib/server/kg-admin-access";
+import { KG_ADMIN_PRODUCTS_PATH } from "./lib/domain/kg-admin-products";
+import { adminAuthorized, ADMIN_HEADERS, ADMIN_HOST, ADMIN_PRODUCT_DOCUMENT_HEADERS } from "./lib/server/kg-admin-access";
 // The advertisement origin never serves account, KG APIs, application pages or local saves.
 export async function proxy(request: NextRequest) {
   const adminPath = /^\/(?:en\/)?kg-admin(?:\/|$)/.test(request.nextUrl.pathname) || /^\/api\/kg-admin(?:\/|$)/.test(request.nextUrl.pathname);
@@ -13,7 +14,9 @@ export async function proxy(request: NextRequest) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-plunode-locale", request.nextUrl.pathname.startsWith("/en/") ? "en" : "ja");
     requestHeaders.delete("x-plunode-public-locale");
-    return NextResponse.next({ request: { headers: requestHeaders }, headers: ADMIN_HEADERS });
+    const headers = request.nextUrl.pathname === KG_ADMIN_PRODUCTS_PATH && !request.nextUrl.searchParams.has("resource")
+      ? ADMIN_PRODUCT_DOCUMENT_HEADERS : ADMIN_HEADERS;
+    return NextResponse.next({ request: { headers: requestHeaders }, headers });
   }
   const host = request.headers.get("host") ?? "";
   const lab = /^\/(?:en\/)?ai-lab(?:\/|$)/.test(request.nextUrl.pathname) || /^\/api\/ai-lab(?:\/|$)/.test(request.nextUrl.pathname);

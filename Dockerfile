@@ -26,6 +26,7 @@ COPY data/theme-reading-presentation.production.json ./data/theme-reading-presen
 COPY data/theme-reading-entity-notes.production.json ./data/theme-reading-entity-notes.json
 COPY docs/research/phase-13-relation-model/v2/ledger.json ./docs/research/phase-13-relation-model/v2/ledger.json
 COPY scripts/public-kg.ts scripts/production-readiness.mjs scripts/generate-contribution-roles.ts scripts/build-publication-probe.mjs scripts/publication-compatibility.ts scripts/knowledge-mission-client.ts ./scripts/
+COPY scripts/product-management/index.html ./scripts/product-management/index.html
 ENV GRAPH_DATASET=public-kg GRAPH_DEPLOYMENT=production
 RUN --mount=type=cache,id=plunode-next-webpack,target=/app/.next-public/cache/webpack,sharing=locked \
     npm run roles:check && node scripts/build-publication-probe.mjs && NODE_OPTIONS=--max-old-space-size=3072 npm run build -- --webpack

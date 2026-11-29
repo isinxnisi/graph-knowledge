@@ -1,8 +1,8 @@
 import type {Pool,PoolClient} from 'pg';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {productBridgeOwner,productManagement,resolveProductLink} from '../lib/server/product-management';
-import {conversationPrompt} from '../scripts/product-management/codex';
-import {officialProductRows} from '../scripts/product-management/public-catalogue';
+import {conversationPrompt} from '../lib/domain/product-management-prompt';
+import {officialProductRows} from '../lib/server/product-management-public';
 import {dispatchThemeRegistration} from '../lib/server/member/knowledge-theme-registration';
 import {dispatchProductAuthoring,readEditorialProduct} from '../lib/server/member/product-editorial';
 import {insertProductEvent,productEvents,publicProductEvents,type ProductEvent} from '../lib/server/member/product-publications';

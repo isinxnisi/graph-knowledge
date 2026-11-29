@@ -25,6 +25,12 @@ export const productRegistrationInput=z.strictObject({
  image:managedImage.optional(),
 });
 export type ProductRegistrationInput=z.infer<typeof productRegistrationInput>;
+export const productPromptInput=productRegistrationInput.extend({
+ product:productPinSchema.partial({revision:true}).optional(),
+ image:managedImage.pick({provenance:true}).optional(),
+ link:productRegistrationInput.shape.link.refine(value=>new URL(value).protocol==='https:'),
+});
+export type ProductPromptInput=z.infer<typeof productPromptInput>;
 export const productRegistrationRequest=productRegistrationInput.extend({
  action:z.literal('apply'),requestId:z.uuidv4(),checkedAt:z.iso.datetime(),
  info:managedProductInfo.optional(),

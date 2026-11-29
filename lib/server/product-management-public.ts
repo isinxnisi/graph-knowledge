@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {offerSchema,productSchema} from '../../lib/domain/product-contract';
+import {offerSchema,productSchema} from '../domain/product-contract';
 
 export const officialOrigin='https://plunode.net';
 

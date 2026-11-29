@@ -237,6 +237,12 @@
  const list=$('#theme-list'), editor=$('#editor'), formMessage=$('#form-message'), status=$('#status');
  const filters=$('#theme-filters'), queryInput=$('#theme-query'), productFilter=$('#product-filter');
  const attachment=document.querySelector('meta[name="kg-admin-attachment"]');
+ const hosted=document.querySelector('meta[name="kg-admin-hosted-products"]')!==null;
+ if(hosted){
+  $('#workflow-filters').hidden=true;
+  $('#drafts-box').hidden=true;
+  document.documentElement.style.setProperty('--workflow-width','0px');
+ }
  const expanded=new Map(), steps=[1,2,3];
  const checked=new Set(), savingChecks=new Map();
  const dateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tokyo'});
@@ -262,7 +268,8 @@
   return changes.length?changes.join('・'):'商品情報を変更';
  }
  async function api(path,input){
-  const result=await fetch('/api/'+path,input===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+  const url=hosted?`/api/kg-admin/products?resource=${encodeURIComponent(path)}`:'/api/'+path;
+  const result=await fetch(url,input===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
   const body=await result.json();
   if(!result.ok)throw new Error(body.message||'操作を完了できませんでした。');
   return body;
@@ -282,7 +289,7 @@
  }
  function updateProductOptions(){
   const current=productFilter.value;
-  const options=[['all','すべて'],['empty','商品0件'],['pending','公開待ち'],...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
+  const options=[['all','すべて'],['empty','商品0件'],...(!hosted?[['pending','公開待ち']]:[]),...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
   productFilter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
   productFilter.value=options.some(([value])=>value===current)?current:'all';
  }
@@ -304,15 +311,16 @@
    const stats=Object.entries(markets).map(([market,item])=>`<span>${text(item.label)} ${all.length?`${all.filter(p=>state(theme,p,market)==='public').length}/${all.length}`:'—'}</span>`).join('');
    const rows=shown.map(p=>`<tr><th scope="row"><button type="button" class="product-name" data-detail="${text(p.id)}">${text(p.title)}</button>${pending(theme,p)?`<span class="badge draft pending">公開待ち · ${text(productChanges(theme,p))}</span>`:''}</th>${Object.keys(markets).map(market=>{
     const s=state(theme,p,market),label=markets[market].label;
-    const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">公開待ち</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
+    const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">公開待ち</span>':(hosted||p.revision&&theme.working.includes(p))?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
     return `<td>${cell}</td>`;
    }).join('')}<td aria-hidden="true"></td></tr>`).join('');
    const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col class="region">').join('')}<col class="row-controls"></colgroup><thead class="visually-hidden"><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}<th aria-hidden="true"></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="sub empty">${productsKnown?'登録商品はありません':'この接続先では商品情報を確認できません。'}</p>`;
    const date=theme.firstPublishedAt
     ?`<time class="theme-date" datetime="${text(theme.firstPublishedAt)}" title="初回公開日時 ${text(dateTimeFormat.format(new Date(theme.firstPublishedAt)))}">${text(dateFormat.format(new Date(theme.firstPublishedAt)))}</time>`
     :`<span class="theme-date">${officialAvailable&&!theme.official?'正式未掲載':'公開日時不明'}</span>`;
-   const create=theme.canManage?`<button class="create" type="button" data-create aria-label="${text(theme.title)}に新規商品を追加">＋新規商品</button>`:'';
-   return `<article data-theme="${text(theme.id)}"><header class="group-header${all.length?'':' empty-theme'}"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><strong>${text(theme.title)}</strong></button>${date}<span class="stats"><span>商品 ${productsKnown?all.length+'件':'—'}</span>${stats}</span><div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
+   const create=(hosted||theme.canManage)?`<button class="create" type="button" data-create aria-label="${text(theme.title)}に新規商品を追加">＋新規商品</button>`:'';
+   const workflow=hosted?'':`<div class="theme-workflow" role="group" aria-label="${text(theme.title)}の工程">${renderWorkflow(theme)}</div>`;
+   return `<article data-theme="${text(theme.id)}"><header class="group-header${all.length?'':' empty-theme'}"><button class="toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="${panel}"><strong>${text(theme.title)}</strong></button>${date}<span class="stats"><span>商品 ${productsKnown?all.length+'件':'—'}</span>${stats}</span>${workflow}${create}</header><div class="group-content" id="${panel}" ${open?'':'hidden'}>${table}</div></article>`;
   });
   $('#theme-count').textContent=`${items.length}件 / ${themes.length}テーマ`;
   list.innerHTML=items.join('')||'<p class="sub empty">該当するテーマはありません。</p>';
@@ -320,7 +328,7 @@
  async function refresh(){
   try{
    const {origin,data,officialAvailable:loaded,productAvailable,readOnly}=await api(attachment?'catalogue?scope=official':'catalogue');
-   $('#origin').textContent=readOnly?'正式の公開商品 · 閲覧':origin?'商品編集先 '+origin:'商品編集先が未設定です';
+   $('#origin').textContent=hosted?'正式の公開商品':readOnly?'正式の公開商品 · 閲覧':origin?'商品編集先 '+origin:'商品編集先が未設定です';
    $('#drafts-box').hidden=readOnly;
    officialAvailable=loaded;
    themes=data.items;
@@ -338,7 +346,7 @@
   }catch(error){$('#origin').textContent='Plunodeに未接続';status.textContent=error.message;}
  }
  async function loadWorkflow(){
-  if(savingChecks.size)return;
+  if(hosted||savingChecks.size)return;
   const version=workflowVersion;
   try{
    const {checks}=await api('workflow');
@@ -452,11 +460,12 @@
   $('#market-fields').hidden=imageEdit;
   $('#link-field').hidden=imageEdit;
   $('#image-fields').hidden=isExisting&&!imageEdit;
-  $('#save-manual').hidden=!isExisting||mode==='detail';
+  $('#save-manual').hidden=hosted||!isExisting||mode==='detail';
   $('#save-manual').classList.toggle('primary',isExisting);
   $('#run').classList.toggle('primary',!isExisting);
   $('#save-manual').textContent=imageEdit?'画像を手動で保存':'リンクを手動で保存';
-  for(const button of ['#save-draft','#show-prompt','#run'])$(button).hidden=mode!=='registration';
+  $('#show-prompt').hidden=mode!=='registration';
+  for(const button of ['#save-draft','#run'])$(button).hidden=hosted||mode!=='registration';
   $('#prompt-panel').hidden=true;
   $('#prompt').value='';
   kind.value=saved?.image?.provenance.kind??'';
@@ -519,7 +528,7 @@
    const registered=[...theme.working,...theme.published].find(p=>p.id===button.dataset.detail);
    openForm(theme,registered,Object.keys(markets)[0],undefined,'detail');
   }
-  else if(button.dataset.product)openForm(theme,theme.working.find(p=>p.id===button.dataset.product),button.dataset.market);
+  else if(button.dataset.product)openForm(theme,(hosted?theme.published:theme.working).find(p=>p.id===button.dataset.product),button.dataset.market);
  });
  list.addEventListener('change',async event=>{
   const input=event.target.closest('[data-step]');
@@ -624,7 +633,12 @@
   const result=await api('drafts',{id:selection.id,jobId,...values});selection.id=result.id;formMessage.textContent='下書きをローカルに保存しました。';await loadDrafts();
  });
  action('#show-prompt',async()=>{
-  const {prompt}=await api('prompt',input(false));$('#prompt').value=prompt;$('#prompt-panel').hidden=false;$('#image-note').hidden=!image;$('#prompt').focus();
+  const values=input(false);
+  if(hosted){
+   if(values.product?.revision===null)values.product={id:values.product.id};
+   if(values.image)values.image={provenance:values.image.provenance};
+  }
+  const {prompt}=await api('prompt',values);$('#prompt').value=prompt;$('#prompt-panel').hidden=false;$('#image-note').hidden=!image;$('#prompt').focus();
  });
  action('#copy-prompt',async()=>{await navigator.clipboard.writeText($('#prompt').value);formMessage.textContent='プロンプトをコピーしました。';});
  action('#publish-product',async()=>{

@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPair, exportJWK, createLocalJWKSet, SignJWT } from "jose";
-import { adminAuthorized, adminConfiguration, verifyAdminJwt, ADMIN_HEADERS, ADMIN_HOST } from "../lib/server/kg-admin-access";
-import { PRODUCT_MANAGER_ORIGIN } from "../lib/domain/kg-admin-products";
+import { adminAuthorized, adminConfiguration, verifyAdminJwt, ADMIN_HEADERS, ADMIN_HOST, ADMIN_PRODUCT_DOCUMENT_HEADERS } from "../lib/server/kg-admin-access";
 const pair = await generateKeyPair("RS256"), jwk = await exportJWK(pair.publicKey);
 const keys = createLocalJWKSet({ keys: [{...jwk, kid:"test", alg:"RS256"}] });
 const config = {issuer:"https://test.cloudflareaccess.com",audience:"a".repeat(64)};
 const token = (overrides={}) => new SignJWT({email:"admin@example.invalid",type:"app",...overrides}).setProtectedHeader({alg:"RS256",kid:"test"}).setIssuer(config.issuer).setAudience(config.audience).setSubject("admin").setIssuedAt().setExpirationTime("5m").sign(pair.privateKey);
 beforeEach(()=>vi.unstubAllEnvs());
 describe("management Access boundary",()=>{
-  it("allows only the loopback product companion in the administration frame policy",()=>{
+  it("allows only the same-origin catalogue inside the administration frame policy",()=>{
     const policy=ADMIN_HEADERS["Content-Security-Policy"].split(";").map(item=>item.trim());
     expect(policy).toContain("frame-ancestors 'none'");
-    expect(policy.filter(item=>item.startsWith("frame-src "))).toEqual([`frame-src ${PRODUCT_MANAGER_ORIGIN}`]);
-    expect(ADMIN_HEADERS["Permissions-Policy"]).toContain(`loopback-network=(self "${PRODUCT_MANAGER_ORIGIN}")`);
+    expect(policy.filter(item=>item.startsWith("frame-src "))).toEqual(["frame-src 'self'"]);
+    expect(ADMIN_PRODUCT_DOCUMENT_HEADERS["Content-Security-Policy"]).toContain("frame-ancestors 'self'");
+    expect(ADMIN_HEADERS["Permissions-Policy"]).toBe("clipboard-write=(self)");
   });
   it("verifies a signed app JWT and rejects wrong audience, issuer, expiration, signature and service tokens", async()=>{
     const jwt=await token(); expect(await verifyAdminJwt(jwt,config,keys)).toBe(true);
