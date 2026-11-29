@@ -225,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, {"items": list_models(), "authorItems": list_models(author=True)})
             if path == "/api/health":
                 return self.respond(200, {"service": "plunode-video-studio", "data": str(ledger.folder)})
+            if path == "/api/theme-video/checks":
+                return self.respond(200, {"checks": ledger.list_theme_video_checks()})
             if path == "/api/themes":
                 from editor import search_themes
                 q = parse_qs(url.query).get("q", [""])[0]
@@ -317,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                 from editor import get_snapshot, list_models
                 return self.respond(201, ledger.submit(path, data, get_snapshot, list_models,
                                                        author_models_fn=lambda: list_models(author=True)))
+            if path == "/api/theme-video/checks":
+                return self.respond(200, ledger.set_theme_video_check(data.get("themeId"), data.get("stage"), data.get("checked")))
             if path == "/api/ideas/generate":
                 from editor import get_snapshot, list_models
                 return self.respond(202, ledger.submit_ideas(data, get_snapshot, list_models))

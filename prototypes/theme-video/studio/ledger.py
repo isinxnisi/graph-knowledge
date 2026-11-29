@@ -287,6 +287,9 @@ class Ledger:
                 INSERT INTO reviews(case_id,lang,run_id,reason,updated) SELECT s.* FROM selections s WHERE NOT EXISTS
                     (SELECT 1 FROM reviews v WHERE v.case_id=s.case_id AND v.lang=s.lang);
                 CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS theme_video_checks(
+                    theme_id TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2,3)),
+                    PRIMARY KEY(theme_id,stage));
                 CREATE TABLE IF NOT EXISTS run_alternatives(
                     run_id TEXT PRIMARY KEY REFERENCES runs(id), source_run TEXT NOT NULL REFERENCES runs(id),
                     fingerprint TEXT NOT NULL, proposal TEXT NOT NULL, research TEXT NOT NULL,
@@ -857,6 +860,26 @@ class Ledger:
                     rating=row["rating"], trashedAt=row["trashed_at"], purgeState=row["purge_state"], purgeImpact=purge_impact,
                     thumbnail=f"/api/cases/{case_id}/thumbnail" if ready else None, completedLangs=ready,
                     states=states, accepted=accepted, reviews=[dict(s) for s in reviews], runs=history)
+
+    def list_theme_video_checks(self):
+        checks = {}
+        with self.db() as db:
+            for row in db.execute("SELECT theme_id,stage FROM theme_video_checks ORDER BY theme_id,stage"):
+                checks.setdefault(row["theme_id"], []).append(row["stage"])
+        return checks
+
+    def set_theme_video_check(self, theme_id, stage, checked):
+        if not isinstance(theme_id, str) or not re.fullmatch(r"theme:[\w.-]{1,160}", theme_id):
+            raise ValueError("公開テーマのIDを確認してください。")
+        if type(stage) is not int or stage not in (1, 2, 3) or type(checked) is not bool:
+            raise ValueError("工程とチェック状態を指定してください。")
+        with self.db() as db:
+            if checked:
+                db.execute("INSERT INTO theme_video_checks(theme_id,stage) VALUES(?,?) ON CONFLICT DO NOTHING",
+                           (theme_id, stage))
+            else:
+                db.execute("DELETE FROM theme_video_checks WHERE theme_id=? AND stage=?", (theme_id, stage))
+        return {"themeId": theme_id, "stage": stage, "checked": checked}
 
     def list_cases(self, *, trashed=False):
         with self.db() as db:

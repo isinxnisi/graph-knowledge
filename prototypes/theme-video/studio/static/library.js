@@ -365,7 +365,12 @@ document.getElementById("library-refresh").addEventListener("click", async funct
 });
 
 
-const themeVideoList = { themes: [], cases: [], youtube: [], placements: [], catalogAvailable: false, expanded: new Map(), scroll: 0 };
+const themeVideoList = { themes: [], cases: [], youtube: [], placements: [], catalogAvailable: false,
+  expanded: new Map(), scroll: 0, descending: false, checks: null, pendingChecks: new Set(), checkRevision: 0 };
+const themeStages = [1, 2, 3];
+const themePublishedDate = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
 const themeText = (value) => String(value || "").normalize("NFKC").toLocaleLowerCase();
 const themeHasVideo = (item) => Boolean(item.completedLangs?.length);
@@ -380,9 +385,11 @@ function themeVideoGroups(themes, cases) {
     }
     groups.get(item.themeId).works.push(item);
   }
-  return [...groups.values()].sort((left, right) =>
-    Number(Boolean(right.works.length)) - Number(Boolean(left.works.length))
-    || millis(right.works[0]?.created) - millis(left.works[0]?.created));
+  const direction = themeVideoList.descending ? -1 : 1;
+  return [...groups.values()].sort((left, right) => {
+    const a = millis(left.firstPublishedAt), b = millis(right.firstPublishedAt);
+    return Number(Boolean(b)) - Number(Boolean(a)) || direction * (a - b) || left.id.localeCompare(right.id);
+  });
 }
 
 function themeVideoWork(item) {
@@ -423,14 +430,74 @@ function rememberThemeVideoPosition() {
   themeVideoList.scroll = window.scrollY;
 }
 
+function themeStageFilter(stage) {
+  return $("theme-video-stage-" + stage);
+}
+
+function themeStageMatches(next, stages) {
+  return next.every((choice, index) => !choice || stages.includes(themeStages[index]) === (choice === "done"));
+}
+
+function themeStageChecks(group, stages) {
+  const controls = node("div", null, "theme-video-checks");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "手動の工程チェック");
+  for (const stage of themeStages) {
+    const label = node("label", null, "theme-video-check");
+    const input = node("input");
+    const key = group.id + ":" + stage;
+    input.type = "checkbox";
+    input.checked = stages.includes(stage);
+    input.disabled = !themeVideoList.checks || themeVideoList.pendingChecks.has(key);
+    input.dataset.checkKey = key;
+    input.setAttribute("aria-label", group.title + "の工程" + stage);
+    input.onchange = async () => {
+      const checked = input.checked;
+      input.disabled = true;
+      themeVideoList.pendingChecks.add(key);
+      try {
+        const saved = await api("/api/theme-video/checks", {themeId: group.id, stage, checked});
+        const byTheme = themeVideoList.checks || {};
+        const current = new Set(byTheme[group.id] || []);
+        if (saved.checked) current.add(stage);
+        else current.delete(stage);
+        themeVideoList.checks = {...byTheme, [group.id]: [...current]};
+        themeVideoList.checkRevision++;
+      } catch (error) {
+        if (!$("themes-view").hidden) notify(error.message, true);
+      } finally {
+        themeVideoList.pendingChecks.delete(key);
+        const mounted = [...$("theme-video-groups").querySelectorAll("input[data-check-key]")]
+          .find((control) => control.dataset.checkKey === key);
+        if (mounted && !$("themes-view").hidden) {
+          const savedStages = themeVideoList.checks?.[group.id] || [];
+          if (!themeStageMatches(themeStages.map((step) => themeStageFilter(step).value), savedStages)) {
+            drawThemeVideoList();
+            themeStageFilter(stage).focus({preventScroll: true});
+          } else {
+            mounted.checked = savedStages.includes(stage);
+            mounted.disabled = !themeVideoList.checks;
+          }
+        }
+      }
+    };
+    label.append(input, node("span", stage));
+    controls.append(label);
+  }
+  return controls;
+}
+
 function drawThemeVideoList() {
   const results = $("theme-video-groups");
   const q = themeText($("theme-video-query").value.trim());
   const filter = $("theme-video-state").value;
+  const stageFilters = themeVideoList.checks ? themeStages.map((stage) => themeStageFilter(stage).value) : [];
   const groups = themeVideoGroups(themeVideoList.themes, themeVideoList.cases);
   results.replaceChildren();
   let count = 0;
   for (const group of groups) {
+    const checks = themeVideoList.checks?.[group.id] || [];
+    if (!themeStageMatches(stageFilters, checks)) continue;
     const hasVideo = group.works.some(themeHasVideo);
     const generating = group.works.some(themeGenerating);
     if ((filter === "unstarted" && group.works.length) || (filter === "none" && hasVideo)
@@ -470,7 +537,13 @@ function drawThemeVideoList() {
     if (group.works.length) summary.append(node("span", group.works.length + "件"));
     if (generating) summary.append(node("span", "生成中", "library-generating"));
     if (!hasVideo && !generating) summary.append(node("span", group.works.length ? "完成動画なし" : "制作なし", "theme-video-muted"));
-    header.append(heading, summary);
+    const date = node("time", null, "theme-video-published");
+    if (millis(group.firstPublishedAt)) {
+      date.dateTime = group.firstPublishedAt;
+      date.title = "初回公開日時 " + new Date(group.firstPublishedAt).toLocaleString("ja-JP", {timeZone: "Asia/Tokyo"});
+      date.textContent = themePublishedDate.format(new Date(group.firstPublishedAt));
+    }
+    header.append(heading, date, summary, themeStageChecks(group, checks));
     if (group.current) {
       const create = node("button", "＋ 新規制作", "quiet small");
       create.type = "button";
@@ -490,18 +563,28 @@ function drawThemeVideoList() {
 }
 
 async function openThemeVideoList(version) {
-  const [catalog, production, publication] = await Promise.all([
+  const beforeChecks = themeVideoList.checkRevision;
+  const [catalog, production, publication, progress] = await Promise.all([
     api("/api/themes").catch((error) => ({error: error.message})),
     api("/api/cases"),
     api("/api/publication/status").catch(() => ({youtube: [], placements: []})),
+    api("/api/theme-video/checks").catch((error) => ({error: error.message})),
   ]);
   if (version !== state.routeVersion) return;
   state.cases = production.items;
+  if (themeVideoList.checkRevision === beforeChecks) themeVideoList.checks = progress.checks || null;
+  $("theme-video-stage-filters").disabled = !themeVideoList.checks;
   Object.assign(themeVideoList, {themes: catalog.items || [], cases: production.items,
     youtube: publication.youtube, placements: publication.placements, catalogAvailable: !catalog.error});
   const status = $("theme-video-source-status");
-  status.hidden = !catalog.error;
-  status.textContent = catalog.error ? "公開テーマを取得できません。手元の制作案件を表示しています。" : "";
+  const messages = [];
+  const hasPublishedDate = themeVideoList.themes.some((theme) => millis(theme.firstPublishedAt));
+  if (catalog.error) messages.push("公開テーマを取得できません。手元の制作案件を表示しています。");
+  else if (!hasPublishedDate && themeVideoList.themes.length) messages.push("初回公開日時を取得できません。");
+  if (progress.error) messages.push("工程チェックを読み込めません。一覧を更新してください。");
+  status.hidden = !messages.length;
+  status.textContent = messages.join(" ");
+  $("theme-video-order").disabled = !hasPublishedDate;
   state.listOrigin = "themes";
   view("themes");
   drawThemeVideoList();
@@ -512,6 +595,13 @@ async function openThemeVideoList(version) {
 document.getElementById("theme-video-filter").addEventListener("submit", (event) => event.preventDefault());
 document.getElementById("theme-video-query").addEventListener("input", drawThemeVideoList);
 document.getElementById("theme-video-state").addEventListener("change", drawThemeVideoList);
+document.getElementById("theme-video-stage-filters").addEventListener("change", drawThemeVideoList);
+document.getElementById("theme-video-order").addEventListener("click", function () {
+  themeVideoList.descending = !themeVideoList.descending;
+  this.textContent = themeVideoList.descending ? "公開日時 ↓" : "公開日時 ↑";
+  this.setAttribute("aria-label", "公開日時 " + (themeVideoList.descending ? "新しい順。押すと古い順" : "古い順。押すと新しい順"));
+  drawThemeVideoList();
+});
 document.getElementById("theme-video-refresh").addEventListener("click", async function () {
   this.disabled = true;
   rememberThemeVideoPosition();

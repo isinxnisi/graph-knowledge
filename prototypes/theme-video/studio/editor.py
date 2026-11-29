@@ -85,8 +85,8 @@ def _fetch(params):
 def search_themes(q):
     if not isinstance(q, str) or len(q) > 160:
         raise ValueError("検索語は160文字以内で指定してください。")
-    return [{key: item[key] for key in ("id", "title", "revision")}
-            for item in _fetch({"mode": "themes", "q": q.strip()})["themes"]]
+    return [dict(id=item["id"], title=item["title"], revision=item["revision"], firstPublishedAt=item.get("firstPublishedAt"))
+            for item in _fetch({"mode": "themes", "q": q.strip(), "publicationDates": "1"})["themes"]]
 
 
 def _http_url(value):
