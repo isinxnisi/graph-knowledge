@@ -1,15 +1,26 @@
-import type {Pool} from 'pg';
-import {describe,expect,it,vi} from 'vitest';
+import type {Pool,PoolClient} from 'pg';
+import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {productBridgeOwner,productManagement,resolveProductLink} from '../lib/server/product-management';
 import {conversationPrompt} from '../scripts/product-management/codex';
 import {dispatchThemeRegistration} from '../lib/server/member/knowledge-theme-registration';
 import {dispatchProductAuthoring,readEditorialProduct} from '../lib/server/member/product-editorial';
+import {insertProductEvent,productEvents,publicProductEvents,type ProductEvent} from '../lib/server/member/product-publications';
+import {resolvePublicKnowledgeTheme} from '../lib/server/knowledge-foundation';
 
 const {read}=vi.hoisted(()=>({read:vi.fn()}));
 vi.mock('../lib/server/member/knowledge-theme-registration',()=>({dispatchThemeRegistration:vi.fn()}));
-vi.mock('../lib/server/member/product-editorial',()=>({dispatchProductAuthoring:vi.fn(),readEditorialProduct:vi.fn()}));
+vi.mock('../lib/server/member/product-editorial',()=>({dispatchProductAuthoring:vi.fn(),readEditorialProduct:vi.fn(),authorizeProductOperator:vi.fn()}));
+vi.mock('../lib/server/member/product-publications',async importOriginal=>({
+ ...await importOriginal<typeof import('../lib/server/member/product-publications')>(),
+ productEventByRequest:vi.fn(async()=>null),productEvents:vi.fn(async()=>[]),productEventHistory:vi.fn(async()=>[]),
+ lockProductManagement:vi.fn(),insertProductEvent:vi.fn(),
+}));
+vi.mock('../lib/server/member/operations',()=>({memberTransaction:(_pool:Pool,write:(c:PoolClient)=>unknown)=>write({} as PoolClient)}));
+vi.mock('../lib/server/knowledge-foundation',async importOriginal=>({
+ ...await importOriginal<typeof import('../lib/server/knowledge-foundation')>(),resolvePublicKnowledgeTheme:vi.fn(),
+}));
 vi.mock('../lib/server/knowledge-theme-authoring-reader',()=>({createThemeAuthoringReader:()=>({read})}));
-vi.mock('../lib/server/knowledge-theme-editions',()=>({themeEditions:async()=>({published:{revision:2,releaseId:'release'},draft:null}),ordinaryThemeBaseline:async()=>null}));
+vi.mock('../lib/server/knowledge-theme-editions',()=>({themeEditions:async()=>({published:{revision:2,releaseId:'release'},draft:null,workingRevision:2})}));
 
 const owner='b41871e0-898a-4fa2-8fe9-945596e86d17';
 const requestId='66afc3f5-288f-4f04-abe2-acf0962ec81b';
@@ -18,6 +29,10 @@ const checkedAt='2026-11-29T01:00:00.000Z';
 const link='https://www.amazon.com/dp/B000ABC123?tag=test-20';
 
 describe('local product management',()=>{
+ beforeEach(()=>{
+  vi.clearAllMocks();
+  vi.mocked(productEvents).mockResolvedValue([]);
+ });
  it('checks the affiliate retailer and item instead of inventing either',async()=>{
   await expect(resolveProductLink('US',link)).resolves.toEqual({asin:'B000ABC123',metadataSource:'https://www.amazon.com/dp/B000ABC123'});
   await expect(resolveProductLink('JP',link)).rejects.toThrow('販売地域');
@@ -43,18 +58,22 @@ describe('local product management',()=>{
   expect(prompt).not.toContain(token);
  });
 
- it('adds a regional offer while preserving the other offer, association and existing theme pins',async()=>{
+ it('stages a regional offer independently of the theme while retaining the other offer and associations',async()=>{
   const product={id:'item:one',title:'A History',language:'en',metadataSource:'https://www.amazon.co.jp/dp/B000JP0001'};
   const existingOffer={productId:product.id,marketplace:'JP',asin:'B000JP0001',affiliateUrl:'https://www.amazon.co.jp/dp/B000JP0001?tag=test-22',status:'ready',checkedAt};
-  const appliesTo=[{kind:'entity',id:'entity:one'}];
-  read.mockResolvedValue({target:{id:'theme:one',revision:2},theme:{id:'theme:one',revision:2,content:{productPins:[{id:product.id,revision:4},{id:'item:other',revision:1}]}},snapshot:{entities:[],records:[]}});
+  const appliesTo=[{kind:'entity',id:'entity:one'},{kind:'entity',id:'entity:other-theme'}];
+  read.mockResolvedValue({target:{id:'theme:one',revision:2},theme:{id:'theme:one',revision:2,content:{productPins:[{id:product.id,revision:4},{id:'item:other',revision:1}]}},snapshot:{entities:[{id:'entity:one',content:{name:'Node'}}],records:[]}});
   vi.mocked(readEditorialProduct).mockResolvedValue({id:product.id,revision:4,product,offers:[existingOffer],reason:{ja:'関連書籍',en:'Related book'},appliesTo});
-  vi.mocked(dispatchProductAuthoring).mockResolvedValue({id:product.id,revision:5});
-  vi.mocked(dispatchThemeRegistration).mockResolvedValue({state:'saved'});
+  vi.mocked(dispatchProductAuthoring).mockImplementationOnce(async(_pool,_owner,_value,_managed,save)=>{
+   const pin={id:product.id,revision:5};
+   await save?.({} as PoolClient,pin);
+   return pin;
+  });
   const pool={} as Pool;
-  await expect(productManagement(pool,pool,origin,owner,{action:'apply',requestId,checkedAt,themeId:'theme:one',themeRevision:2,product:{id:product.id,revision:4},link,market:'US'})).resolves.toMatchObject({product:{revision:5}});
-  expect(dispatchProductAuthoring).toHaveBeenCalledWith(pool,owner,expect.objectContaining({expectedRevision:4,appliesTo,offers:[existingOffer,expect.objectContaining({marketplace:'US',asin:'B000ABC123',affiliateUrl:link})]}),true);
-  expect(dispatchThemeRegistration).toHaveBeenCalledWith(owner,expect.objectContaining({action:'update-theme',editorial:{base:{revision:2,releaseId:'release'}},changes:{productPins:[{id:product.id,revision:5},{id:'item:other',revision:1}]}}));
+  await expect(productManagement(pool,pool,origin,owner,{action:'apply',requestId,checkedAt,themeId:'theme:one',themeRevision:1,product:{id:product.id,revision:4},link,market:'US'})).resolves.toMatchObject({state:'staged',product:{revision:5}});
+  expect(dispatchProductAuthoring).toHaveBeenCalledWith(pool,owner,expect.objectContaining({expectedRevision:4,appliesTo,offers:[existingOffer,expect.objectContaining({marketplace:'US',asin:'B000ABC123',affiliateUrl:link})]}),true,expect.any(Function));
+  expect(insertProductEvent).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({action:'stage',themeId:'theme:one',id:product.id,revision:5,targets:[appliesTo[0]]}));
+  expect(dispatchThemeRegistration).not.toHaveBeenCalled();
  });
 
  it('returns the exact registered product details and its thumbnail only within the specified theme',async()=>{
@@ -81,12 +100,11 @@ describe('local product management',()=>{
   read.mockResolvedValue({target,theme:{...target,content:{productPins:[{id,revision:4}]}},snapshot:{entities:[],records:[]}});
   vi.mocked(readEditorialProduct).mockResolvedValue({id,revision:4,product:{id,title:'A History',language:'en',metadataSource:'https://example.org/book',imageId},offers:[jp,us],reason:{ja:'関連商品',en:'Related item'},appliesTo:[]});
   vi.mocked(dispatchProductAuthoring).mockResolvedValue({id,revision:5});
-  vi.mocked(dispatchThemeRegistration).mockResolvedValue({state:'saved'});
   const pool={} as Pool;
   const editedLink=link.replace('test-20','other-20');
   await productManagement(pool,pool,origin,owner,{action:'edit',requestId,checkedAt,themeId:target.id,themeRevision:2,product:{id,revision:4},change:{kind:'link',market:'US',link:editedLink}});
-  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[jp,{...us,affiliateUrl:editedLink}]}),true);
-  expect(dispatchThemeRegistration).toHaveBeenLastCalledWith(owner,expect.objectContaining({action:'update-theme',changes:{productPins:[{id,revision:5}]}}));
+  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[jp,{...us,affiliateUrl:editedLink}]}),true,expect.any(Function));
+  expect(dispatchThemeRegistration).not.toHaveBeenCalled();
  });
 
  it('stores a pasted image as a new product version and keeps the registered offer',async()=>{
@@ -95,10 +113,37 @@ describe('local product management',()=>{
   read.mockResolvedValue({target,theme:{...target,content:{productPins:[{id,revision:4}]}},snapshot:{entities:[],records:[]}});
   vi.mocked(readEditorialProduct).mockResolvedValue({id,revision:4,product:{id,title:'A History',language:'en',metadataSource:'https://example.org/book'},offers:[offer],reason:{ja:'関連商品',en:'Related item'},appliesTo:[]});
   vi.mocked(dispatchProductAuthoring).mockResolvedValueOnce({imageId}).mockResolvedValueOnce({id,revision:5});
-  vi.mocked(dispatchThemeRegistration).mockResolvedValue({state:'saved'});
   const pool={} as Pool;
   await productManagement(pool,pool,origin,owner,{action:'edit',requestId,checkedAt,themeId:target.id,themeRevision:2,product:{id,revision:4},change:{kind:'image',image:{base64:'QUJDREVGRw==',provenance:{id:'product:art',kind:'generated',credit:'',terms:'生成画像'}}}});
   expect(dispatchProductAuthoring).toHaveBeenCalledWith(pool,owner,expect.objectContaining({action:'upload-product-image',role:'illustration'}));
-  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[offer]}),true);
+  expect(dispatchProductAuthoring).toHaveBeenLastCalledWith(pool,owner,expect.objectContaining({action:'save-product',product:expect.objectContaining({imageId}),offers:[offer]}),true,expect.any(Function));
+ });
+
+ it('publishes only the selected edition and waits for the public snapshot to contain its target',async()=>{
+  const themeId='theme:one',id='item:one',pin={id,revision:5},target={kind:'entity' as const,id:'entity:one'};
+  const stage:ProductEvent={...pin,themeId,action:'stage',targets:[target],digest:'stage',owner,requestId,themeRevision:null,createdAt:new Date(checkedAt)};
+  const existing={id:'item:other',revision:1};
+  const row=(pin:{id:string;revision:number})=>({...pin,content:{product:{id:pin.id,title:pin.id,language:'en',metadataSource:'https://example.org/book'},offers:[],reason:{ja:'商品',en:'Product'},appliesTo:[target]}});
+  const member={query:vi.fn(async(sql:string)=>({rows:sql.includes('jsonb_to_recordset')?[row(pin),row(existing)]:[]}))} as unknown as Pool;
+  vi.mocked(productEvents).mockResolvedValue([stage]);
+  const visible=[{id:target.id,revision:1}];
+  const theme={id:themeId,title:'Theme with unreleased edits',revision:7,published_revision:2,ordinary:true,working_pins:[existing],public_pins:[existing],working_entities:visible,public_entities:[] as typeof visible};
+  const query=vi.fn(async(sql:string)=>({rows:sql.includes('FOR SHARE OF h,o')?[{published_revision:2}]:[]}));
+  const knowledge={query:vi.fn().mockResolvedValue({rows:[theme]}),connect:vi.fn().mockResolvedValue({query,release:vi.fn()})} as unknown as Pool;
+  const command={action:'publish' as const,themeId,product:pin,expectedPublishedRevision:null,requestId:'78bae2cd-589d-4f52-9f05-55ba8d665908'};
+  await expect(productManagement(member,knowledge,origin,owner,command)).rejects.toMatchObject({code:'PRODUCT_NOT_READY'});
+  expect(insertProductEvent).not.toHaveBeenCalled();
+
+  theme.public_entities=visible;
+  vi.mocked(resolvePublicKnowledgeTheme).mockResolvedValue({snapshot:{entities:visible,records:[]}} as unknown as Awaited<ReturnType<typeof resolvePublicKnowledgeTheme>>);
+  await expect(productManagement(member,knowledge,origin,owner,command)).resolves.toEqual({state:'published',product:pin});
+  const event=vi.mocked(insertProductEvent).mock.calls[0][1];
+  expect(event).toMatchObject({...pin,action:'publish',themeRevision:2,targets:[target]});
+  expect(insertProductEvent).toHaveBeenCalledTimes(1);
+  expect(dispatchThemeRegistration).not.toHaveBeenCalled();
+  expect(query.mock.calls.every(([sql])=>!/UPDATE|INSERT/.test(sql))).toBe(true);
+  const entries=[stage,{...event,createdAt:new Date(checkedAt)}];
+  expect(publicProductEvents(entries,themeId,[])).toEqual([]);
+  expect(publicProductEvents(entries,themeId,[target]).map(e=>e.revision)).toEqual([5]);
  });
 });

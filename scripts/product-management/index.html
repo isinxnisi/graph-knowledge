@@ -28,20 +28,22 @@
   article { border: 1px solid #d8e6e2; border-radius: 8px; background: white; min-width: 0; }
   .group-header { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 9px; }
   .group-header button { border-color: transparent; }
-  .toggle { flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
-  .toggle span:first-child { flex: none; }
+  .toggle { flex: 1; min-width: 0; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+  .toggle strong { overflow-wrap: anywhere; }
   .group-content { border-top: 1px solid #d8e6e2; }
-  .stats { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-auto-flow: column; grid-auto-columns: 5em; gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
   .stats span, .offer, .create { white-space: nowrap; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   col:first-child { width: 53%; }
   th, td { padding: 7px 9px; vertical-align: middle; text-align: left; overflow-wrap: anywhere; }
+  th:not(:first-child), td:not(:first-child) { text-align: right; }
   thead { color: #12634e; background: #e3f2eb; }
   tr + tr { border-top: 1px solid #d8e6e2; }
   .badge { display: inline-block; padding: 2px 5px; font-size: 12px; border-radius: 5px; }
   .product-name { border-color: transparent; padding: 3px 0; color: #12634e; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
   .ready { background: #e3f2eb; color: #12634e; }
   .draft { background: #f8edd8; color: #71501c; }
+  .pending { display: block; width: fit-content; margin-top: 2px; font-weight: 400; }
   .empty { padding: 10px; }
   #drafts-box { margin-bottom: 10px; border: 1px solid #d8e6e2; border-radius: 6px; background: white; }
   #drafts-box summary { padding: 7px 10px; cursor: pointer; }
@@ -62,6 +64,11 @@
   #registered-info dd { margin: 0; }
   #registered-offers { margin: 6px 0; padding: 0; list-style: none; }
   #registered-offers li { padding-block: 4px; border-top: 1px solid #d8e6e2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
+  #product-publication, #product-history { margin-top: 8px; }
+  #product-publication { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid #d8e6e2; }
+  #product-publication button { justify-self: start; }
+  #product-history summary { font-size: 13px; }
+  #product-history ul { margin: 4px 0; padding-inline-start: 20px; }
   .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   label { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
   input, select, textarea { background: white; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #bcd2c9; border-radius: 5px; }
@@ -69,7 +76,12 @@
   #image-preview { display: block; width: auto; height: auto; max-width: min(120px, 100%); max-height: 105px; object-fit: contain; }
   #image-preview-area { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   #prompt { min-height: 145px; resize: vertical; font-size: 13px; }
-  @media (max-width: 480px) { main { padding-inline: 8px; } th, td { padding: 5px 3px; } }
+  @media (max-width: 550px) {
+    main { padding-inline: 8px; }
+    .toggle { grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
+    .stats { grid-column: 1 / -1; justify-content: end; grid-auto-columns: 4em; }
+    th, td { padding: 5px 3px; }
+  }
 </style>
 </head>
 <body>
@@ -91,6 +103,11 @@
   <div id="registered-card"><img id="registered-image" alt="登録済みの商品画像" hidden><div id="registered-info"></div></div>
   <ul id="registered-offers"></ul>
   <button type="button" id="replace-image" hidden>画像を変更</button>
+  <div id="product-publication" hidden>
+   <p class="sub" id="publication-message"></p>
+   <button type="button" class="primary" id="publish-product" hidden>商品変更を公開</button>
+  </div>
+  <details id="product-history" hidden><summary>商品の変更履歴</summary><ul class="sub" id="product-history-list"></ul></details>
  </details>
  <div id="edit-fields">
   <div class="fields" id="market-fields"><label>販売地域<select id="market"></select></label><label>ASIN（任意）<input id="asin" maxlength="10" placeholder="リンクから照合"></label></div>
@@ -128,6 +145,18 @@
  const ready=(product,market)=>product?.offers.some(offer=>offer.marketplace===market&&offer.status==='ready');
  const edition=(theme,product)=>theme.published.find(item=>item.id===product.id);
  const state=(theme,product,market)=>ready(edition(theme,product),market)?'public':ready(product,market)?'draft':'missing';
+ const pending=(theme,product)=>product.revision!==null&&theme.working.includes(product)&&edition(theme,product)?.revision!==product.revision;
+ const differentOffer=(first,second)=>first?.affiliateUrl!==second?.affiliateUrl||first?.asin!==second?.asin||first?.status!==second?.status;
+ function productChanges(theme,product){
+  const published=edition(theme,product);
+  const changes=published?[]:['商品追加'];
+  for(const [market,{label}] of Object.entries(markets)){
+   const work=product.offers.find(o=>o.marketplace===market), live=published?.offers.find(o=>o.marketplace===market);
+   if(differentOffer(work,live))changes.push(label+'リンク'+(work?(live?'変更':'追加'):'削除'));
+  }
+  if(published&&(product.imageId??null)!==(published.imageId??null))changes.push('画像変更');
+  return changes.length?changes.join('・'):'商品情報を変更';
+ }
  async function api(path,input){
   const result=await fetch('/api/'+path,input===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
   const body=await result.json();
@@ -135,17 +164,17 @@
   return body;
  }
  function render(){
-  const buttons=[['all','すべて'],['empty','商品0件'],...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
+  const buttons=[['all','すべて'],['empty','商品0件'],['pending','公開待ち'],...Object.entries(markets).map(([market,data])=>[market,`${data.label}リンク未公開`])];
   $('#filters').innerHTML=buttons.map(([id,label])=>`<button type="button" data-filter="${id}" aria-pressed="${id===filter}">${text(label)}</button>`).join('');
   const items=themes.flatMap((theme,index)=>{
    const all=[...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))];
-   const shown=filter in markets?all.filter(p=>state(theme,p,filter)!=='public'):all;
-   if(filter==='empty'&&all.length||filter in markets&&!shown.length)return [];
+   const shown=filter==='pending'?all.filter(p=>pending(theme,p)):filter in markets?all.filter(p=>state(theme,p,filter)!=='public'):all;
+   if(filter==='empty'&&all.length||(filter==='pending'||filter in markets)&&!shown.length)return [];
    const open=expanded.has(theme.id), panel=`group-${index}`;
    const stats=Object.entries(markets).map(([market,item])=>`<span>${text(item.label)} ${all.length?`${all.filter(p=>state(theme,p,market)==='public').length}/${all.length}`:'—'}</span>`).join('');
-   const rows=shown.map(p=>`<tr><th scope="row"><button type="button" class="product-name" data-detail="${text(p.id)}">${text(p.title)}</button></th>${Object.keys(markets).map(market=>{
+   const rows=shown.map(p=>`<tr><th scope="row"><button type="button" class="product-name" data-detail="${text(p.id)}">${text(p.title)}</button>${pending(theme,p)?`<span class="badge draft pending">公開待ち · ${text(productChanges(theme,p))}</span>`:''}</th>${Object.keys(markets).map(market=>{
     const s=state(theme,p,market),label=markets[market].label;
-    const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">作業版</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
+    const cell=s==='public'?'<span class="badge ready">公開済み</span>':s==='draft'?'<span class="badge draft">公開待ち</span>':p.revision&&theme.working.includes(p)?`<button class="offer" type="button" data-product="${text(p.id)}" data-market="${market}" aria-label="${text(p.title)}に${text(label)}リンクを追加">＋追加</button>`:'<span class="sub">未設定</span>';
     return `<td>${cell}</td>`;
    }).join('')}</tr>`).join('');
    const table=shown.length?`<table aria-label="${text(theme.title)}の商品"><colgroup><col>${Object.keys(markets).map(()=>'<col>').join('')}</colgroup><thead><tr><th scope="col">商品</th>${Object.values(markets).map(m=>`<th scope="col">${text(m.label)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:'<p class="sub empty">登録商品はありません</p>';
@@ -188,6 +217,11 @@
   $('#registered-info').replaceChildren();
   $('#registered-offers').replaceChildren();
   $('#replace-image').hidden=true;
+  $('#product-publication').hidden=true;
+  $('#publish-product').hidden=true;
+  $('#product-history').hidden=true;
+  $('#product-history').open=false;
+  $('#product-history-list').replaceChildren();
  }
  function externalLink(value,label){
   try{
@@ -218,14 +252,23 @@
    const available=new Set([...Object.keys(markets),...data.workingOffers.map(o=>o.marketplace),...data.publishedOffers.map(o=>o.marketplace)]);
    $('#registered-offers').innerHTML=[...available].map(market=>{
     const label=markets[market]?.label??market, work=data.workingOffers.find(o=>o.marketplace===market), publicOffer=data.publishedOffers.find(o=>o.marketplace===market);
-    const changed=work&&(work.affiliateUrl!==publicOffer?.affiliateUrl||work.status!==publicOffer?.status);
+    const changed=work&&differentOffer(work,publicOffer);
     const show=(offer,stage)=>offer?`${externalLink(offer.affiliateUrl,stage+'リンク')} <span class="sub">${text(offer.asin)}${offer.status==='ready'?'':'（要確認）'}</span>`:'';
-    const links=[show(publicOffer,'公開版'),changed?show(work,'作業版'):''].filter(Boolean).join(' ／ ');
+    const links=[show(publicOffer,'公開中の'),changed?show(work,'公開待ちの'):''].filter(Boolean).join(' ／ ');
     const edit=target.mode==='detail'&&data.editable&&Object.hasOwn(markets,market)?`<button type="button" data-edit-market="${text(market)}">${text(label)}リンクを${work?'変更':'追加'}</button>`:'';
     return `<li><span><strong>${text(label)}</strong> ${links||'<span class="sub">未登録</span>'}</span>${edit}</li>`;
    }).join('');
    $('#replace-image').hidden=target.mode!=='detail'||!data.editable;
-   message.textContent=data.edition==='working'?'作業版の商品情報':'公開版の商品情報';
+   message.textContent=data.pending?'公開待ちの商品情報':data.edition==='working'?'作業版の商品情報':'公開中の商品情報';
+   if(target.mode==='detail'&&data.pending){
+    $('#product-publication').hidden=false;
+    $('#publication-message').textContent=productChanges(target.theme,target.listedProduct)+(data.publishBlock?' ／ '+data.publishBlock:'');
+    $('#publish-product').hidden=!data.publishable;
+   }
+   if(data.history?.length){
+    $('#product-history').hidden=false;
+    $('#product-history-list').innerHTML=data.history.map(item=>`<li>${text(new Date(item.createdAt).toLocaleString('ja-JP'))} ／ ${item.action==='publish'?'公開':'保存'} ／ 版 ${text(item.revision)}</li>`).join('');
+   }
   }catch(error){if(selection===target&&editor.open)message.textContent=error.message;}
  }
  function openForm(theme,product,market,saved,mode='registration'){
@@ -255,7 +298,7 @@
   terms.value=saved?.image?.provenance.terms??'';
   termsVisibility();
   setImage(saved?.image?new Blob([Uint8Array.from(atob(saved.image.base64),value=>value.charCodeAt(0))],{type:'image/png'}):null,saved?.image?.base64);
-  formMessage.textContent=saved&&theme.revision!==saved.themeRevision?'テーマ版が変わりました。登録する前に一覧で対象を選び直してください。':'';
+  formMessage.textContent=saved?.product&&product?.revision!==saved.product.revision?'商品の版が変わりました。一覧で最新の商品情報を確認してください。':'';
   if(saved?.jobId)selection.key=inputKey(input(true));
   if(!editor.open)editor.showModal();
   void loadDetail(selection);
@@ -314,6 +357,7 @@
   const next=event.target.closest('[data-filter]');if(!next)return;
   filter=next.dataset.filter;
   if(filter in markets){const first=themes.find(t=>t.working.some(p=>state(t,p,filter)!=='public'));if(first)expanded.add(first.id);}
+  if(filter==='pending')for(const theme of themes)if(theme.working.some(p=>pending(theme,p)))expanded.add(theme.id);
   render();$('#filters').querySelector(`[data-filter="${filter}"]`)?.focus();
  });
  $('#drafts').addEventListener('click',async event=>{
@@ -371,6 +415,16 @@
   const {prompt}=await api('prompt',input(false));$('#prompt').value=prompt;$('#prompt-panel').hidden=false;$('#image-note').hidden=!image;$('#prompt').focus();
  });
  action('#copy-prompt',async()=>{await navigator.clipboard.writeText($('#prompt').value);formMessage.textContent='プロンプトをコピーしました。';});
+ action('#publish-product',async()=>{
+  const target=selection;
+  if(!target?.detail?.publishable)return;
+  target.publicationId??=crypto.randomUUID();
+  await api('product-publish',{action:'publish',requestId:target.publicationId,themeId:target.themeId,
+   product:target.product,expectedPublishedRevision:target.detail.publishedRevision});
+  if(selection===target)editor.close();
+  status.textContent='商品変更を公開しました。';
+  await refresh();
+ });
  action('#save-manual',async()=>{
   const target=selection;
   let change;
@@ -405,7 +459,7 @@
   const job=await api('jobs',{id:selection.runId,input:body});editor.close();void follow(job.id);
  });
  void refresh();
- const pending=sessionStorage.getItem('plunode-product-job');if(pending)void follow(pending);
+ const priorJob=sessionStorage.getItem('plunode-product-job');if(priorJob)void follow(priorJob);
 })();
 </script>
 </body>

@@ -49,7 +49,9 @@ export const productManualEdit=z.strictObject({action:z.literal('edit'),requestI
   z.strictObject({kind:z.literal('image'),image:managedImage}),
  ]),
 });
+export const productPublishCommand=z.strictObject({action:z.literal('publish'),requestId:z.uuidv4(),themeId,
+ product:productPinSchema,expectedPublishedRevision:revision.nullable()});
 export const productManagementBridgeCommand=z.discriminatedUnion('action',[
- ...productManagementCommand.options,productDetailCommand,productManualEdit,
+ ...productManagementCommand.options,productDetailCommand,productManualEdit,productPublishCommand,
 ]);
 export type ProductManagementBridgeCommand=z.infer<typeof productManagementBridgeCommand>;

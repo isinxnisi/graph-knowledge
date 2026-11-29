@@ -43,7 +43,7 @@ it("no associated registered product means no fabricated card",async()=>{
 });
 it("only readable theme editions supply pins; duplicate pins choose the newest public edition",async()=>{
  mocks.identity.mockResolvedValue(["legacy-pluto","theme-pluto"]);
- mocks.resolve.mockImplementation(async(_c,id:string)=>{if(id==="hidden")throw new KnowledgeError("hidden",404,"NOT_FOUND");return {theme:{id,revision:1,content:{productPins:[{id:product.id,revision:id==="older"?1:2}]}}};});
+  mocks.resolve.mockImplementation(async(_c,id:string)=>{if(id==="hidden")throw new KnowledgeError("hidden",404,"NOT_FOUND");return {theme:{id,revision:1,content:{productPins:[{id:product.id,revision:id==="older"?1:2}]}},snapshot:{entities:[],records:[]}};});
  const query=vi.fn().mockResolvedValue({rows:[{id:"older",revision:1},{id:"newer",revision:1},{id:"hidden",revision:1}]});
  const context=await readEntityProductContext({query} as unknown as PoolClient,"legacy-pluto");
  expect(context.productPins).toEqual([{id:product.id,revision:2}]);expect(context.themes.map(t=>t.id)).toEqual(["older","newer"]);expect(query.mock.calls[0][1]).toEqual([["legacy-pluto","theme-pluto"]]);

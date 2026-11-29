@@ -1,6 +1,7 @@
 import {memberRuntime} from '../../../../../lib/server/member/runtime';
 import {knowledgeReadGuard} from '../../../../../lib/server/knowledge-read-runtime';
 import {themeOperator,operatorThemePool,PRIVATE_THEME_HEADERS} from '../../../../../lib/server/theme-operator-preview';
+import {managedProductImageThemes,publicProductEvents,publicThemeProductTargets} from '../../../../../lib/server/member/product-publications';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){
@@ -17,7 +18,15 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
    JOIN knowledge75.revisions v ON v.kind='theme' AND v.id=r.theme_id AND v.revision=r.revision
    WHERE h.published_revision IS NOT NULL AND o.visibility='public' AND (r.image_ids ? $1 OR EXISTS (
     SELECT 1 FROM jsonb_array_elements($2::jsonb) pin WHERE v.content->'productPins' @> jsonb_build_array(pin)
-   )) LIMIT 1`,[id,JSON.stringify(row.managed??[])])).rowCount;}
+   )) LIMIT 1`,[id,JSON.stringify(row.managed??[])])).rowCount;
+   if(!isPublic&&row.managed?.length){
+    const events=await managedProductImageThemes(pool,id);
+    for(const themeId of new Set(events.map(event=>event.themeId))){
+     const head=await publicThemeProductTargets(knowledge,themeId);
+     if(head&&publicProductEvents(events,themeId,head.targets).length){isPublic=true;break;}
+    }
+   }
+  }
   if(!isPublic){try{await themeOperator(request.headers,{imageId:id});}catch{return new Response(null,{status:404,headers:PRIVATE_THEME_HEADERS});}}
   const small=new URL(request.url).searchParams.get('size')==='small',data=small?row.thumbnail:row.bytes;
   return new Response(new Uint8Array(data),{headers:{...(!isPublic?PRIVATE_THEME_HEADERS:{'Cache-Control':row.product?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate'}),'Content-Type':'image/webp','Content-Length':String(data.length),'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'ETag':'"'+id+(small?'-small':'')+'"'}});

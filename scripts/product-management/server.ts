@@ -4,7 +4,7 @@ import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
-import {productDetailCommand,productManualEdit,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
+import {productDetailCommand,productManualEdit,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt,prepareWithCodex} from './codex';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??3281);
@@ -68,7 +68,6 @@ async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegis
    if(!input)throw new Error('保存する商品情報を取得できませんでした。');
    const [rawContext,rawLink]=await Promise.all([plunode(config,{action:'context',themeId:input.themeId}),plunode(config,{action:'resolve',link:input.link,market:input.market,asin:input.asin})]);
    const context=contextShape.parse(rawContext),link=resolveShape.parse(rawLink);
-   if(context.revision!==input.themeRevision)throw new Error('テーマが更新されました。最新の一覧を読み直して対象を選んでください。');
    const existing=input.product?context.products.find(p=>p.id===input.product?.id&&p.revision===input.product.revision):null;
    if(input.product&&!existing)throw new Error('対象商品の版が変わりました。最新の一覧を読み直してください。');
    if(link.matches.length>1||existing&&link.matches.some(match=>match.id!==existing.id))throw new Error('同じ販売地域・ASINで別の商品が登録されています。既存商品を確認してください。');
@@ -87,7 +86,10 @@ async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegis
   if(job.command.action==='edit'&&z.object({unchanged:z.literal(true)}).safeParse(result).success){
    job.state='saved';job.message='登録済みのリンクと同じ内容です。';return;
   }
-  job.state='submitted';job.message='Plunodeが受け付けました。作業版への反映を確認しています。';
+  if(statusShape.safeParse(result).data?.state==='staged'){
+   job.state='saved';job.message='商品変更を保存しました。一覧の「公開待ち」から確認できます。';return;
+  }
+  job.state='submitted';job.message='Plunodeが受け付けました。商品変更の反映を確認しています。';
  }catch(error){
   job.state='failed';job.message=error instanceof Error?error.message:'商品登録が中断しました。';
  }finally{try{await store('job',job.id,job);}finally{running=null;}}
@@ -99,9 +101,9 @@ async function refreshJob(config:Settings,job:Job){
   let result:ReturnType<typeof statusShape.parse>;
   try{result=statusShape.parse(await plunode(config,{action:'status',requestId:job.id}));}
   catch(error){if(error instanceof BridgeError&&error.code==='NOT_FOUND')return job;throw error;}
-  job.state=['published','published-with-issues'].includes(result.state)?'saved':
+  job.state=['staged','published','published-with-issues'].includes(result.state)?'saved':
    ['needs-changes','cancelled'].includes(result.state)?'needs-input':'submitted';
-  job.message=job.state==='saved'?(job.command.action==='edit'?'テーマの作業版に変更を保存しました。':'テーマの作業版に登録しました。公開状態は一覧から確認できます。'):result.reason??'Plunodeで確認中です。';
+  job.message=job.state==='saved'?'商品変更を保存しました。一覧から公開状態を確認できます。':result.reason??'Plunodeで確認中です。';
   await store('job',job.id,job);
  }
  if(job.state==='preparing'&&running!==job.id){
@@ -151,6 +153,9 @@ createServer(async(req,res)=>{
   if(req.method==='POST'&&url.pathname==='/api/product-detail'){
    const detail=productDetailCommand.parse(await json(req));
    response(res,200,await plunode(config,detail));return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/product-publish'){
+   response(res,200,await plunode(config,productPublishCommand.parse(await json(req))));return;
   }
   if(req.method==='GET'&&url.pathname==='/api/drafts'){
    const files=await readdir(storage).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error;});
