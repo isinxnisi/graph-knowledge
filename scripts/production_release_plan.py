@@ -20,6 +20,8 @@ WEB_FILES = {
 }
 WEB_PREFIXES = ('app/', 'components/', 'lib/', 'public/', 'db/member/', 'migrations/knowledge-foundation/',
                 'vocabulary/', 'neo4j/', 'datasets/', 'data/')
+# This lib module is reached only by Next SSR and the public theme-home route.
+WEB_ONLY_MODULES = {'lib/server/knowledge-theme-home.ts'}
 OPS_FILES = {
     'Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'tsconfig.json',
     'scripts/production-readiness.mjs', 'scripts/member-migrate.ts', 'scripts/member-ops.ts',
@@ -66,6 +68,8 @@ def relevant_web(path):
 
 
 def relevant_workers(path):
+    if path in WEB_ONLY_MODULES:
+        return False
     return (path in OPS_FILES or path.startswith(OPS_PREFIXES)
             or path.startswith('scripts/knowledge-') and path.endswith('.ts'))
 

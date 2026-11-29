@@ -83,3 +83,56 @@ it("紹介テーマは同じ一覧を保ち、追加分の開閉からも版付�
  fireEvent.click(screen.getByRole("link",{name:/4件目/}));expect(open).toHaveBeenCalledWith({id:"fourth",revision:2});
  fireEvent.click(screen.getByRole("button",{name:"閉じる"}));expect(screen.getByRole("button",{name:"もっと見る"}).getAttribute("aria-expanded")).toBe("false");
 });
+
+it("テーマ検索は最初の12件を取得し、続きの失敗から復帰して条件変更で先頭に戻る",async()=>{
+ const items=Array.from({length:15},(_,i)=>({...graph,id:"theme:"+i,title:"テーマ "+(i+1)}));
+ const requests:URLSearchParams[]=[];
+ let failMore=true;
+ vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+   const params=new URL(url,"http://localhost").searchParams;
+   requests.push(params);
+   const offset=Number(params.get("offset"));
+   if(offset && failMore){failMore=false;throw Error("timeout");}
+   if(params.get("q")==="年表")return reply({themes:[timeline],total:1,nextOffset:null});
+   return reply({themes:items.slice(offset,offset+12),total:items.length,nextOffset:offset===0?12:null});
+ }));
+ function Panel(){const [criteria,setCriteria]=useState(initialThemeCriteria);return <ThemeSearchPanel criteria={criteria} onChange={setCriteria} onOpen={vi.fn()}/>;}
+ render(<Panel/>);await tick();
+ expect(Object.fromEntries(requests[0])).toMatchObject({limit:"12",offset:"0",language:"ja"});
+ expect(screen.getByRole("status").textContent).toBe("12 / 15件");
+ expect(screen.queryByText(items[12].title)).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"さらに表示"}));await act(async()=>{});
+ expect(screen.getByRole("alert").textContent).toContain("続きのテーマ");
+ expect(screen.getByText(items[0].title)).toBeTruthy();
+ fireEvent.click(screen.getByRole("button",{name:"再取得"}));await act(async()=>{});
+ expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({limit:"12",offset:"12"});
+ expect(screen.getByRole("status").textContent).toBe("15件");
+ expect(screen.getByText(items[14].title)).toBeTruthy();
+ expect(screen.queryByRole("button",{name:"さらに表示"})).toBeNull();
+ fireEvent.change(screen.getByRole("textbox"),{target:{value:"年表"}});await tick();
+ expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({limit:"12",offset:"0",q:"年表"});
+ expect(screen.getByText(timeline.title)).toBeTruthy();
+ expect(screen.queryByText(items[0].title)).toBeNull();
+});
+
+it("テーマ表紙は管理済みの縮小版を読み込み、欠損時は種別アイコンを残す",()=>{
+ const source="/api/knowledge/product-images/"+"a".repeat(64);
+ const theme:KnowledgeThemeSummary={...timeline,presentationImages:{ja:{
+   id:"cover",src:source,width:640,height:427,kind:"illustration",alt:"テーマの表紙",
+   caption:"",credit:"",checkedAt:"2026-11-30",focus:"40% 50%",
+ }}};
+ render(<><ThemeLink theme={theme} onOpen={vi.fn()} appearance="recent"/>
+   <ThemeLink theme={theme} onOpen={vi.fn()} appearance="search"/>
+   <ThemeLink theme={timeline} onOpen={vi.fn()} appearance="search"/></>);
+ const links=screen.getAllByRole("link");
+ for(const link of links.slice(0,2)){
+   const image=link.querySelector("img");
+   const url=new URL(image?.getAttribute("src") ?? "", "http://localhost");
+   expect(url.pathname+url.search).toBe(source+"?size=small");
+   expect(image?.getAttribute("loading")).toBe("lazy");
+ }
+ fireEvent.error(links[1].querySelector("img")!);
+ expect(links[1].querySelector("img")).toBeNull();
+ expect(links[1].querySelector("[data-cover=false] svg")).toBeTruthy();
+ expect(links[2].querySelector("[data-cover=false] svg")).toBeTruthy();
+});

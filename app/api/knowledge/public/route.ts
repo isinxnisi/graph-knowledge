@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { knowledgeThemeHome } from "../../../../lib/server/knowledge-theme-home";
 import { knowledgeReadGuard } from "../../../../lib/server/knowledge-read-runtime";
 import { knowledgePublicationPreview } from "../../../../lib/server/knowledge-publication-preview";
@@ -11,18 +11,39 @@ import { themeFirstPublicationDates } from "./theme-publication-dates";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
+const themePageInteger = z.string().regex(/^(?:0|[1-9]\d*)$/).transform(Number).pipe(z.number().int().nonnegative());
+const themePagination = z.object({
+  limit: themePageInteger.pipe(z.number().min(1).max(50)),
+  offset: themePageInteger.default(0),
+});
 export async function GET(request: Request) {
   try {
     knowledgeReadGuard(request);
     const params = new URL(request.url).searchParams;
     const mode = params.get("mode") ?? "search";
     const generation = params.get("generation") ?? undefined;
+    const pagination = mode === "themes" && (params.has("limit") || params.has("offset"))
+      ? themePagination.parse({ limit: params.get("limit") ?? undefined, offset: params.get("offset") ?? undefined })
+      : null;
     const service = await knowledgePublicationPreview();
     let result: unknown;
     if (mode === "theme-home") result = await knowledgeThemeHome(service);
     else if (mode === "status") result = await service.status();
     else if (mode === "themes") {
-      const page = await service.themes({ ...(params.has("entityId") ? { entityId: params.get("entityId")! } : {}), ...(params.has("q") ? { q: params.get("q")! } : {}), ...(params.has("kind") ? {kind:params.get("kind")!} : {}), ...(params.has("order") ? {order:params.get("order")!} : {}), ...(params.has("language")?{language:params.get("language")!}:{}) }, true);
+      const catalogue = await service.themes({
+        ...(params.has("entityId") ? {entityId: params.get("entityId")!} : {}),
+        ...(params.has("q") ? {q: params.get("q")!} : {}),
+        ...(params.has("kind") ? {kind: params.get("kind")!} : {}),
+        ...(params.has("order") ? {order: params.get("order")!} : {}),
+        ...(params.has("language") ? {language: params.get("language")!} : {}),
+      }, !pagination);
+      const end = pagination ? pagination.offset + pagination.limit : catalogue.themes.length;
+      const page = pagination ? {
+        ...catalogue,
+        themes: catalogue.themes.slice(pagination.offset, end),
+        total: catalogue.themes.length,
+        nextOffset: end < catalogue.themes.length ? end : null,
+      } : catalogue;
       if (params.get("publicationDates") === "1") {
         const dates = await themeFirstPublicationDates(page.themes.map(theme => theme.id));
         result = {...page, themes:page.themes.map(theme => ({...theme, firstPublishedAt:dates.get(theme.id) ?? null}))};
