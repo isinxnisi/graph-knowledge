@@ -662,6 +662,8 @@
   await loadDrafts();
   const job=await api('jobs',{id:selection.runId,input:body});editor.close();void follow(job.id);
  });
+ const attachment=document.querySelector('meta[name="kg-admin-attachment"]');
+ if(attachment&&window.parent!==window)window.parent.postMessage(attachment.dataset.ready,attachment.content);
  void refresh();
  void loadWorkflow();
  const priorJob=sessionStorage.getItem('plunode-product-job');if(priorJob)void follow(priorJob);

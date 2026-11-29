@@ -4,10 +4,11 @@ import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
+import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
 import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt,prepareWithCodex} from './codex';
 
-const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??3281);
+const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??PRODUCT_MANAGER_PORT);
 const localOrigin=`http://127.0.0.1:${port}`;
 const configPath=process.env.PLUNODE_PRODUCT_MANAGEMENT_CONFIG??join(homedir(),'.config','plunode','product-management.json');
 const storage=process.env.PLUNODE_PRODUCT_MANAGEMENT_DATA??join(homedir(),'.local','share','plunode','product-management');
@@ -191,13 +192,22 @@ function response(res:ServerResponse,status:number,body:unknown){
 
 const htmlPath=new URL('./index.html',import.meta.url);
 createServer(async(req,res)=>{
+ const frameNavigation=req.method==='GET'&&req.url===PRODUCT_MANAGER_FRAME&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='iframe';
+ const frameAncestor=frameNavigation?KG_ADMIN_ORIGIN:"'none'";
  res.setHeader('Cache-Control','private, no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
- res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
- if(req.headers.host!==`127.0.0.1:${port}`||['cross-site','same-site'].includes(req.headers['sec-fetch-site']??'')||req.method==='POST'&&req.headers.origin!==localOrigin){response(res,403,{message:'ローカルの商品管理から操作してください。'});return;}
+ res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors ${frameAncestor}; form-action 'none'; base-uri 'none'`);
+ // Only the document can be framed by the admin site. All data and write
+ // routes still run in the companion's own origin.
+ if(req.headers.host!==`127.0.0.1:${port}`||!frameNavigation&&['cross-site','same-site'].includes(req.headers['sec-fetch-site']??'')||req.method==='POST'&&req.headers.origin!==localOrigin){response(res,403,{message:'ローカルの商品管理から操作してください。'});return;}
  const url=new URL(req.url??'/',localOrigin);
  try{
+  if(frameNavigation){
+   const html=await readFile(htmlPath,'utf8');
+   const marker=`<meta name="kg-admin-attachment" content="${KG_ADMIN_ORIGIN}" data-ready="${PRODUCT_MANAGER_READY}">`;
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html.replace('</head>',marker+'</head>'));return;
+  }
   if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(await readFile(htmlPath));return;}
   if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,await catalogue(await settings().catch(()=>null)));return;}
   if(url.pathname==='/api/workflow'){
