@@ -10,10 +10,25 @@ export type ProductCardItem=ReturnType<typeof contextualProducts>[number];
 type ThemeRef={id:string;revision:number};
 type Selection={kind:"record"|"entity";id:string};
 export function useThemeItems(theme?:ThemeRef,selection?:Selection|null,associations=false){
- const [market,setMarket]=useState("JP"),[state,setState]=useState<{key:string;items:ProductCardItem[];error:boolean}>({key:"",items:[],error:false});
- const key=theme?JSON.stringify({themeId:theme.id,revision:String(theme.revision),marketplace:market,alternatives:"1",...(associations?{associations:"1"}:{}),...(selection?{kind:selection.kind,id:selection.id}:{})}):selection?.kind==="entity"?JSON.stringify({kind:"entity",id:selection.id,marketplace:market,alternatives:"1"}):"";
- useEffect(()=>{if(!key)return;const c=new AbortController();void fetch((/^\/operations\/themes\//.test(location.pathname)?"/api/site-operations/theme-products?":"/api/knowledge/theme-products?")+new URLSearchParams(JSON.parse(key)),{signal:c.signal}).then(async r=>{if(!r.ok)throw Error();const v=await r.json();if(!c.signal.aborted)setState({key,items:v.products,error:false});}).catch(()=>{if(!c.signal.aborted)setState({key,items:[],error:true});});return()=>c.abort();},[key]);
- return {market,onMarket:setMarket,items:state.key===key?state.items:[],error:state.key===key&&state.error};
+ const [market,setMarket]=useState("JP"),[state,setState]=useState<{contextKey:string;market:string;items:ProductCardItem[];error:boolean}>({contextKey:"",market:"",items:[],error:false});
+ const contextKey=theme?JSON.stringify({themeId:theme.id,revision:String(theme.revision),...(associations?{associations:"1"}:{}),...(selection?{kind:selection.kind,id:selection.id}:{})}):selection?.kind==="entity"?JSON.stringify({kind:"entity",id:selection.id}):"";
+ useEffect(()=>{
+  if(!contextKey)return;
+  const controller=new AbortController();
+  const params=new URLSearchParams({...JSON.parse(contextKey),marketplace:market,alternatives:"1"});
+  const path=/^\/operations\/themes\//.test(location.pathname)?"/api/site-operations/theme-products?":"/api/knowledge/theme-products?";
+  void fetch(path+params,{signal:controller.signal}).then(async response=>{
+   if(!response.ok)throw Error();
+   const {products}=await response.json();
+   if(!controller.signal.aborted)setState({contextKey,market,items:products,error:false});
+  }).catch(()=>{
+   if(!controller.signal.aborted)setState({contextKey,market,items:[],error:true});
+  });
+  return()=>controller.abort();
+ },[contextKey,market]);
+ const sameContext=state.contextKey===contextKey;
+ const loaded=sameContext&&state.market===market;
+ return {market,onMarket:setMarket,items:loaded?state.items:[],error:loaded&&state.error,loading:sameContext&&!loaded&&state.items.length>0};
 }
 export default function ThemeProducts({theme,selection=null}:{theme:ThemeRef;selection?:Selection|null}){
  const {locale}=useUiLocale();return <ThemeItemsResult result={useThemeItems(theme,selection)} en={locale==="en"}/>;
@@ -24,7 +39,7 @@ export function EntityProducts({entityId}:{entityId:string}){
 }
 export function ThemeItemsResult({result,en}:{result:ReturnType<typeof useThemeItems>;en:boolean}){
  if(result.error)return <p className={css.notice}>{en?"Related items are temporarily unavailable.":"関連アイテムを一時的に読み込めません。"}</p>;
- return result.items.length?<RelatedProducts {...result} en={en}/>:null;
+ return result.items.length||result.loading?<RelatedProducts {...result} en={en}/>:null;
 }
 export function ThemeProductLinks({theme,targets,onOpen}:{theme:ThemeRef;targets:{kind:"entity"|"record";id:string;label:string}[];onOpen:(kind:"entity"|"record",id:string)=>void}){
  const {locale}=useUiLocale(),en=locale==="en",result=useThemeItems(theme,null,true);
@@ -36,10 +51,13 @@ function LinkedProduct({item,label,en,onOpen}:{item:ProductCardItem;label:string
  const image=item.product.image??item.offer?.image,title=item.product.displayName?.[en?"en":"ja"]||item.product.title;
  return <button className={css.linkedCard} onClick={onOpen}><figure><ProductImage key={image?.url??"missing"} image={image} title="" en={en}/>{item.product.image?.role==="illustration"&&<figcaption>{en?"Illustrative image":"紹介用イメージ"}</figcaption>}{item.product.image?.credit&&<figcaption>{item.product.image.credit}</figcaption>}</figure><span><strong>{title}</strong><small>{label}</small></span><Icon name="arrow"/></button>;
 }
-export function RelatedProducts({items,market,onMarket,en}:{items:ProductCardItem[];market:string;onMarket:(value:string)=>void;en:boolean}){
+export function RelatedProducts({items,market,onMarket,en,loading=false,showUnavailable=false}:{items:ProductCardItem[];market:string;onMarket:(value:string)=>void;en:boolean;loading?:boolean;showUnavailable?:boolean}){
+ const visible=showUnavailable?items:items.filter(({offer})=>offer?.status==="ready"&&offer.marketplace===market);
  return <ReadingDetailSection className={css.section} title={en?"Related items":"関連アイテム"} icon="shopping" action={<div className={css.region}><span className={css.affiliation}>{en?"Amazon affiliate":"Amazonアフィリエイト"}</span><label>{en?"Store region":"購入地域"}<span className={css.regionControl}><select aria-label={en?"Store region":"購入地域"} value={market} onChange={e=>onMarket(e.target.value)}><option value="JP">{en?"Japan":"日本"}</option><option value="US">{en?"United States":"米国"}</option><option value="UK">{en?"United Kingdom":"英国"}</option></select><Icon name="chevron"/></span></label></div>}>
- <ReadingList key={market} noun={en?"items":"アイテム"} items={items.map(item=><ProductCard key={item.product.id} item={item} en={en}/>)}/>
- {items.some(i=>i.offer?.status==="ready"||i.alternatives.length>0)&&<p className={css.disclosure}>{en?"As an Amazon Associate, Plunode earns from qualifying purchases.":"Amazonのアソシエイトとして、Plunodeは適格販売により収入を得ています。"}</p>}
+ {loading?<p className={css.notice} role="status">{en?"Loading…":"読み込み中…"}</p>:visible.length?
+  <ReadingList key={market} noun={en?"items":"アイテム"} items={visible.map(item=><ProductCard key={item.product.id} item={item} en={en}/>)}/>:
+  <p className={css.notice} role="status">{en?"No purchase links are available for this region.":"この地域の購入リンクはありません。"}</p>}
+ {visible.some(i=>i.offer?.status==="ready"||i.alternatives.length>0)&&<p className={css.disclosure}>{en?"As an Amazon Associate, Plunode earns from qualifying purchases.":"Amazonのアソシエイトとして、Plunodeは適格販売により収入を得ています。"}</p>}
  </ReadingDetailSection>;
 }
 export function ProductCard({item,en}:{item:ProductCardItem;en:boolean}){

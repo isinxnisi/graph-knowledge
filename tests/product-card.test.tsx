@@ -14,8 +14,8 @@ it('完成画面に画像・紹介・購入ボタン・短い広告表記・参�
  expect(screen.getByText('関連アイテム')).toBeTruthy();expect(screen.getByText('Amazonアフィリエイト')).toBeTruthy();expect(screen.getByText('紹介用イメージ')).toBeTruthy();expect(screen.getByRole('img',{name:'紹介イラスト'}).getAttribute('src')).toContain('size=small');
  const link=screen.getByRole('link',{name:'Amazonで購入する'});expect(link.getAttribute('href')).toBe('https://link.amazon/B0cLIilgt');expect(link.getAttribute('rel')).toContain('sponsored');expect(screen.getByText(/適格販売により収入/)).toBeTruthy();expect(screen.queryByText('地域未対応の試作を比較')).toBeNull();
 });
-it('未対応地域を架空の購入ボタンにせず、確認済み別地域を明示して選べる',()=>{
- render(<RelatedProducts items={[{...item,offer:null,alternatives:[item.offer!],status:'unverified'}]} market="US" onMarket={()=>{}} en={false}/>);
+it('運営用の商品比較では確認済みの別地域を選べる',()=>{
+ render(<RelatedProducts items={[{...item,offer:null,alternatives:[item.offer!],status:'unverified'}]} market="US" onMarket={()=>{}} en={false} showUnavailable/>);
  expect(screen.queryByRole('link',{name:'Amazonで購入する'})).toBeNull();expect(screen.getByText('他の地域の購入先を見る')).toBeTruthy();expect(screen.getByRole('link',{name:'Amazon 日本'}).getAttribute('href')).toBe('https://link.amazon/B0cLIilgt');
 });
 
@@ -34,6 +34,44 @@ it('未確認の言語や画像を補わず、紹介と購入先を表示する'
  expect(screen.queryByText('UND')).toBeNull();expect(screen.queryByText('英語版')).toBeNull();expect(screen.queryByText('日本語版')).toBeNull();
  expect(screen.queryByRole('img')).toBeNull();expect(screen.getByText('画像は準備中')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Amazonで購入する'}).getAttribute('href')).toBe(item.offer!.affiliateUrl);
+});
+
+it('購入地域の切替中は選択を保ち、選んだ地域の商品だけ表示する',async()=>{
+ const american:ProductCardItem={...item,product:{...item.product,id:'book:us',title:'米国向けの版',displayName:undefined},
+  offer:{...item.offer!,productId:'book:us',marketplace:'US',affiliateUrl:'https://www.amazon.com/dp/B0GMV4CK32'}};
+ const usOnly:ProductCardItem={...american,offer:null,alternatives:[american.offer!],status:'unverified'};
+ const jpOnly:ProductCardItem={...item,offer:null,alternatives:[item.offer!],status:'unverified'};
+ const responses:Record<string,ProductCardItem[]>={JP:[item,usOnly],US:[jpOnly,american],UK:[jpOnly,usOnly]};
+ const requests:{market:string;respond:()=>void}[]=[];
+ const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(url=>new Promise<Response>(resolve=>{
+  const market=new URL(String(url),'https://example.com').searchParams.get('marketplace')!;
+  requests.push({market,respond:()=>resolve({ok:true,json:async()=>({products:responses[market]})} as Response)});
+ }));
+ try{
+  render(<EntityProducts entityId="shared-work"/>);
+  await act(async()=>requests[0].respond());
+  const select=screen.getByRole('combobox',{name:'購入地域'});
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('link',{name:'Amazonで購入する'}).getAttribute('href')).toBe(item.offer!.affiliateUrl);
+  expect(screen.queryByText('米国向けの版')).toBeNull();
+  fireEvent.change(select,{target:{value:'US'}});
+  expect(screen.getByRole('combobox',{name:'購入地域'})).toBe(select);
+  expect(screen.getByRole('status').textContent).toBe('読み込み中…');
+  expect(screen.queryByRole('article')).toBeNull();
+  await act(async()=>requests[1].respond());
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('link',{name:'Amazonで購入する'}).getAttribute('href')).toBe(american.offer!.affiliateUrl);
+  fireEvent.change(select,{target:{value:'UK'}});
+  await act(async()=>requests[2].respond());
+  expect(screen.getByRole('combobox',{name:'購入地域'})).toBe(select);
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.getAllByText('この地域の購入リンクはありません。')).toHaveLength(1);
+  expect(screen.queryByText(/適格販売により収入/)).toBeNull();
+  fireEvent.change(select,{target:{value:'JP'}});
+  await act(async()=>requests[3].respond());
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(requests.map(r=>r.market)).toEqual(['JP','US','UK','JP']);
+ }finally{fetchMock.mockRestore();}
 });
 
 it('通常グラフのEntityカードは切替時に前の商品の表示と通信を残さない',async()=>{
