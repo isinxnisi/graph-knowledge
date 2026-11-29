@@ -1,10 +1,10 @@
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
-import {productDetailCommand,productManualEdit,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
+import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt,prepareWithCodex} from './codex';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??3281);
@@ -14,6 +14,9 @@ const storage=process.env.PLUNODE_PRODUCT_MANAGEMENT_DATA??join(homedir(),'.loca
 const settingsSchema=z.strictObject({origin:z.enum(['https://graph-beta.isinxnisi.com','https://plunode.net','http://127.0.0.1:3200']),token:z.string().min(32),
  transport:z.literal('http://127.0.0.1:3200').optional()}).refine(value=>!value.transport||value.origin==='https://graph-beta.isinxnisi.com');
 const uuid=z.uuidv4();
+const workflowCheck=z.strictObject({
+ themeId:productRegistrationInput.shape.themeId,step:z.union([z.literal(1),z.literal(2),z.literal(3)]),checked:z.boolean(),
+});
 const draftSchema=z.strictObject({id:uuid.optional(),jobId:uuid.optional(),themeId:z.string().min(1).max(200),themeRevision:z.number().int().positive(),
  product:productRegistrationInput.shape.product,market:productRegistrationInput.shape.market,
  link:z.string().max(2048),asin:z.string().max(10),image:z.strictObject({base64:z.string().min(8).max(11200000),
@@ -29,6 +32,13 @@ const productMatch=z.object({id:z.string(),revision:z.number().int().positive(),
 const contextShape=z.object({id:z.string(),revision:z.number(),title:z.string(),nodes:z.array(z.object({kind:z.string(),id:z.string(),label:z.string()})),products:z.array(productMatch.passthrough())});
 const resolveShape=z.object({asin:z.string(),metadataSource:z.string(),matches:z.array(productMatch)});
 const statusShape=z.object({state:z.string(),reason:z.string().nullable().optional()});
+const catalogueShape=z.object({items:z.array(z.object({
+ id:z.string(),title:z.string(),revision:z.number().int().positive(),publishedRevision:z.number().int().positive().nullable(),
+ working:z.array(z.unknown()),published:z.array(z.unknown()),
+})),markets:z.record(z.string(),z.object({label:z.string(),host:z.string()}))});
+const officialCatalogueShape=z.object({themes:z.array(z.object({
+ id:z.string(),title:z.string(),firstPublishedAt:z.iso.datetime({offset:true}).nullish(),
+}))});
 class BridgeError extends Error{constructor(message:string,readonly code:string,readonly status:number){super(message);}}
 
 async function settings(){
@@ -46,11 +56,52 @@ async function plunode(config:Settings,command:ProductManagementBridgeCommand){
  return value;
 }
 
-async function store(kind:'draft'|'job',id:string,data:SavedDraft|Job){
+async function storeLocal(name:string,data:unknown){
  await mkdir(storage,{recursive:true,mode:0o700});
- const file=join(storage,`${kind}-${id}.json`),temporary=`${file}.${randomUUID()}.tmp`;
+ const file=join(storage,name),temporary=`${file}.${randomUUID()}.tmp`;
  await writeFile(temporary,JSON.stringify(data),{mode:0o600});
  await rename(temporary,file);
+}
+function store(kind:'draft'|'job',id:string,data:SavedDraft|Job){
+ return storeLocal(`${kind}-${id}.json`,data);
+}
+
+async function officialThemes(){
+ const query=new URLSearchParams({mode:'themes',q:'',publicationDates:'1'});
+ const response=await fetch('https://plunode.net/api/knowledge/public?'+query,{
+  headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12_000),
+ });
+ if(!response.ok)throw new Error('正式サイトの公開テーマを取得できません。');
+ return officialCatalogueShape.parse(await response.json()).themes;
+}
+
+async function catalogue(config:Settings|null){
+ const [products,official]=await Promise.allSettled([
+  config?plunode(config,{action:'list'}).then(value=>catalogueShape.parse(value)):Promise.reject(new Error('商品編集先が未設定です。')),
+  officialThemes(),
+ ]);
+ const productData=products.status==='fulfilled'?products.value:null;
+ const entries=new Map(productData?.items.map(item=>[item.id,{...item,canManage:true,official:false,firstPublishedAt:null as string|null}]));
+ if(official.status==='fulfilled'){
+  for(const theme of official.value){
+   const local=entries.get(theme.id);
+   entries.set(theme.id,{
+    ...local??{id:theme.id,revision:0,publishedRevision:null,working:[],published:[],canManage:false},
+    title:theme.title,official:true,firstPublishedAt:theme.firstPublishedAt??null,
+   });
+  }
+ }
+ return {
+  origin:config?.origin??null,productAvailable:products.status==='fulfilled',officialAvailable:official.status==='fulfilled',
+  data:{markets:productData?.markets??productMarkets,items:[...entries.values()]},
+ };
+}
+
+async function workflow(){
+ const files=await readdir(storage).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error;});
+ const checks=await Promise.all(files.filter(name=>/^workflow-[a-f0-9]{64}-[123]\.json$/.test(name)).map(async name=>
+  workflowCheck.parse(JSON.parse(await readFile(join(storage,name),'utf8')))));
+ return checks.filter(item=>item.checked);
 }
 async function load<T>(kind:'draft'|'job',id:string){
  const raw=await readFile(join(storage,`${kind}-${uuid.parse(id)}.json`),'utf8').catch(error=>{
@@ -148,8 +199,17 @@ createServer(async(req,res)=>{
  const url=new URL(req.url??'/',localOrigin);
  try{
   if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(await readFile(htmlPath));return;}
+  if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,await catalogue(await settings().catch(()=>null)));return;}
+  if(url.pathname==='/api/workflow'){
+   if(req.method==='GET'){response(res,200,{checks:await workflow()});return;}
+   if(req.method==='POST'){
+    const check=workflowCheck.parse(await json(req));
+    const key=createHash('sha256').update(check.themeId).digest('hex');
+    await storeLocal(`workflow-${key}-${check.step}.json`,check);
+    response(res,200,check);return;
+   }
+  }
   const config=await settings();
-  if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,{origin:config.origin,data:await plunode(config,{action:'list'})});return;}
   if(req.method==='POST'&&url.pathname==='/api/product-detail'){
    const detail=productDetailCommand.parse(await json(req));
    response(res,200,await plunode(config,detail));return;
