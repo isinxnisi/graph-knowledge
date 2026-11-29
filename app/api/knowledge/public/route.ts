@@ -7,6 +7,7 @@ import { knowledgeDiscoveryScope } from "../../../../lib/server/knowledge-discov
 import { withPublishedThemeMedia } from "../../../../lib/server/published-theme-media";
 
 import { publicationCursorGeneration } from "../../../../lib/server/knowledge-publication";
+import { themeFirstPublicationDates } from "./theme-publication-dates";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -20,7 +21,13 @@ export async function GET(request: Request) {
     let result: unknown;
     if (mode === "theme-home") result = await knowledgeThemeHome(service);
     else if (mode === "status") result = await service.status();
-    else if (mode === "themes") result = await service.themes({ ...(params.has("entityId") ? { entityId: params.get("entityId")! } : {}), ...(params.has("q") ? { q: params.get("q")! } : {}), ...(params.has("kind") ? {kind:params.get("kind")!} : {}), ...(params.has("order") ? {order:params.get("order")!} : {}), ...(params.has("language")?{language:params.get("language")!}:{}) }, true);
+    else if (mode === "themes") {
+      const page = await service.themes({ ...(params.has("entityId") ? { entityId: params.get("entityId")! } : {}), ...(params.has("q") ? { q: params.get("q")! } : {}), ...(params.has("kind") ? {kind:params.get("kind")!} : {}), ...(params.has("order") ? {order:params.get("order")!} : {}), ...(params.has("language")?{language:params.get("language")!}:{}) }, true);
+      if (params.get("publicationDates") === "1") {
+        const dates = await themeFirstPublicationDates(page.themes.map(theme => theme.id));
+        result = {...page, themes:page.themes.map(theme => ({...theme, firstPublishedAt:dates.get(theme.id) ?? null}))};
+      } else result = page;
+    }
     else if (mode === "theme") {
       const language = params.get("language");
       const read = await service.theme({ themeId: params.get("themeId") ?? "", ...(language === null ? {} : { language }), ...(params.has("revision") ? { revision: Number(params.get("revision")) } : {}) });
