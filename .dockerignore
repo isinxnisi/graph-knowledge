@@ -48,9 +48,10 @@ docs/research/phase-13-relation-model/*
 docs/research/phase-13-relation-model/v2/*
 !docs/research/phase-13-relation-model/v2/ledger.json
 !scripts/
-!scripts/product-management/
-!scripts/product-management/index.html
 scripts/*
+!scripts/product-management/
+scripts/product-management/*
+!scripts/product-management/index.html
 !scripts/public-kg.ts
 !scripts/production-readiness.mjs
 !scripts/generate-contribution-roles.ts
