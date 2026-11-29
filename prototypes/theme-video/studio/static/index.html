@@ -40,14 +40,35 @@
           <label>テーマ・作品<input id="theme-video-query" type="search" placeholder="テーマ名または作品名"></label>
           <label>制作状況<select id="theme-video-state"><option value="">すべて</option><option value="unstarted">制作なし</option><option value="none">完成動画なし</option><option value="running">動画を生成中</option><option value="ready">完成動画あり</option></select></label>
           <fieldset id="theme-video-stage-filters" class="theme-video-stage-filters" aria-label="工程の絞り込み">
-            <label>工程1<select id="theme-video-stage-1"><option value="">すべて</option><option value="done">完了</option><option value="todo">未完了</option></select></label>
-            <label>工程2<select id="theme-video-stage-2"><option value="">すべて</option><option value="done">完了</option><option value="todo">未完了</option></select></label>
-            <label>工程3<select id="theme-video-stage-3"><option value="">すべて</option><option value="done">完了</option><option value="todo">未完了</option></select></label>
+            <div id="theme-video-stage-1" class="theme-video-stage-filter" role="radiogroup" aria-labelledby="theme-video-stage-label-1">
+              <span id="theme-video-stage-label-1">工程1</span>
+              <div class="theme-video-stage-choices">
+                <label><input type="radio" name="theme-video-stage-1" value="" checked>すべて</label>
+                <label><input type="radio" name="theme-video-stage-1" value="done">完了</label>
+                <label><input type="radio" name="theme-video-stage-1" value="todo">未完了</label>
+              </div>
+            </div>
+            <div id="theme-video-stage-2" class="theme-video-stage-filter" role="radiogroup" aria-labelledby="theme-video-stage-label-2">
+              <span id="theme-video-stage-label-2">工程2</span>
+              <div class="theme-video-stage-choices">
+                <label><input type="radio" name="theme-video-stage-2" value="" checked>すべて</label>
+                <label><input type="radio" name="theme-video-stage-2" value="done">完了</label>
+                <label><input type="radio" name="theme-video-stage-2" value="todo">未完了</label>
+              </div>
+            </div>
+            <div id="theme-video-stage-3" class="theme-video-stage-filter" role="radiogroup" aria-labelledby="theme-video-stage-label-3">
+              <span id="theme-video-stage-label-3">工程3</span>
+              <div class="theme-video-stage-choices">
+                <label><input type="radio" name="theme-video-stage-3" value="" checked>すべて</label>
+                <label><input type="radio" name="theme-video-stage-3" value="done">完了</label>
+                <label><input type="radio" name="theme-video-stage-3" value="todo">未完了</label>
+              </div>
+            </div>
           </fieldset>
         </form>
         <div class="library-summary">
           <p id="theme-video-count" class="library-count" role="status"></p>
-          <div class="inline theme-video-list-actions"><button id="theme-video-order" type="button" class="quiet small" aria-label="公開日時 古い順。押すと新しい順">公開日時 ↑</button><button id="theme-video-refresh" type="button" class="quiet small">一覧を更新</button></div>
+          <div class="inline theme-video-list-actions"><button id="theme-video-clear" type="button" class="quiet small" disabled>条件をクリア</button><button id="theme-video-order" type="button" class="quiet small" aria-label="公開日時 古い順。押すと新しい順">公開日時 ↑</button><button id="theme-video-refresh" type="button" class="quiet small">一覧を更新</button></div>
         </div>
         <p id="theme-video-source-status" class="subtle" role="status" hidden></p>
         <div id="theme-video-groups" class="theme-video-groups"></div>

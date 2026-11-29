@@ -431,7 +431,7 @@ function rememberThemeVideoPosition() {
 }
 
 function themeStageFilter(stage) {
-  return $("theme-video-stage-" + stage);
+  return $("theme-video-stage-" + stage).querySelector("input:checked");
 }
 
 function themeStageMatches(next, stages) {
@@ -492,6 +492,7 @@ function drawThemeVideoList() {
   const q = themeText($("theme-video-query").value.trim());
   const filter = $("theme-video-state").value;
   const stageFilters = themeVideoList.checks ? themeStages.map((stage) => themeStageFilter(stage).value) : [];
+  $("theme-video-clear").disabled = !q && !filter && !themeStages.some((stage) => themeStageFilter(stage).value);
   const groups = themeVideoGroups(themeVideoList.themes, themeVideoList.cases);
   results.replaceChildren();
   let count = 0;
@@ -596,6 +597,11 @@ document.getElementById("theme-video-filter").addEventListener("submit", (event)
 document.getElementById("theme-video-query").addEventListener("input", drawThemeVideoList);
 document.getElementById("theme-video-state").addEventListener("change", drawThemeVideoList);
 document.getElementById("theme-video-stage-filters").addEventListener("change", drawThemeVideoList);
+document.getElementById("theme-video-clear").addEventListener("click", function () {
+  $("theme-video-filter").reset();
+  drawThemeVideoList();
+  $("theme-video-query").focus({preventScroll: true});
+});
 document.getElementById("theme-video-order").addEventListener("click", function () {
   themeVideoList.descending = !themeVideoList.descending;
   this.textContent = themeVideoList.descending ? "公開日時 ↓" : "公開日時 ↑";
