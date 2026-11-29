@@ -68,8 +68,7 @@
 .home .recent li a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .recent li > a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .recent li > a span { font-size: 10px; color: var(--color-muted); }
-.home .recent li > a.recentThemeLink { display:grid; grid-template-columns:13px minmax(0,1fr); align-items:baseline; gap:8px; }
-.home .recent a.recentThemeLink > :global(.ui-icon) { align-self:baseline; margin:0; }
+.home .recent li > a.recentThemeLink { display:grid; grid-template-columns:54px minmax(0,1fr); align-items:center; gap:10px; }
 .home .recent a.recentThemeLink .recentThemeText { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; min-width:0; }
 .home .recent a.recentThemeLink .recentThemeTitle { font-size:12px; color:var(--color-accent); overflow-wrap:anywhere; }
 .recentThemeText small { font-size:10px; line-height:1.6; color:var(--color-muted); }
