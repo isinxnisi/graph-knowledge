@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {homedir,tmpdir} from 'node:os';
+import {delimiter,join} from 'node:path';
 import {z} from 'zod';
 import {managedProductInfo,productMarkets,type ProductRegistrationInput} from '../../lib/domain/product-management';
 
@@ -24,6 +24,7 @@ function runCodex(args:string[],cwd:string,input:string){
  // Preserve local CLI login state while never passing the site's bridge token or an API key to Codex.
  const env:NodeJS.ProcessEnv={NODE_ENV:'production',...Object.fromEntries(Object.entries(process.env).filter(([key])=>
   /^(PATH|PATHEXT|HOME|USERPROFILE|USER|LOGNAME|LANG|LC_[A-Z_]+|CODEX_HOME|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|HTTPS?_PROXY|NO_PROXY)$/iu.test(key)))};
+ if(process.platform!=='win32')env.PATH=[env.PATH,join(homedir(),'.local','bin')].filter(Boolean).join(delimiter);
  return new Promise<void>((resolve,reject)=>{
   const child=spawn('codex',args,{cwd,env,stdio:['pipe','ignore','ignore'],windowsHide:true,timeout:360_000});
   child.once('error',()=>reject(new Error('ローカルのCodexを起動できません。Codex CLIのインストールとログインを確認してください。')));
