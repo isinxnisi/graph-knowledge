@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ローカルCodex接続</title>
+</head>
+<body>
+<script>
+(() => {
+ const adminOrigin=document.querySelector('meta[name="kg-admin-codex-parent"]').content;
+ const dispatched=new Set();
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+ async function dispatch(action,jobId,input){
+  if(typeof jobId!=='string'||!uuid.test(jobId))throw new Error('依頼IDを確認してください。');
+  let result;
+  if(action==='submit'){
+   result=await fetch('/api/jobs/formal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:jobId,input})});
+  }else if(action==='status'&&dispatched.has(jobId)){
+   result=await fetch('/api/jobs/'+jobId);
+  }else{
+   throw new Error('この画面のCodex依頼ではありません。');
+  }
+  const data=await result.json();
+  if(!result.ok)throw new Error(data.message||'ローカルのCodex依頼を確認できません。');
+  if(action==='submit')dispatched.add(jobId);
+  return data;
+ }
+ window.addEventListener('message',async event=>{
+  if(event.origin!==adminOrigin||event.source!==window.parent||event.data?.type!=='plunode:codex-request')return;
+  const {requestId,action,jobId,input}=event.data;
+  if(typeof requestId!=='string'||!uuid.test(requestId))return;
+  const reply={type:'plunode:codex-result',requestId};
+  try{
+   const value=await dispatch(action,jobId,input);
+   window.parent.postMessage({...reply,value},adminOrigin);
+  }catch(error){
+   window.parent.postMessage({...reply,error:error.message},adminOrigin);
+  }
+ });
+ window.parent.postMessage({type:'plunode:codex-ready'},adminOrigin);
+})();
+</script>
+</body>
+</html>

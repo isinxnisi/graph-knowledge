@@ -237,7 +237,8 @@
  const list=$('#theme-list'), editor=$('#editor'), formMessage=$('#form-message'), status=$('#status');
  const filters=$('#theme-filters'), queryInput=$('#theme-query'), productFilter=$('#product-filter');
  const attachment=document.querySelector('meta[name="kg-admin-attachment"]');
- const hosted=document.querySelector('meta[name="kg-admin-hosted-products"]')!==null;
+ const hostedConfig=document.querySelector('meta[name="kg-admin-hosted-products"]');
+ const hosted=Boolean(hostedConfig);
  if(hosted){
   $('#workflow-filters').hidden=true;
   $('#drafts-box').hidden=true;
@@ -273,6 +274,56 @@
   const body=await result.json();
   if(!result.ok)throw new Error(body.message||'操作を完了できませんでした。');
   return body;
+ }
+ let localCodexFrame, localCodexConnection;
+ function connectLocalCodex(){
+  if(localCodexConnection)return localCodexConnection;
+  const url=new URL(hostedConfig.dataset.codexBridge);
+  const frame=document.createElement('iframe');
+  frame.hidden=true;
+  frame.title='ローカルCodex接続';
+  frame.allow='loopback-network; local-network-access';
+  frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+  localCodexFrame=frame;
+  localCodexConnection=new Promise((resolve,reject)=>{
+   function ready(event){
+    if(event.origin!==url.origin||event.source!==frame.contentWindow||event.data?.type!=='plunode:codex-ready')return;
+    clearTimeout(timer);
+    window.removeEventListener('message',ready);
+    resolve(url.origin);
+   }
+   const timer=setTimeout(()=>{
+    window.removeEventListener('message',ready);
+    frame.remove();
+    localCodexFrame=null;
+    localCodexConnection=null;
+    reject(new Error('この端末の商品管理に接続できません。開発PCで商品管理を起動するか、プロンプト表示を使ってください。'));
+   },12_000);
+   window.addEventListener('message',ready);
+   frame.src=url.href;
+   document.body.append(frame);
+  });
+  return localCodexConnection;
+ }
+ async function callLocalCodex(action,jobId,input){
+  const origin=await connectLocalCodex();
+  const receiver=localCodexFrame.contentWindow;
+  const requestId=crypto.randomUUID();
+  return new Promise((resolve,reject)=>{
+   function complete(event){
+    if(event.origin!==origin||event.source!==receiver||event.data?.type!=='plunode:codex-result'||event.data.requestId!==requestId)return;
+    clearTimeout(timer);
+    window.removeEventListener('message',complete);
+    if(event.data.error)reject(new Error(event.data.error));
+    else resolve(event.data.value);
+   }
+   const timer=setTimeout(()=>{
+    window.removeEventListener('message',complete);
+    reject(new Error('開発PCから応答がありません。同じ内容で再試行できます。'));
+   },50_000);
+   window.addEventListener('message',complete);
+   receiver.postMessage({type:'plunode:codex-request',requestId,action,jobId,input},origin);
+  });
  }
  function stepKey(themeId,step){return JSON.stringify([themeId,step]);}
  function compareThemes(left,right){
@@ -465,7 +516,9 @@
   $('#run').classList.toggle('primary',!isExisting);
   $('#save-manual').textContent=imageEdit?'画像を手動で保存':'リンクを手動で保存';
   $('#show-prompt').hidden=mode!=='registration';
-  for(const button of ['#save-draft','#run'])$(button).hidden=hosted||mode!=='registration';
+  $('#save-draft').hidden=hosted||mode!=='registration';
+  $('#run').hidden=mode!=='registration';
+  $('#run').textContent=hosted?'Codexで直接実行（開発PC）':'Codexで直接実行';
   $('#prompt-panel').hidden=true;
   $('#prompt').value='';
   kind.value=saved?.image?.provenance.kind??'';
@@ -499,7 +552,7 @@
   sessionStorage.setItem('plunode-product-job',id);
   try{
    while(epoch===taskEpoch){
-    const job=await api('jobs/'+id);
+    const job=hosted?await callLocalCodex('status',id):await api('jobs/'+id);
     status.textContent=job.message;
     const retry=$('#retry-manual');retry.hidden=!(job.manual&&job.state==='failed');retry.dataset.job=id;
     if(['saved','failed','needs-input'].includes(job.state)){
@@ -680,6 +733,14 @@
   const key=inputKey(body);
   if(selection.key&&selection.key!==key){selection.runId=crypto.randomUUID();body=input(false);}
   selection.key=key;
+  if(hosted){
+   if(body.product)body.product={id:body.product.id};
+   formMessage.textContent='開発PCの商品管理に接続しています…';
+   const job=await callLocalCodex('submit',selection.runId,body);
+   editor.close();
+   void follow(job.id);
+   return;
+  }
   const draft=await api('drafts',{id:selection.id,jobId:selection.runId,...input(true)});selection.id=draft.id;
   await loadDrafts();
   const job=await api('jobs',{id:selection.runId,input:body});editor.close();void follow(job.id);

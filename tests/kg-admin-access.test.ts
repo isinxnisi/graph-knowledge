@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPair, exportJWK, createLocalJWKSet, SignJWT } from "jose";
 import { adminAuthorized, adminConfiguration, verifyAdminJwt, ADMIN_HEADERS, ADMIN_HOST, ADMIN_PRODUCT_DOCUMENT_HEADERS } from "../lib/server/kg-admin-access";
+import { PRODUCT_MANAGER_ORIGIN } from "../lib/domain/kg-admin-products";
 const pair = await generateKeyPair("RS256"), jwk = await exportJWK(pair.publicKey);
 const keys = createLocalJWKSet({ keys: [{...jwk, kid:"test", alg:"RS256"}] });
 const config = {issuer:"https://test.cloudflareaccess.com",audience:"a".repeat(64)};
@@ -12,7 +13,8 @@ describe("management Access boundary",()=>{
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy.filter(item=>item.startsWith("frame-src "))).toEqual(["frame-src 'self'"]);
     expect(ADMIN_PRODUCT_DOCUMENT_HEADERS["Content-Security-Policy"]).toContain("frame-ancestors 'self'");
-    expect(ADMIN_HEADERS["Permissions-Policy"]).toBe("clipboard-write=(self)");
+    expect(ADMIN_PRODUCT_DOCUMENT_HEADERS["Content-Security-Policy"]).toContain(`frame-src ${PRODUCT_MANAGER_ORIGIN}`);
+    expect(ADMIN_HEADERS["Permissions-Policy"]).toContain(`loopback-network=(self "${PRODUCT_MANAGER_ORIGIN}")`);
   });
   it("verifies a signed app JWT and rejects wrong audience, issuer, expiration, signature and service tokens", async()=>{
     const jwt=await token(); expect(await verifyAdminJwt(jwt,config,keys)).toBe(true);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "../app/api/kg-admin/products/route";
-import { KG_ADMIN_ORIGIN, KG_ADMIN_PRODUCTS_PATH } from "../lib/domain/kg-admin-products";
+import { KG_ADMIN_ORIGIN, KG_ADMIN_PRODUCTS_PATH, PRODUCT_MANAGER_CODEX_FRAME, PRODUCT_MANAGER_ORIGIN } from "../lib/domain/kg-admin-products";
 
 const fixtures = vi.hoisted(() => ({
   authorized: vi.fn(),
@@ -39,7 +39,10 @@ describe("hosted KG product prompt", () => {
   it("serves the protected catalogue independently of the local companion", async () => {
     const doc = await GET(new Request(path));
     expect(doc.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'self'");
-    expect(await doc.text()).toContain('name="kg-admin-hosted-products"');
+    const html = await doc.text();
+    expect(html).toContain('name="kg-admin-hosted-products"');
+    expect(html).toContain(`data-codex-bridge="${PRODUCT_MANAGER_ORIGIN}${PRODUCT_MANAGER_CODEX_FRAME}"`);
+    expect(html).not.toContain(`src="${PRODUCT_MANAGER_ORIGIN}`);
     const catalogue = await GET(new Request(path + "?resource=catalogue"));
     expect(await catalogue.json()).toMatchObject({
       origin: "https://plunode.net", readOnly: true, officialAvailable: true, data: { items: [theme] },

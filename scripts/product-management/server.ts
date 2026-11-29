@@ -4,7 +4,7 @@ import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
-import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
+import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_CODEX_FRAME,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
 import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt} from '../../lib/domain/product-management-prompt';
 import {prepareWithCodex} from './codex';
@@ -17,6 +17,9 @@ const storage=process.env.PLUNODE_PRODUCT_MANAGEMENT_DATA??join(homedir(),'.loca
 const settingsSchema=z.strictObject({origin:z.enum(['https://graph-beta.isinxnisi.com','https://plunode.net','http://127.0.0.1:3200']),token:z.string().min(32),
  transport:z.literal('http://127.0.0.1:3200').optional()}).refine(value=>!value.transport||value.origin==='https://graph-beta.isinxnisi.com');
 const uuid=z.uuidv4();
+const formalRegistrationInput=productRegistrationInput.extend({
+ product:productRegistrationInput.shape.product.unwrap().pick({id:true}).optional(),
+});
 const workflowCheck=z.strictObject({
  themeId:productRegistrationInput.shape.themeId,step:z.union([z.literal(1),z.literal(2),z.literal(3)]),checked:z.boolean(),
 });
@@ -187,7 +190,8 @@ function response(res:ServerResponse,status:number,body:unknown){
 
 const htmlPath=new URL('./index.html',import.meta.url);
 createServer(async(req,res)=>{
- const frameNavigation=req.method==='GET'&&req.url===PRODUCT_MANAGER_FRAME&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='iframe';
+ const frameNavigation=req.method==='GET'&&(req.url===PRODUCT_MANAGER_FRAME||req.url===PRODUCT_MANAGER_CODEX_FRAME)
+  &&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='iframe';
  const frameAncestor=frameNavigation?KG_ADMIN_ORIGIN:"'none'";
  res.setHeader('Cache-Control','private, no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
@@ -199,6 +203,11 @@ createServer(async(req,res)=>{
  const url=new URL(req.url??'/',localOrigin);
  try{
   if(frameNavigation){
+   if(url.pathname===PRODUCT_MANAGER_CODEX_FRAME){
+    const html=await readFile(new URL('./codex-bridge.html',import.meta.url),'utf8');
+    const marker=`<meta name="kg-admin-codex-parent" content="${KG_ADMIN_ORIGIN}">`;
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html.replace('</head>',marker+'</head>'));return;
+   }
    const html=await readFile(htmlPath,'utf8');
    const marker=`<meta name="kg-admin-attachment" content="${KG_ADMIN_ORIGIN}" data-ready="${PRODUCT_MANAGER_READY}">`;
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html.replace('</head>',marker+'</head>'));return;
@@ -253,6 +262,23 @@ createServer(async(req,res)=>{
    const job=await load<Job>('job',jobRoute[1]);
    if(!job)throw new BridgeError('依頼がありません。','NOT_FOUND',404);
    response(res,200,publicJob(await refreshJob(config,job)));return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/jobs/formal'){
+   if(config.origin!==officialOrigin)throw new BridgeError('正式商品の編集先が未接続です。開発PCの商品管理で接続先を確認してください。','ORIGIN_CHANGED',409);
+   const {id,input}=z.strictObject({id:uuid,input:formalRegistrationInput}).parse(await json(req));
+   let product:z.infer<typeof productRegistrationInput>['product'];
+   if(input.product){
+    const context=contextShape.parse(await plunode(config,{action:'context',themeId:input.themeId}));
+    const match=context.products.find(item=>item.id===input.product?.id);
+    if(!match)throw new BridgeError('正式テーマの作業中の商品情報を確認できません。一覧を読み直してください。','PRODUCT_NOT_IN_THEME',409);
+    product={id:match.id,revision:match.revision};
+   }
+   const registration={...input,product};
+   if(!await load<SavedDraft>('draft',id)){
+    const draft={...registration,asin:input.asin??'',id,jobId:id,origin:config.origin,updatedAt:new Date().toISOString()};
+    await store('draft',id,draft);
+   }
+   response(res,202,publicJob(await beginJob(config,id,registration)));return;
   }
   if(req.method==='POST'&&url.pathname==='/api/jobs'){
    const {id,input}=z.strictObject({id:uuid,input:productRegistrationInput}).parse(await json(req));

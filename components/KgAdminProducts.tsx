@@ -5,7 +5,7 @@ export default function KgAdminProducts({ locale }: { locale: "ja" | "en" }) {
   return <>
     <div className={styles.productActions}>
       <a href={PRODUCT_MANAGER_ORIGIN} target="_blank" rel="noreferrer">
-        {locale === "ja" ? "開発PCで編集・Codexを実行 ↗" : "Edit and run Codex on the development computer ↗"}
+        {locale === "ja" ? "開発PCで編集・公開 ↗" : "Edit and publish on the development computer ↗"}
       </a>
     </div>
     <iframe
@@ -14,7 +14,7 @@ export default function KgAdminProducts({ locale }: { locale: "ja" | "en" }) {
       src={KG_ADMIN_PRODUCTS_PATH}
       referrerPolicy="no-referrer"
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-      allow="clipboard-write"
+      allow="clipboard-write; loopback-network; local-network-access"
     />
   </>;
 }

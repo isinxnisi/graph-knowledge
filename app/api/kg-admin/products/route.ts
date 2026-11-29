@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { KG_ADMIN_ORIGIN } from "../../../../lib/domain/kg-admin-products";
+import { KG_ADMIN_ORIGIN, PRODUCT_MANAGER_CODEX_FRAME, PRODUCT_MANAGER_ORIGIN } from "../../../../lib/domain/kg-admin-products";
 import { productMarkets, productPromptInput } from "../../../../lib/domain/product-management";
 import { adminAuthorized, ADMIN_HEADERS, ADMIN_PRODUCT_DOCUMENT_HEADERS } from "../../../../lib/server/kg-admin-access";
 import { MemberError, memberInput } from "../../../../lib/server/member/http";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const resource = new URL(request.url).searchParams.get("resource");
   if (resource === null) {
     const html = await readFile(join(process.cwd(), "scripts/product-management/index.html"), "utf8");
-    return new Response(html.replace("</head>", '<meta name="kg-admin-hosted-products"></head>'), {
+    return new Response(html.replace("</head>", `<meta name="kg-admin-hosted-products" data-codex-bridge="${PRODUCT_MANAGER_ORIGIN}${PRODUCT_MANAGER_CODEX_FRAME}"></head>`), {
       headers: { ...ADMIN_PRODUCT_DOCUMENT_HEADERS, "Content-Type": "text/html; charset=utf-8" },
     });
   }
