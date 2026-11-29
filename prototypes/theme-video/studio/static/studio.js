@@ -13,7 +13,7 @@ const state = {
   selected: { ja: "", en: "" }, sceneId: "", compare: false, compareKey: "",
   poll: null, routeVersion: 0, searchVersion: 0, resumeAfter: null, editTarget: null, reviewTarget: null,
   readingRequest: null, readingUrl: null, adaptTarget: null, awaitingEnglishFor: "",
-  chosenIdea: null, ideaLibrary: null, ideaRead: 0, rerunParent: null,
+  chosenIdea: null, ideaLibrary: null, ideaRead: 0, rerunParent: null, listOrigin: "themes",
 };
 
 function node(tag, value, className) {
@@ -214,7 +214,7 @@ async function refreshCases() {
   renderNav();
 }
 function view(id) {
-  for (const name of ["loading", "new", "case", "ideas", "library", "publishing", "placements"]) $(name + "-view").hidden = name !== id;
+  for (const name of ["loading", "new", "case", "ideas", "themes", "library", "publishing", "placements"]) $(name + "-view").hidden = name !== id;
   for (const link of document.querySelectorAll(".library-link")) {
     if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -298,7 +298,11 @@ async function route() {
       else await openPlacementDesk(version);
       return;
     }
-    if (hash === "#library" || hash === "#trash" || !hash || hash === "#home") {
+    if (hash === "#themes" || !hash || hash === "#home") {
+      await openThemeVideoList(version);
+      return;
+    }
+    if (hash === "#library" || hash === "#trash") {
       await openProductionLibrary(hash === "#trash", version);
       return;
     }

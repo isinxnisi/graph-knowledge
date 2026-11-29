@@ -21,15 +21,29 @@
     <aside class="sidebar" aria-label="案件の選択">
       <div class="side-head"><h2>制作案件 <span id="case-count" class="count"></span></h2><button id="toggle-list" class="mobile-show" type="button" aria-expanded="false" aria-controls="case-list">一覧を開く</button></div>
       <a class="new-link" href="#new"><span aria-hidden="true">＋</span>新しい案件</a>
-      <a class="library-link" href="#library">制作一覧</a>
-      <a class="library-link" href="#ideas">保存した動画案</a>
-      <a class="library-link" href="#publishing">YouTube設定</a>
-      <a class="library-link" href="#placements">テーマ掲載</a>
+      <nav class="studio-links" aria-label="制作室の画面">
+        <a class="library-link" href="#themes">テーマ別動画</a>
+        <a class="library-link" href="#library">制作一覧</a>
+        <a class="library-link" href="#ideas">保存した動画案</a>
+        <a class="library-link" href="#publishing">YouTube設定</a>
+        <a class="library-link" href="#placements">テーマ掲載</a>
+      </nav>
       <nav id="case-list" aria-label="案件一覧"><p class="aside-empty">読み込み中…</p></nav>
     </aside>
     <main id="main" tabindex="-1">
       <div id="notice" role="status" aria-live="polite" hidden></div>
       <section id="loading-view"><h1>案件を読み込み中…</h1></section>
+
+      <section id="themes-view" hidden>
+        <div class="library-heading"><h1>テーマ別動画</h1><a class="text-link" href="#library">制作一覧へ</a></div>
+        <form id="theme-video-filter" role="search" class="library-filters">
+          <label>テーマ・作品<input id="theme-video-query" type="search" placeholder="テーマ名または作品名"></label>
+          <label>制作状況<select id="theme-video-state"><option value="">すべて</option><option value="unstarted">制作なし</option><option value="none">完成動画なし</option><option value="running">動画を生成中</option><option value="ready">完成動画あり</option></select></label>
+        </form>
+        <div class="library-summary"><p id="theme-video-count" class="library-count" role="status"></p><button id="theme-video-refresh" type="button" class="quiet small">一覧を更新</button></div>
+        <p id="theme-video-source-status" class="subtle" role="status" hidden></p>
+        <div id="theme-video-groups" class="theme-video-groups"></div>
+      </section>
       <section id="library-view" hidden>
         <div class="library-heading"><h1 id="library-title">制作一覧</h1><nav class="inline" aria-label="制作一覧の切り替え"><a href="#library" id="library-active" class="text-link">制作一覧</a><a href="#trash" id="library-trash" class="text-link">ゴミ箱</a></nav></div>
         <form id="library-filter" role="search" class="library-filters">

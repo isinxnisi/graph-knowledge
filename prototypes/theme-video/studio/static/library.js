@@ -97,6 +97,28 @@ function libraryCell(row, name) {
   cell.dataset.label = name;
   return cell;
 }
+function libraryThumbnail(item) {
+  const url = safeUrl(item.thumbnail, true);
+  const frame = node(url ? "button" : "span", null, "library-thumb");
+  if (url) {
+    frame.type = "button";
+    frame.setAttribute("aria-label", "「" + item.title + "」を拡大試写");
+    frame.setAttribute("aria-haspopup", "dialog");
+    frame.dataset.previewCase = item.id;
+    frame.onclick = () => openLibraryPreview(item);
+    const mark = node("span", "▶", "library-thumb-play");
+    mark.setAttribute("aria-hidden", "true");
+    frame.append(mark);
+  }
+  if (url) {
+    const img = node("img");
+    img.alt = ""; img.src = url; img.loading = "lazy"; img.decoding = "async";
+    img.onerror = () => img.remove();
+    frame.append(img);
+  }
+  return frame;
+}
+
 function drawProductionLibrary() {
   const rows = $("library-rows"), q = trim($("library-query").value).normalize("NFKC").toLocaleLowerCase();
   const format = $("library-format").value, lang = $("library-lang").value, rating = $("library-rating").value;
@@ -135,24 +157,7 @@ function drawProductionLibrary() {
   for (const item of visible) {
     const row = rows.insertRow();
     const work = node("div", null, "library-work");
-    const url = safeUrl(item.thumbnail, true);
-    const frame = node(url ? "button" : "span", null, "library-thumb");
-    if (url) {
-      frame.type = "button";
-      frame.setAttribute("aria-label", "「" + item.title + "」を拡大試写");
-      frame.setAttribute("aria-haspopup", "dialog");
-      frame.dataset.previewCase = item.id;
-      frame.onclick = () => openLibraryPreview(item);
-      const mark = node("span", "▶", "library-thumb-play");
-      mark.setAttribute("aria-hidden", "true");
-      frame.append(mark);
-    }
-    if (url) {
-      const img = node("img");
-      img.alt = ""; img.src = url; img.loading = "lazy"; img.decoding = "async";
-      img.onerror = () => img.remove();
-      frame.append(img);
-    }
+    const frame = libraryThumbnail(item);
     const text = node("div", null, "library-work-text");
     const titleRow = node("div", null, "library-work-title");
     const title = node("a", item.title);
@@ -195,6 +200,7 @@ async function openProductionLibrary(trash, version) {
   $("library-title").textContent = trash ? "ゴミ箱" : "制作一覧";
   $("library-active").setAttribute("aria-current", trash ? "false" : "page");
   $("library-trash").setAttribute("aria-current", trash ? "page" : "false");
+  state.listOrigin = "library";
   view("library"); drawProductionLibrary();
   document.title = (trash ? "ゴミ箱" : "制作一覧") + " | Plunode 映像制作室";
   requestAnimationFrame(() => window.scrollTo(0, productionLibrary.scroll[libraryViewName()]));
@@ -224,8 +230,9 @@ function drawCaseOrganization(data) {
     return;
   }
   const trashed = Boolean(data.trashedAt), stars = $("case-rating");
-  $("case-library-back").href = trashed ? "#trash" : "#library";
-  $("case-library-back").textContent = trashed ? "ゴミ箱へ戻る" : "制作一覧へ";
+  const back = $("case-library-back");
+  back.href = trashed ? "#trash" : "#" + state.listOrigin;
+  back.textContent = trashed ? "ゴミ箱へ戻る" : state.listOrigin === "themes" ? "テーマ別動画へ" : "制作一覧へ";
   drawProductionStars(stars, data.rating, trashed, (rating) => editLibraryItem(data, {rating}));
   $("case-trash-action").textContent = trashed ? "復元する" : "ゴミ箱へ";
   $("case-trash-action").hidden = data.purgeState === "purging";
@@ -337,17 +344,178 @@ libraryDialog.addEventListener("close", () => {
   libraryPreview = null;
   libraryBackdropDown = false;
   clearPlayer($("library-preview-video"));
-  if (open?.version === state.routeVersion && !$("library-view").hidden) {
-    [...$("library-rows").querySelectorAll("[data-preview-case]")]
+  if (open?.version !== state.routeVersion) return;
+  const rows = !$("themes-view").hidden ? $("theme-video-groups") : !$("library-view").hidden ? $("library-rows") : null;
+  if (rows) {
+    [...rows.querySelectorAll("[data-preview-case]")]
       .find((button) => button.dataset.previewCase === open.item.id)?.focus({preventScroll: true});
   }
 });
 document.getElementById("library-preview-close").addEventListener("click", closeLibraryPreview);
-document.getElementById("library-preview-case").addEventListener("click", closeLibraryPreview);
+document.getElementById("library-preview-case").addEventListener("click", () => {
+  if (!$("themes-view").hidden) rememberThemeVideoPosition();
+  closeLibraryPreview();
+});
 document.getElementById("library-refresh").addEventListener("click", async function () {
   this.disabled = true;
   productionLibrary.scroll[libraryViewName()] = window.scrollY;
   try { await openProductionLibrary(productionLibrary.trash, state.routeVersion); }
+  catch (error) { notify(error.message, true); }
+  finally { this.disabled = false; }
+});
+
+
+const themeVideoList = { themes: [], cases: [], youtube: [], placements: [], catalogAvailable: false, expanded: new Map(), scroll: 0 };
+
+const themeText = (value) => String(value || "").normalize("NFKC").toLocaleLowerCase();
+const themeHasVideo = (item) => Boolean(item.completedLangs?.length);
+const themeGenerating = (item) => item.activeRuns?.some((run) => run.status === "running" && !run.scriptFirst);
+
+function themeVideoGroups(themes, cases) {
+  const groups = new Map(themes.map((theme) => [theme.id, {...theme, current: true, works: []}]));
+  for (const item of cases) {
+    if (item.reference || !item.themeId) continue;
+    if (!groups.has(item.themeId)) {
+      groups.set(item.themeId, {id: item.themeId, title: item.themeTitle, current: false, works: []});
+    }
+    groups.get(item.themeId).works.push(item);
+  }
+  return [...groups.values()].sort((left, right) =>
+    Number(Boolean(right.works.length)) - Number(Boolean(left.works.length))
+    || millis(right.works[0]?.created) - millis(left.works[0]?.created));
+}
+
+function themeVideoWork(item) {
+  const row = node("li", null, "theme-video-work");
+  const work = node("div", null, "library-work");
+  const title = node("a", item.title);
+  title.href = caseHash(item.id);
+  title.onclick = rememberThemeVideoPosition;
+  const text = node("div", null, "library-work-text");
+  const name = node("div", null, "library-work-title");
+  name.append(title);
+  if (themeGenerating(item)) name.append(node("span", "生成中", "library-generating"));
+  else if (!themeHasVideo(item)) name.append(node("span", "未完成", "theme-video-muted"));
+  const adopted = [item.accepted?.ja && "日", item.accepted?.en && "英"].filter(Boolean);
+  if (adopted.length) name.append(node("span", "採用 " + adopted.join("・"), "library-adopted"));
+  text.append(name);
+  work.append(libraryThumbnail(item), text);
+
+  const details = node("div", null, "theme-video-spec");
+  const langs = item.completedLangs || [];
+  details.append(node("span", item.shortSourceTitle ? "ショート" : "横長"),
+    node("span", langs.length === 2 ? "日英" : langs.includes("ja") ? "日本語" : langs.includes("en") ? "英語" : "—"));
+  const distribution = node("div", null, "theme-video-distribution");
+  distribution.setAttribute("aria-label", "YouTube");
+  if (themeVideoList.youtube.some((job) => job.caseId === item.id)) {
+    distribution.append(node("small", "YouTube"), libraryStatuses(item.id, themeVideoList.youtube, "YouTube"));
+  }
+  const placements = node("div", null, "theme-video-distribution");
+  placements.setAttribute("aria-label", "テーマ掲載");
+  if (themeVideoList.placements.some((slot) => slot.caseId === item.id)) {
+    placements.append(node("small", "テーマ掲載"), libraryStatuses(item.id, themeVideoList.placements, "掲載"));
+  }
+  row.append(work, details, distribution, placements);
+  return row;
+}
+
+function rememberThemeVideoPosition() {
+  themeVideoList.scroll = window.scrollY;
+}
+
+function drawThemeVideoList() {
+  const results = $("theme-video-groups");
+  const q = themeText($("theme-video-query").value.trim());
+  const filter = $("theme-video-state").value;
+  const groups = themeVideoGroups(themeVideoList.themes, themeVideoList.cases);
+  results.replaceChildren();
+  let count = 0;
+  for (const group of groups) {
+    const hasVideo = group.works.some(themeHasVideo);
+    const generating = group.works.some(themeGenerating);
+    if ((filter === "unstarted" && group.works.length) || (filter === "none" && hasVideo)
+      || (filter === "ready" && !hasVideo) || (filter === "running" && !generating)) continue;
+    const works = !q || themeText(group.title).includes(q) ? group.works
+      : group.works.filter((item) => themeText(item.title).includes(q));
+    if (q && !themeText(group.title).includes(q) && !works.length) continue;
+    count++;
+
+    const block = node("section", null, "theme-video-group");
+    const header = node("div", null, group.works.length ? "theme-video-header" : "theme-video-header unstarted");
+    const heading = node("h2");
+    const worksList = node("ul", null, "theme-video-works");
+    const summary = node("div", null, "theme-video-group-status");
+    if (works.length) {
+      const toggle = node("button", group.title, "theme-video-toggle");
+      toggle.type = "button";
+      worksList.id = "theme-video-works-" + count;
+      toggle.setAttribute("aria-controls", worksList.id);
+      const expand = (open) => {
+        worksList.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+      };
+      expand(Boolean(q) || (themeVideoList.expanded.get(group.id) ?? true));
+      toggle.onclick = () => {
+        const open = worksList.hidden;
+        themeVideoList.expanded.set(group.id, open);
+        expand(open);
+      };
+      heading.append(toggle);
+      worksList.append(...works.map(themeVideoWork));
+    } else {
+      heading.className = "theme-video-empty-heading";
+      heading.textContent = group.title;
+    }
+    if (!group.current && themeVideoList.catalogAvailable) summary.append(node("span", "公開一覧外", "theme-video-muted"));
+    if (group.works.length) summary.append(node("span", group.works.length + "件"));
+    if (generating) summary.append(node("span", "生成中", "library-generating"));
+    if (!hasVideo && !generating) summary.append(node("span", group.works.length ? "完成動画なし" : "制作なし", "theme-video-muted"));
+    header.append(heading, summary);
+    if (group.current) {
+      const create = node("button", "＋ 新規制作", "quiet small");
+      create.type = "button";
+      create.setAttribute("aria-label", group.title + "で新規制作");
+      create.onclick = () => {
+        themeVideoList.scroll = window.scrollY;
+        openFreeTheme(group.id, group.title, group.revision);
+      };
+      header.append(create);
+    }
+    block.append(header);
+    if (works.length) block.append(worksList);
+    results.append(block);
+  }
+  $("theme-video-count").textContent = count + "件 / " + groups.length + "テーマ";
+  if (!count) results.append(node("p", "条件に一致するテーマはありません。", "library-empty"));
+}
+
+async function openThemeVideoList(version) {
+  const [catalog, production, publication] = await Promise.all([
+    api("/api/themes").catch((error) => ({error: error.message})),
+    api("/api/cases"),
+    api("/api/publication/status").catch(() => ({youtube: [], placements: []})),
+  ]);
+  if (version !== state.routeVersion) return;
+  state.cases = production.items;
+  Object.assign(themeVideoList, {themes: catalog.items || [], cases: production.items,
+    youtube: publication.youtube, placements: publication.placements, catalogAvailable: !catalog.error});
+  const status = $("theme-video-source-status");
+  status.hidden = !catalog.error;
+  status.textContent = catalog.error ? "公開テーマを取得できません。手元の制作案件を表示しています。" : "";
+  state.listOrigin = "themes";
+  view("themes");
+  drawThemeVideoList();
+  document.title = "テーマ別動画 | Plunode 映像制作室";
+  requestAnimationFrame(() => window.scrollTo(0, themeVideoList.scroll));
+}
+
+document.getElementById("theme-video-filter").addEventListener("submit", (event) => event.preventDefault());
+document.getElementById("theme-video-query").addEventListener("input", drawThemeVideoList);
+document.getElementById("theme-video-state").addEventListener("change", drawThemeVideoList);
+document.getElementById("theme-video-refresh").addEventListener("click", async function () {
+  this.disabled = true;
+  rememberThemeVideoPosition();
+  try { await openThemeVideoList(state.routeVersion); }
   catch (error) { notify(error.message, true); }
   finally { this.disabled = false; }
 });
