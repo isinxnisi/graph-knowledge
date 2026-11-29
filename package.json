@@ -86,6 +86,7 @@
     "kg-admin:test": "vitest run tests/kg-admin.test.ts tests/kg-admin-access.test.ts",
     "kg-admin:integration": "bash scripts/test-kg-admin.sh",
     "kg-admin:browser": "tsx scripts/test-kg-admin-browser.ts",
+    "kg-admin:products": "tsx scripts/product-management/server.ts",
     "roles:generate": "tsx scripts/generate-contribution-roles.ts",
     "roles:check": "tsx scripts/generate-contribution-roles.ts --check"
   },

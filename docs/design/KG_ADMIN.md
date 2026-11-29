@@ -27,3 +27,5 @@
 詳細は元EntityのUUID・種類・接続・Claim数・所属Islandと、正式公開サイトの既存詳細／Graphへのリンク。リンク先は別originの現在公開KGであり、管理snapshotの再現を保証しない。公開サイトに存在しない／非公開の内容はリンク先の既存制限に従う。
 
 導入・切戻しは[運用手順](../runbooks/KG_ADMIN.md)、実機と検証の状態は[検証記録](../verification/KG_ADMIN_20261027.md)を参照。
+
+商品管理のメニューは開発PC上の専用画面を開く。日米リンク一覧・下書き・ローカルCodex実行・Chat用依頼文の設定は[商品管理の運用手順](../runbooks/PRODUCT_MANAGEMENT.md)を参照。

@@ -69,7 +69,7 @@ export const themeProductionCommandSchema=z.discriminatedUnion('action',[
  createThemeProductionSchema.extend({action:z.literal('create-theme-production')}),getThemeProductionSchema.extend({action:z.literal('get-theme-production')}),listThemeProductionsSchema.extend({action:z.literal('list-theme-productions')}),listThemeProductionFollowUpsSchema.extend({action:z.literal('list-theme-production-follow-ups')}),abandonThemeProductionSchema.extend({action:z.literal('abandon-theme-production')}),claimThemeProductionSchema.extend({action:z.literal('claim-theme-production')}),updateThemeProductionSchema.extend({action:z.literal('update-theme-production')}),prepareThemeProductionSubmissionSchema.extend({action:z.literal('prepare-theme-production-submission')}),dispatchThemeProductionSubmissionSchema.extend({action:z.literal('dispatch-theme-production-submission')}),
 ]);
 export type ThemeProductionCommand=z.infer<typeof themeProductionCommandSchema>;
-export type ThemeOperatorCommand=ThemeRegistrationCommand|ThemeProductionCommand|ThemeAutomationCommand;
+export type ThemeOperatorCommand=ThemeRegistrationCommand|ThemeProductionCommand|ThemeAutomationCommand|{action:'manage-theme-products';command:import('./product-management').ProductManagementCommand};
 export type ProductionFence=z.infer<typeof productionFenceSchema>;
 export type ProductionProgress=z.infer<typeof productionProgressSchema>;
 export const productionSubmissionSummarySchema=z.strictObject({id:z.uuidv4(),requestId:z.uuidv4(),action:z.string(),digest:z.string(),state:z.enum(['prepared','uncertain','accepted','pending','applied','failed','withdrawn']),reason:z.string(),dispatches:z.number().int().nonnegative()});

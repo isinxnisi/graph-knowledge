@@ -220,6 +220,22 @@ def start_knowledge_patrol(node, env):
     pidfile.write_text(str(child.pid)); pidfile.chmod(0o600)
 
 
+def beta_product_management():
+    config = STATE / 'beta-product-management.json'
+    if not config.exists():
+        return {}
+    info = config.lstat()
+    if config.is_symlink() or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 1024:
+        raise ValueError('Private beta product management configuration ownership mismatch')
+    import re
+    value = json.loads(config.read_text())
+    if set(value) != {'owner', 'tokenSha256'} or not re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}', value['owner']) or not re.fullmatch(r'[a-f0-9]{64}', value['tokenSha256']):
+        raise ValueError('Unexpected beta product management configuration')
+    return {'PLUNODE_PRODUCT_MANAGEMENT_ORIGIN': 'https://graph-beta.isinxnisi.com',
+            'PLUNODE_PRODUCT_MANAGEMENT_OWNER': value['owner'],
+            'PLUNODE_PRODUCT_MANAGEMENT_TOKEN_SHA256': value['tokenSha256']}
+
+
 def start(name, node):
     port, args = SERVICES[name]
     if listening(port):
@@ -247,6 +263,7 @@ def start(name, node):
             or not isinstance(film['NEO4J_PASSWORD'], str) or not film['NEO4J_PASSWORD']):
             raise ValueError('Unexpected isolated film beta configuration')
     knowledge = beta_knowledge() if name == 'beta' else {}
+    products = beta_product_management() if name == 'beta' else {}
     if knowledge:
         publisher_env = dict(os.environ); publisher_env.update(knowledge)
         start_knowledge_publisher(node, publisher_env)
@@ -272,6 +289,7 @@ def start(name, node):
         env['NEO4J_READ_TIMEOUT_MS'] = '10000'
         env.update(film)
         env.update(knowledge)
+        env.update(products)
         try:
             os.execve(node, [node, *args], env)
         except Exception as error:

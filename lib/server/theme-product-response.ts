@@ -16,7 +16,7 @@ export async function themeProductsResponse(request:Request,preview?:{resolve:(i
   const context=await service.entityProductContext(q.get("id")!);
   // The legacy catalogue is visible only through its still-readable theme edition.
   const fallbackIds=new Set(productCatalogue.recommendations.filter(r=>r.target.kind==="theme"&&context.themes.some(t=>!t.editorial&&t.id===r.target.id&&t.revision===r.target.revision)).map(r=>r.productId));
-  const catalog=await associatedEditorialCatalogue(memberRuntime().pool,context.entityIds.map(id=>({kind:"entity" as const,id})),{...productCatalogue,recommendations:productCatalogue.recommendations.filter(r=>fallbackIds.has(r.productId))});
+  const catalog=await associatedEditorialCatalogue(memberRuntime().pool,context.entityIds.map(id=>({kind:"entity" as const,id})),{...productCatalogue,recommendations:productCatalogue.recommendations.filter(r=>fallbackIds.has(r.productId))},context.productPins);
   const rows=()=>entityProducts(context.entityIds,market as Market,Date.now(),catalog);
   catalog.offers=mergeProductOffers(catalog.offers,await productOffers(rows().map(i=>i.product.id),market as Market,q.get("alternatives")==="1"));
   return Response.json({products:rows()},{headers});
@@ -30,7 +30,7 @@ export async function themeProductsResponse(request:Request,preview?:{resolve:(i
  // including registered products that this theme has never pinned for promotion.
  const targets=selection?[selection]:[...v.snapshot.entities.map(e=>({kind:"entity" as const,id:e.id})),...v.snapshot.records.map(r=>({kind:"record" as const,id:r.id}))];
  const catalog=selection||associations
-  ?await associatedEditorialCatalogue(memberRuntime().pool,targets,productCatalogue)
+  ?await associatedEditorialCatalogue(memberRuntime().pool,targets,productCatalogue,v.theme.content.productPins)
   :v.theme.content.productPins!==undefined
    ?await editorialCatalogue(memberRuntime().pool,v.theme.content.productPins,v.theme,{products:[],offers:[],recommendations:[]})
    :productCatalogue;

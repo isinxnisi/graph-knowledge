@@ -45,7 +45,9 @@ export default function KgAdmin({ locale }: { locale: "ja" | "en" }) {
   return <div className={styles.shell}>
     <header className={styles.header}><a href="https://plunode.net" target="_blank" rel="noreferrer" className={styles.brand}>Plunode <small>ADMIN</small></a><span>{t.readonly}</span><a href={locale === "ja" ? "/en/kg-admin" : "/kg-admin"}>{locale === "ja" ? "EN" : "日本語"}</a><button ref={menuButton} className={styles.mobileMenu} aria-expanded={menu} onClick={() => setMenu(!menu)}>{t.menu}</button></header>
     <nav className={`${styles.nav} ${menu ? styles.open : ""}`} aria-label={t.menu} onKeyDown={e => { if (e.key === "Escape") { setMenu(false); menuButton.current?.focus(); } }}>
-      <strong>{t.title}</strong>{(["overview", "entities", "islands"] as View[]).map(key => <button key={key} aria-current={view === key && !island ? "page" : undefined} onClick={() => changeView(key)}>{t[key]}</button>)}<a href="https://plunode.net/operations" target="_blank" rel="noreferrer">{locale === "ja" ? "サイト運営 ↗" : "Site operations ↗"}</a>
+      <strong>{t.title}</strong>{(["overview", "entities", "islands"] as View[]).map(key => <button key={key} aria-current={view === key && !island ? "page" : undefined} onClick={() => changeView(key)}>{t[key]}</button>)}
+      <a href="http://127.0.0.1:3281/" target="_blank" rel="noreferrer">{locale === "ja" ? "商品管理（ローカル） ↗" : "Products (local) ↗"}</a>
+      <a href="https://plunode.net/operations" target="_blank" rel="noreferrer">{locale === "ja" ? "サイト運営 ↗" : "Site operations ↗"}</a>
     </nav>
     <main className={styles.main}><div className={styles.heading}><h1>{island ? `${t.islands} · ${island.name}` : t[view]}</h1><button onClick={refresh}>{t.reload}</button></div>
       {island && <div className={styles.islandBar}><button onClick={() => changeView("islands")}>← {t.back}</button><span>{data?.island?.size ?? island.size} Entity · {data?.island?.claimCount ?? "…"} Claim</span></div>}

@@ -22,7 +22,7 @@ export async function validateProductPins(c:Pool|PoolClient,pins:{id:string;revi
  for(const p of pins)await readEditorialProduct(c,p.id,p.revision);
 }
 /** Every write uses the same operator authorization, immutable versions and replay contract on HTTP and MCP. */
-export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:ProductAuthoringCommand){
+export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:ProductAuthoringCommand,themeManaged=false){
  const command=productAuthoringCommandSchema.parse(raw);await authorizeProductOperator(pool,owner);
  if(command.action==="save-product"||command.action==="upload-product-image")await guardThemeProductionRequest(pool,owner,command);
  if(command.action==="find-products"){
@@ -30,7 +30,7 @@ export async function dispatchProductAuthoring(pool:Pool,owner:string,raw:Produc
   return {products:rows.slice(0,20).map(v=>({id:v.id,revision:v.revision,...v.content})),nextCursor:rows.length>20?command.cursor+20:null};
  }
  if(command.action==="read-product")return readEditorialProduct(pool,command.id,command.revision);
- return writeProductEditorial(pool,owner,command);
+ return writeProductEditorial(pool,owner,command,themeManaged);
 }
 
 type SourceImageCommand=ThemeSourceImageImport&{action:'import-theme-source-image'};
@@ -50,8 +50,8 @@ async function editorialReplay(c:Pool|PoolClient,owner:string,command:ProductWri
   return {...previous.result,replayed:true};
 }
 
-async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite){
- const digest=createHash("sha256").update(JSON.stringify(command)).digest("hex");
+async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite,themeManaged=false){
+ const digest=createHash("sha256").update(JSON.stringify(themeManaged?{command,themeManaged}:command)).digest("hex");
  let sourceImage:Awaited<ReturnType<typeof fetchThemeSourceImage>>['sourceImage']|undefined;
  // Bound and validate binary before obtaining a database transaction; no temporary file is created.
  let processed:Awaited<ReturnType<typeof processProductImage>>|undefined;
@@ -98,7 +98,7 @@ async function writeProductEditorial(pool:Pool,owner:string,command:ProductWrite
    if(command.offers.some(o=>o.productId!==command.product.id))throw fail("商品と販売先のIDを揃えてください。");
    if(new Set(command.offers.map(o=>o.marketplace)).size!==command.offers.length)throw fail("販売地域ごとに一つの販売先を指定してください。");
    if(command.product.imageId&&!(await c.query('SELECT 1 FROM product_image_asset WHERE id=$1',[command.product.imageId])).rowCount)throw fail("画像IDを確認してください。");
-   const revision=current+1,content={product:{...command.product,workId:command.product.workId||command.product.id},reason:command.reason,offers:command.offers,appliesTo:command.appliesTo};
+   const revision=current+1,content={product:{...command.product,workId:command.product.workId||command.product.id},reason:command.reason,offers:command.offers,appliesTo:command.appliesTo,...(themeManaged?{themeManaged:true}:{})};
    await c.query('INSERT INTO product_editorial_version(id,revision,content,image_id,created_by) VALUES($1,$2,$3,$4,$5)',[command.product.id,revision,JSON.stringify(content),command.product.imageId??null,owner]);
    result={id:command.product.id,revision};
   }else throw fail("操作を確認してください。");
@@ -132,14 +132,17 @@ export async function editorialCatalogue(pool:Pool,pins:{id:string;revision:numb
 
 /** Saved operator products are editorial content. Discover by explicit associations,
  * independently of theme curation; choose the latest registered product edition. */
-export async function associatedEditorialCatalogue(pool:Pool,targets:{kind:"entity"|"record";id:string}[],base:ProductCatalogue){
+export async function associatedEditorialCatalogue(pool:Pool,targets:{kind:"entity"|"record";id:string}[],base:ProductCatalogue,themePins:{id:string;revision:number}[]=[]){
  if(!targets.length)return base;
  const rows=(await pool.query(`WITH current AS (
-  SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version ORDER BY id,revision DESC
+  SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version p
+  WHERE NOT (p.content ? 'themeManaged') OR EXISTS (
+   SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS pin(id text,revision int) WHERE pin.id=p.id AND pin.revision=p.revision
+  ) ORDER BY id,revision DESC
  ) SELECT id,revision FROM current WHERE EXISTS (
   SELECT 1 FROM jsonb_array_elements(content->'appliesTo') association
   JOIN jsonb_to_recordset($1::jsonb) AS target(kind text,id text)
    ON association->>'kind'=target.kind AND association->>'id'=target.id
- ) ORDER BY id`,[JSON.stringify(targets)])).rows;
+ ) ORDER BY id`,[JSON.stringify(targets),JSON.stringify(themePins)])).rows;
  return editorialCatalogue(pool,rows.map(row=>({id:row.id,revision:Number(row.revision)})),null,base);
 }

@@ -1,0 +1,182 @@
+import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
+import {randomUUID} from 'node:crypto';
+import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {z} from 'zod';
+import {productRegistrationInput,productRegistrationRequest,type ProductManagementCommand} from '../../lib/domain/product-management';
+import {conversationPrompt,prepareWithCodex} from './codex';
+
+const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??3281);
+const localOrigin=`http://127.0.0.1:${port}`;
+const configPath=process.env.PLUNODE_PRODUCT_MANAGEMENT_CONFIG??join(homedir(),'.config','plunode','product-management.json');
+const storage=process.env.PLUNODE_PRODUCT_MANAGEMENT_DATA??join(homedir(),'.local','share','plunode','product-management');
+const settingsSchema=z.strictObject({origin:z.enum(['https://graph-beta.isinxnisi.com','https://plunode.net','http://127.0.0.1:3200']),token:z.string().min(32),
+ transport:z.literal('http://127.0.0.1:3200').optional()}).refine(value=>!value.transport||value.origin==='https://graph-beta.isinxnisi.com');
+const uuid=z.uuidv4();
+const draftSchema=z.strictObject({id:uuid.optional(),jobId:uuid.optional(),themeId:z.string().min(1).max(200),themeRevision:z.number().int().positive(),
+ product:productRegistrationInput.shape.product,market:productRegistrationInput.shape.market,
+ link:z.string().max(2048),asin:z.string().max(10),image:z.strictObject({base64:z.string().min(8).max(11200000),
+  provenance:z.strictObject({id:z.string().max(121),kind:z.enum(['','original','generated','licensed']),terms:z.string().max(2000)})}).optional(),
+});
+type SavedDraft=z.infer<typeof draftSchema>&{id:string;updatedAt:string;origin:string};
+type Job={id:string;origin:string;state:'preparing'|'submitting'|'submitted'|'saved'|'needs-input'|'failed';message:string;
+ command?:z.infer<typeof productRegistrationRequest>};
+type Settings=z.infer<typeof settingsSchema>;
+
+const productMatch=z.object({id:z.string(),revision:z.number().int().positive(),product:z.object({title:z.string()})});
+const contextShape=z.object({id:z.string(),revision:z.number(),title:z.string(),nodes:z.array(z.object({kind:z.string(),id:z.string(),label:z.string()})),products:z.array(productMatch.passthrough())});
+const resolveShape=z.object({asin:z.string(),metadataSource:z.string(),matches:z.array(productMatch)});
+const statusShape=z.object({state:z.string(),reason:z.string().nullable().optional()});
+class BridgeError extends Error{constructor(message:string,readonly code:string,readonly status:number){super(message);}}
+
+async function settings(){
+ try{return settingsSchema.parse(JSON.parse(await readFile(configPath,'utf8')));}
+ catch{throw new BridgeError('Plunodeの商品管理接続を設定してください。','CONNECTION_REQUIRED',503);}
+}
+async function plunode(config:Settings,command:ProductManagementCommand){
+ const response=await fetch((config.transport??config.origin)+'/api/site-operations/product-management',{method:'POST',redirect:'error',
+  headers:{Authorization:'Bearer '+config.token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(40_000)});
+ const value:unknown=await response.json().catch(()=>null);
+ if(!response.ok||value&&typeof value==='object'&&'ok' in value&&value.ok===false){
+  const message=z.object({message:z.string().max(1000),code:z.string()}).safeParse(value);
+  throw new BridgeError(message.success?message.data.message:'Plunodeの商品管理APIに接続できません。',message.success?message.data.code:'API_UNAVAILABLE',response.ok?409:response.status);
+ }
+ return value;
+}
+
+async function store(kind:'draft'|'job',id:string,data:SavedDraft|Job){
+ await mkdir(storage,{recursive:true,mode:0o700});
+ const file=join(storage,`${kind}-${id}.json`),temporary=`${file}.${randomUUID()}.tmp`;
+ await writeFile(temporary,JSON.stringify(data),{mode:0o600});
+ await rename(temporary,file);
+}
+async function load<T>(kind:'draft'|'job',id:string){
+ const raw=await readFile(join(storage,`${kind}-${uuid.parse(id)}.json`),'utf8').catch(error=>{
+  if((error as NodeJS.ErrnoException).code==='ENOENT')return null;
+  throw error;
+ });
+ return raw===null?null:JSON.parse(raw) as T;
+}
+const publicJob=({id,origin,state,message}:Job)=>({id,origin,state,message});
+let running:string|null=null;
+
+async function runJob(config:Settings,job:Job,input:z.infer<typeof productRegistrationInput>){
+ try{
+  if(!job.command){
+   const [rawContext,rawLink]=await Promise.all([plunode(config,{action:'context',themeId:input.themeId}),plunode(config,{action:'resolve',link:input.link,market:input.market,asin:input.asin})]);
+   const context=contextShape.parse(rawContext),link=resolveShape.parse(rawLink);
+   if(context.revision!==input.themeRevision)throw new Error('テーマが更新されました。最新の一覧を読み直して対象を選んでください。');
+   const existing=input.product?context.products.find(p=>p.id===input.product?.id&&p.revision===input.product.revision):null;
+   if(input.product&&!existing)throw new Error('対象商品の版が変わりました。最新の一覧を読み直してください。');
+   if(link.matches.length>1||existing&&link.matches.some(match=>match.id!==existing.id))throw new Error('同じ販売地域・ASINで別の商品が登録されています。既存商品を確認してください。');
+   const reused=!input.product?link.matches[0]:undefined;
+   if(reused&&input.image)throw new Error('同じ商品・版が登録済みです。画像を外して再利用するか、既存商品の画像をご確認ください。');
+   const candidate=reused?null:await prepareWithCodex(input,{theme:context.title,nodes:existing?[]:context.nodes,existing,market:input.market,source:link.metadataSource,asin:link.asin});
+   if(candidate?.decision==='needs-input'||candidate&&!input.product&&!candidate.info){
+    job.state='needs-input';job.message=candidate.message||'商品を特定できません。商品ページと版を確認してください。';return;
+   }
+   job.command={...input,action:'apply',requestId:job.id,checkedAt:new Date().toISOString(),asin:link.asin,
+    product:reused?{id:reused.id,revision:reused.revision}:input.product,info:input.product||reused?undefined:candidate?.info??undefined};
+  }
+  job.state='submitting';job.message='Plunodeへ保存しています。';
+  await store('job',job.id,job);
+  await plunode(config,job.command);
+  job.state='submitted';job.message='Plunodeが受け付けました。作業版への反映を確認しています。';
+ }catch(error){
+  job.state='failed';job.message=error instanceof Error?error.message:'商品登録が中断しました。';
+ }finally{try{await store('job',job.id,job);}finally{running=null;}}
+}
+
+async function refreshJob(config:Settings,job:Job){
+ if(job.origin!==config.origin)throw new BridgeError('この依頼を作った接続先に切り替えてください。','ORIGIN_CHANGED',409);
+ if(job.command&&(job.state==='submitted'||running!==job.id&&['failed','submitting'].includes(job.state))){
+  let result:ReturnType<typeof statusShape.parse>;
+  try{result=statusShape.parse(await plunode(config,{action:'status',requestId:job.id}));}
+  catch(error){if(error instanceof BridgeError&&error.code==='NOT_FOUND')return job;throw error;}
+  job.state=['published','published-with-issues'].includes(result.state)?'saved':
+   ['needs-changes','cancelled'].includes(result.state)?'needs-input':'submitted';
+  job.message=job.state==='saved'?'テーマの作業版に登録しました。公開状態は一覧から確認できます。':result.reason??'Plunodeで確認中です。';
+  await store('job',job.id,job);
+ }
+ if(job.state==='preparing'&&running!==job.id){
+  job.state='failed';job.message='ローカルの処理が中断しました。下書きから再実行できます。';
+  await store('job',job.id,job);
+ }
+ return job;
+}
+
+async function json(request:IncomingMessage){
+ if(!/^application\/json(?:;|$)/i.test(request.headers['content-type']??''))throw new BridgeError('JSONで送信してください。','INVALID_REQUEST',400);
+ const chunks:Buffer[]=[];let bytes=0;
+ for await(const chunk of request){bytes+=chunk.length;if(bytes>11_300_000)throw new BridgeError('画像は8MiBまでです。','IMAGE_TOO_LARGE',413);chunks.push(chunk);}
+ return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+}
+function response(res:ServerResponse,status:number,body:unknown){
+ res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(body));
+}
+
+const htmlPath=new URL('./index.html',import.meta.url);
+createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','private, no-store');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+ if(req.headers.host!==`127.0.0.1:${port}`||['cross-site','same-site'].includes(req.headers['sec-fetch-site']??'')||req.method==='POST'&&req.headers.origin!==localOrigin){response(res,403,{message:'ローカルの商品管理から操作してください。'});return;}
+ const url=new URL(req.url??'/',localOrigin);
+ try{
+  if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(await readFile(htmlPath));return;}
+  const config=await settings();
+  if(req.method==='GET'&&url.pathname==='/api/catalogue'){response(res,200,{origin:config.origin,data:await plunode(config,{action:'list'})});return;}
+  if(req.method==='GET'&&url.pathname==='/api/drafts'){
+   const files=await readdir(storage).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error;});
+   const items=[];
+   for(const name of files.filter(name=>/^draft-[a-f0-9-]{36}\.json$/.test(name))){
+    const draft=await load<SavedDraft>('draft',name.slice(6,-5));
+    if(draft?.origin===config.origin)items.push({id:draft.id,themeId:draft.themeId,market:draft.market,updatedAt:draft.updatedAt});
+   }
+   response(res,200,{items:items.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))});return;
+  }
+  const draftRoute=url.pathname.match(/^\/api\/drafts\/([a-f0-9-]+)$/i);
+  if(req.method==='GET'&&draftRoute){
+   const draft=await load<SavedDraft>('draft',draftRoute[1]);
+   if(!draft||draft.origin!==config.origin)throw new BridgeError('下書きがありません。','NOT_FOUND',404);
+   response(res,200,draft);return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/drafts'){
+   const data=draftSchema.parse(await json(req));
+   const prior=data.id?await load<SavedDraft>('draft',data.id):null;
+   if(prior&&prior.origin!==config.origin)throw new BridgeError('下書きの接続先が異なります。','ORIGIN_CHANGED',409);
+   const draft={...data,id:data.id??randomUUID(),origin:config.origin,updatedAt:new Date().toISOString()};
+   await store('draft',draft.id,draft);response(res,200,{id:draft.id});return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/prompt'){
+   const input=productRegistrationInput.parse(await json(req));
+   response(res,200,{prompt:conversationPrompt(input,config.origin,randomUUID(),new Date().toISOString())});return;
+  }
+  const jobRoute=url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)$/i);
+  if(req.method==='GET'&&jobRoute){
+   const job=await load<Job>('job',jobRoute[1]);
+   if(!job)throw new BridgeError('依頼がありません。','NOT_FOUND',404);
+   response(res,200,publicJob(await refreshJob(config,job)));return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/jobs'){
+   const {id,input}=z.strictObject({id:uuid,input:productRegistrationInput}).parse(await json(req));
+   const prior=await load<Job>('job',id);
+   if(prior){
+    const current=await refreshJob(config,prior);
+    if(running===id||['submitted','saved','needs-input'].includes(current.state)){response(res,202,publicJob(current));return;}
+   }
+   if(running)throw new BridgeError('別の商品を処理中です。結果が出てから実行してください。','CODEX_BUSY',409);
+   running=id;
+   const job:Job={id,origin:config.origin,state:'preparing',message:'ローカルのCodexで商品と掲載先を確認しています。',command:prior?.command};
+   try{await store('job',id,job);}catch(error){running=null;throw error;}
+   void runJob(config,job,input).catch(()=>{running=null;});response(res,202,publicJob(job));return;
+  }
+  response(res,404,{message:'指定した操作はありません。'});
+ }catch(error){
+  if(error instanceof BridgeError){response(res,error.status,{code:error.code,message:error.message});return;}
+  if(error instanceof z.ZodError||error instanceof SyntaxError){response(res,400,{message:'テーマ版、販売地域、リンク、画像の情報を確認してください。'});return;}
+  response(res,502,{message:'商品管理に接続できません。接続設定とPlunodeの稼働を確認してください。'});
+ }
+}).listen(port,'127.0.0.1',()=>process.stdout.write(`Plunode KGデータ管理・商品管理 ${localOrigin}\n`));
