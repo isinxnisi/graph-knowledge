@@ -134,19 +134,22 @@ it('購入地域は保存済みの選択、接続元、ページの言語の順�
  }finally{fetchMock.mockRestore();}
 });
 
-it('同じ地域で買える商品はページ言語の版を先に出し、別の言語を開いて読める',()=>{
- const edition=(id:string,language:string,marketplace='JP' as 'JP'|'US'):ProductCardItem=>({
+it('選択地域で買える商品はページ言語にかかわらず購入欄に並ぶ',()=>{
+ const edition=(id:string,language:string,marketplace:'JP'|'US'):ProductCardItem=>({
   ...item,product:{...item.product,id,title:id,displayName:undefined,language},
   offer:{...item.offer!,marketplace,productId:id},
  });
- render(<RelatedProducts items={[
-  edition('言語指定なし','und'),edition('日本語版の本','ja-JP'),edition('英語版の本','en-US'),edition('米国で買える本','en','US'),
- ]} market="JP" onMarket={()=>{}} en={false}/>);
- const details=screen.getByText('他の言語の版を見る').closest('details')!;
- const cards=[...document.querySelectorAll('article')];
- expect(cards.map(card=>card.getAttribute('aria-label'))).toEqual(['日本語版の本','言語指定なし','英語版の本']);
- expect(details.open).toBe(false);
- expect(details.querySelector('article')?.getAttribute('aria-label')).toBe('英語版の本');
- expect(screen.queryByText('米国で買える本')).toBeNull();
- expect(screen.queryByText('この地域の購入リンクはありません。')).toBeNull();
+ const items=[
+  edition('言語指定なし','und','US'),edition('日本語音声の映像','ja-JP','US'),edition('英語版の本','en-US','US'),
+  edition('日本向けの本','en','JP'),
+ ];
+ const onMarket=()=>{};
+ const view=render(<RelatedProducts items={items} market="US" onMarket={onMarket} en/>);
+ const expected=['言語指定なし','日本語音声の映像','英語版の本'];
+ expect(screen.getAllByRole('article').map(card=>card.getAttribute('aria-label'))).toEqual(expected);
+ expect(screen.getAllByRole('link',{name:'Buy on Amazon'})).toHaveLength(3);
+ expect(screen.queryByText('Editions in other languages')).toBeNull();
+ expect(screen.queryByText('日本向けの本')).toBeNull();
+ view.rerender(<RelatedProducts items={items} market="US" onMarket={onMarket} en={false}/>);
+ expect(screen.getAllByRole('article').map(card=>card.getAttribute('aria-label'))).toEqual(expected);
 });

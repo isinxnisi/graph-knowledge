@@ -63,23 +63,10 @@ function editionLanguage(value: string) {
 }
 export function RelatedProducts({items,market,onMarket,en,loading=false,showUnavailable=false,geolocated=false}:{items:ProductCardItem[];market:string;onMarket:(value:string)=>void;en:boolean;loading?:boolean;showUnavailable?:boolean;geolocated?:boolean}){
  const visible=showUnavailable?items:items.filter(({offer})=>offer?.status==="ready"&&offer.marketplace===market);
- const preferred:ProductCardItem[]=[], neutral:ProductCardItem[]=[], otherEditions:ProductCardItem[]=[];
- const language=en?"en":"ja";
- for(const item of visible){
-  const edition=editionLanguage(item.product.language);
-  if(showUnavailable||!edition)neutral.push(item);
-  else if(edition===language)preferred.push(item);
-  else otherEditions.push(item);
- }
- const main=[...preferred,...neutral];
  return <ReadingDetailSection className={css.section} title={en?"Related items":"関連アイテム"} icon="shopping" action={<div className={css.region}><span className={css.affiliation}>{en?"Amazon affiliate":"Amazonアフィリエイト"}</span><label>{en?"Store region":"購入地域"}<span className={css.regionControl}><select aria-label={en?"Store region":"購入地域"} value={market} onChange={e=>onMarket(e.target.value)}><option value="JP">{en?"Japan":"日本"}</option><option value="US">{en?"United States":"米国"}</option><option value="UK">{en?"United Kingdom":"英国"}</option></select><Icon name="chevron"/></span></label></div>}>
- {loading?<p className={css.notice} role="status">{en?"Loading…":"読み込み中…"}</p>:visible.length?<>
-  {main.length>0&&<ReadingList key={market} noun={en?"items":"アイテム"} items={main.map(item=><ProductCard key={item.product.id} item={item} en={en}/>)}/>}
-  {otherEditions.length>0&&<details key={market+":"+language} className={css.otherEditions}>
-   <summary>{en?"Editions in other languages":"他の言語の版を見る"}</summary>
-   <ReadingList noun={en?"editions":"版"} items={otherEditions.map(item=><ProductCard key={item.product.id} item={item} en={en}/>)}/>
-  </details>}
- </>:<p className={css.notice} role="status">{en?"No purchase links are available for this region.":"この地域の購入リンクはありません。"}</p>}
+ {loading?<p className={css.notice} role="status">{en?"Loading…":"読み込み中…"}</p>:visible.length?
+  <ReadingList key={market} noun={en?"items":"アイテム"} items={visible.map(item=><ProductCard key={item.product.id} item={item} en={en}/>)}/>:
+  <p className={css.notice} role="status">{en?"No purchase links are available for this region.":"この地域の購入リンクはありません。"}</p>}
  {visible.some(i=>i.offer?.status==="ready"||i.alternatives.length>0)&&<p className={css.disclosure}>{en?"As an Amazon Associate, Plunode earns from qualifying purchases.":"Amazonのアソシエイトとして、Plunodeは適格販売により収入を得ています。"}</p>}
  {geolocated&&<p className={css.regionCredit}><a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></p>}
  </ReadingDetailSection>;
