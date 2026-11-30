@@ -137,7 +137,7 @@ it('publishes the chosen product and link without updating the approved theme or
  const otherHead=await publicThemeProductTargets(knowledge,otherThemeId);
  const image=await sharp({create:{width:64,height:64,channels:3,background:'blue'}}).png().toBuffer();
  const moved={...regional,requestId:randomUUID(),themeId:otherThemeId,themeRevision:otherHead!.revision,
-  product:second,market:'US' as const,link:us,image:{base64:image.toString('base64'),provenance:{id:'product:fixture:cover',kind:'original' as const,terms:'Fixture cover'}}};
+  product:second,market:'US' as const,link:us,image:{base64:image.toString('base64'),provenance:{id:'product:fixture:cover',kind:'original' as const,credit:'',terms:'Fixture cover'}}};
  const movedProduct={...second,revision:2};
  await expect(productManagement(member,knowledge,origin,owner,moved)).resolves.toEqual({state:'staged',product:movedProduct});
  await expect(productManagement(member,knowledge,origin,owner,moved)).resolves.toEqual({state:'staged',product:movedProduct});
