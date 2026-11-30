@@ -349,17 +349,34 @@
   const dated=Number(Number.isFinite(b))-Number(Number.isFinite(a));
   return dated||(Number.isFinite(a)?(descending?b-a:a-b):0)||left.id.localeCompare(right.id);
  }
- function productsInOrder(products){
+ function productGroupKey(product){
+  if(product.workId)return 'work:'+product.workId;
+  // Older entries may lack a work ID. Match titles that differ only by common edition labels.
+  const title=searchText(product.title);
+  const name=title
+   .replace(/\s+(?:日本語版|英語版)(?=\s|$)/gu,'')
+   .replace(/(?:\s+|\s*\()(?=(?:4k|blu-ray|dvd|criterion collection)\b|エピソード[^)]*(?:blu-ray|dvd)\b).*$/u,'');
+  return 'title:'+(name||title);
+ }
+ function productsInOrder(theme,products){
   const groups=new Map();
-  const compare=(left,right)=>productNameOrder.compare(left.title,right.title)||left.id.localeCompare(right.id,'ja');
+  const compareName=(left,right)=>productNameOrder.compare(left.title,right.title)||left.id.localeCompare(right.id,'ja');
+  const marketOrder=Object.keys(markets);
+  const marketRank=product=>{
+   const rank=marketOrder.findIndex(market=>state(theme,product,market)!=='missing');
+   return rank===-1?marketOrder.length:rank;
+  };
   for(const product of products){
-   const key=product.workId||product.id;
+   const key=productGroupKey(product);
    const group=groups.get(key);
    if(group)group.push(product);
    else groups.set(key,[product]);
   }
-  for(const group of groups.values())group.sort(compare);
-  return [...groups.values()].sort((left,right)=>compare(left[0],right[0])).flat();
+  for(const group of groups.values())group.sort(compareName);
+  return [...groups.values()]
+   .sort((left,right)=>compareName(left[0],right[0]))
+   .flatMap(group=>group.map(product=>({product,rank:marketRank(product)}))
+    .sort((left,right)=>left.rank-right.rank).map(({product})=>product));
  }
  function renderWorkflow(theme){
   return steps.map(step=>{
@@ -381,7 +398,7 @@
   $('#clear-filters').disabled=!query&&filter==='all'&&!stageFilters.length;
   const items=[...themes].sort(compareThemes).flatMap((theme,index)=>{
    if(stageFilters.some(radio=>checked.has(stepKey(theme.id,Number(radio.dataset.stepFilter)))!==(radio.value==='done')))return [];
-   const all=productsInOrder([...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))]);
+   const all=productsInOrder(theme,[...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))]);
    const productsKnown=theme.productsKnown??theme.canManage;
    if(filter==='empty'&&(!productsKnown||all.length))return [];
    const titleMatches=searchText(theme.title).includes(query);
