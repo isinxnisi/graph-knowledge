@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from ledger import Ledger
+from theme_media_bridge import ThemePlacement
 from youtube_account import WindowsSecrets
 from youtube_publication import YouTubePublication, metadata
 from youtube_wire import MANAGE, READ, UPLOAD, RemoteError, YouTubeAPI, checked_session
@@ -134,6 +135,42 @@ class PublicationTest(unittest.TestCase):
 
     def row(self):
         return self.yt.case(self.case_id)["items"][0]
+
+    def test_library_activity_uses_explicit_operations_and_ignores_status_checks(self):
+        def activity():
+            return self.ledger.list_cases()[0].get("activity")
+
+        job = self.submit()
+        self.assertEqual((activity()["kind"], activity()["lang"]), ("youtube_queued", "ja"))
+        self.now()
+        self.now()
+        self.assertEqual(activity()["kind"], "youtube_uploaded")
+        first = activity()
+        self.now()
+        self.assertEqual(activity(), first)
+        self.yt.action(job["id"], "privacy", {"privacy": "public"})
+        self.now()
+        self.assertEqual(activity()["kind"], "youtube_privacy")
+
+        media = ThemePlacement(self.ledger)
+        slot = {"id": "slot", "kind": "video", "positions": [{"kind": "theme"}], "format": "landscape",
+                "editions": {"ja": {"videoId": self.row()["videoId"]}}}
+        command = {"action": "save", "themeId": "theme:one", "revision": 3, "slots": [slot]}
+        previous = activity()
+        with patch.object(media, "call", return_value={"revision": 3, "slots": [slot], "generation": 1}):
+            media.read("beta", "theme:one", 3)
+        self.assertEqual(activity(), previous)
+
+        with self.ledger.db() as db:
+            db.execute("UPDATE video_placements SET projection=NULL")
+        command["slots"] = []
+        with patch.object(media, "call", side_effect=[{"generation": 2, "replayed": False}, {"revision": 3, "slots": []}]):
+            media.change("beta", command)
+        self.assertEqual(activity()["kind"], "placement_removed")
+        previous = activity()
+        with patch.object(media, "call", side_effect=[{"generation": 2, "replayed": True}, {"revision": 3, "slots": []}]):
+            media.change("beta", command)
+        self.assertEqual(activity(), previous)
 
     def test_pkce_actor_one_time_and_distinct_channel(self):
         auth = parse_qs(urlsplit(self.yt.connect("en",actor="owner")["url"]).query)

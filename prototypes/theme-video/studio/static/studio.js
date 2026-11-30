@@ -391,18 +391,7 @@ function drawCase() {
     link.href = caseHash(data.shortSource.caseId) + "/" + data.shortSource.runId + "/" + data.shortSource.language;
     $("case-brief").append(link);
   }
-  const mode = $("rerun-mode");
-  if (data.shortSource && mode.value !== authorMode) {
-    mode.value = authorMode;
-    renderModelForm("rerun");
-  }
-  mode.disabled = Boolean(data.shortSource);
-  const rerunLanguage = $("rerun-language");
-  let english = rerunLanguage.querySelector('option[value="en"]');
-  if (data.shortSource?.language === "en" && !english) {
-    rerunLanguage.append(option("en", "英語を制作"));
-    rerunLanguage.value = "en";
-  } else if (data.shortSource?.language !== "en" && english) english.remove();
+  syncRerunFields();
   $("case-view").classList.toggle("short-case", Boolean(data.shortSource));
   document.title = (data.title || "制作案件") + " | Plunode 映像制作室";
   const url = safeUrl(data.themeUrl);
@@ -460,6 +449,7 @@ function drawWatch() {
   const approved = state.detail.accepted?.[lang] === run?.id || ed?.accepted;
   $("approval-row").hidden = !ed?.video || state.detail.reference || Boolean(state.detail.trashedAt);
   $("adapt-open").hidden = $("approval-row").hidden || lang !== "ja";
+  $("revise-edition").hidden = $("approval-row").hidden || !state.detail.editionRevision;
   $("short-open").hidden = !ed?.video || Boolean(state.detail.shortSource || state.detail.trashedAt);
   const target = $("short-form").dataset;
   if ($("short-open").hidden || target.parent !== run?.id || target.language !== lang ||
@@ -849,15 +839,55 @@ function statusButton(run) {
   };
   return button;
 }
-function setRerunParent(run) {
-  state.rerunParent = run?.id || null;
-  $("rerun-target").hidden = !run;
-  $("rerun-target-label").textContent = run ? "元の台本　試行 " + runNumber(run.id) + "「" + run.plan.titles.ja + "」" : "";
-  $("rerun-language").disabled = Boolean(run);
-  if (run) $("rerun-language").value = "ja";
+function syncRerunFields() {
+  const target = state.rerunParent, sourceShort = state.detail?.shortSource;
+  const mode = $("rerun-mode"), language = $("rerun-language");
+  mode.disabled = Boolean(sourceShort || target?.reviseEdition);
+  if (mode.disabled && mode.value !== authorMode) {
+    mode.value = authorMode;
+    renderModelForm("rerun");
+  }
+  const english = language.querySelector('option[value="en"]');
+  const allowEnglish = target?.language === "en" || sourceShort?.language === "en";
+  if (allowEnglish && !english) language.append(option("en", "英語を制作"));
+  else if (!allowEnglish) english?.remove();
+  if (target) language.value = target.language;
+  else if (allowEnglish && !english) language.value = "en";
+  language.disabled = Boolean(target);
+  $("rerun-reason").placeholder = target?.reviseEdition
+    ? "例：冒頭の絵だけ変えて、語りとテンポは残す"
+    : "空欄なら元の企画で生成します";
   refreshGenerationButtons();
 }
+function setRerunParent(run, language = "ja", reviseEdition = false) {
+  state.rerunParent = run ? { runId: run.id, language, reviseEdition } : null;
+  $("rerun-target").hidden = !run;
+  $("rerun-target-label").textContent = run
+    ? (reviseEdition ? productionLanguage[language] + "・元の映像" : "元の台本")
+      + "　試行 " + runNumber(run.id) + "「" + run.plan.titles[language] + "」"
+    : "";
+  syncRerunFields();
+}
+function openRerunFrom(run, language, reviseEdition = false) {
+  setRerunParent(run, language, reviseEdition);
+  if (reviseEdition) {
+    const model = modelCatalog("rerun").find((m) => m.available && m.id === run.model);
+    if (model) {
+      $("rerun-model").value = model.modelId;
+      renderEfforts("rerun", model.effort || "default");
+      refreshGenerationButtons();
+    }
+  }
+  $("rerun-panel").open = true;
+  $("rerun-reason").focus();
+}
 $("rerun-target-clear").onclick = () => setRerunParent(null);
+$("revise-edition").onclick = () => {
+  const run = chosenRun();
+  if (state.detail?.editionRevision && run?.editions?.[state.lang]?.video && !state.detail.trashedAt) {
+    openRerunFrom(run, state.lang, true);
+  }
+};
 
 function appendStopReport(parent, run) {
   const report = run.stopReport;
@@ -966,15 +996,25 @@ function runActions(run, inHistory) {
   if (!inHistory && run.editorialAlternative) {
     actions.append(historyLink("alternative-" + run.id, "別案「" + run.editorialAlternative.title + "」を見る"));
   }
-  if (run.langs.includes("ja") && run.plan?.titles?.ja &&
-      (run.status === "done" || (run.stopReport && !scriptReady))) {
-    const reuse = node("button", run.stopReport ? "この台本をもとに新しい試行" : "この版をもとに新しい試行", "quiet small");
+  const revisable = run.langs.filter((lang) => run.editions?.[lang]?.video);
+  if (inHistory && state.detail.editionRevision && !state.detail.trashedAt) {
+    for (const lang of revisable) {
+      const label = revisable.length > 1 ? productionLanguage[lang] + "版から作り直す" : "この版から作り直す";
+      const revise = node("button", label, "quiet small");
+      revise.type = "button";
+      revise.onclick = () => openRerunFrom(run, lang, true);
+      actions.append(revise);
+    }
+  }
+  if (!revisable.length && run.langs.includes("ja") && run.plan?.titles?.ja && run.stopReport && !scriptReady) {
+    const reuse = node("button", "この台本をもとに新しい試行", "quiet small");
     reuse.type = "button";
-    reuse.onclick = () => {
-      setRerunParent(run);
-      $("rerun-panel").open = true;
-      $("rerun-reason").focus();
-    };
+    reuse.onclick = () => openRerunFrom(run, "ja");
+    actions.append(reuse);
+  } else if (!state.detail.editionRevision && run.status === "done" && run.langs.includes("ja") && run.plan?.titles?.ja) {
+    const reuse = node("button", "この版をもとに新しい試行", "quiet small");
+    reuse.type = "button";
+    reuse.onclick = () => openRerunFrom(run, "ja");
     actions.append(reuse);
   }
   if (run.stopReport && !scriptReady) {
@@ -1112,6 +1152,7 @@ function drawHistory() {
       tokenLine.append(tokens);
       row.append(tokenLine);
     }
+    if (run.revisionBase) row.append(node("p", "改稿の元の版　試行 " + runNumber(run.revisionBase), "subtle"));
     if (run.plan?.japaneseMasterRunId) row.append(node("p", "元の日本語版　試行 " + runNumber(run.plan.japaneseMasterRunId), "subtle"));
     if (run.chosenAlternative) row.append(node("p", "試行 " + runNumber(run.chosenAlternative.sourceRunId) + " の別案　" + run.chosenAlternative.title));
     if (run.reason) row.append(node("p", run.reason));
@@ -1482,8 +1523,11 @@ formAction("author-draft-form", async (version) => {
 formAction("rerun-form", async (version, action) => {
   const profile = selectedProfile("rerun");
   if (!profile) return;
-  const payload = { model: profile.id, parent: state.rerunParent || chosenRun()?.id || orderedRuns()[0]?.id,
-    reason: trim($("rerun-reason").value), language: $("rerun-language").value, productionMode: $("rerun-mode").value, scriptFirst: action !== "video" };
+  const target = state.rerunParent, language = $("rerun-language").value;
+  const parent = target?.runId || chosenRun(language === "en" ? "en" : "ja")?.id || orderedRuns()[0]?.id;
+  const payload = { model: profile.id, parent, reason: trim($("rerun-reason").value), language,
+    productionMode: $("rerun-mode").value, scriptFirst: action !== "video" };
+  if (target?.reviseEdition) payload.reviseEdition = true;
   const result = await submitRun("rerun." + state.detail.id, detailPath("/runs"), payload);
   if (state.routeVersion !== version) return;
   state.resumeAfter = result.runId; setRerunParent(null); $("rerun-reason").value = ""; $("rerun-panel").open = false;

@@ -313,12 +313,15 @@ textarea { resize: vertical; }
 .library-count { margin: 7px 0; color: var(--muted); font-size: 12px; }
 .library-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
 .library-table th { position: sticky; top: 0; z-index: 1; background: var(--tint); text-align: left; padding: 5px 8px; }
-.library-table th:first-child { width: 33%; }
-.library-table th:nth-child(2) { width: 22%; }
-.library-table th:nth-child(3) { width: 7%; }
-.library-table th:last-child { width: 12%; }
+.library-table th:first-child { width: 29%; }
+.library-table th:nth-child(2) { width: 19%; }
+.library-table th:nth-child(3) { width: 5%; }
+.library-table th:nth-last-child(2) { width: 82px; }
+.library-table th:last-child { width: 137px; }
 .library-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .library-table tbody tr:hover { background: var(--surface); }
+.library-created, .library-activity time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.library-activity small { display: block; color: var(--muted); font-size: 11px; }
 .library-work { display: flex; min-width: 0; gap: 9px; align-items: center; }
 .library-work-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .library-work-title a { text-decoration: none; font-weight: 700; overflow-wrap: anywhere; }
@@ -337,8 +340,12 @@ textarea { resize: vertical; }
 @media (max-width: 810px) {
   .library-table, .library-table tbody { display: block; }
   .library-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .library-table tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) auto; border-bottom: 1px solid var(--line); padding: 5px 0; }
+  .library-table tr { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); border-bottom: 1px solid var(--line); padding: 5px 0; }
   .library-table td { border: 0; padding: 2px 5px; }
+  .library-table td:nth-child(n+3):nth-child(-n+5) { grid-column: span 2; }
+  .library-table .library-created { grid-column: span 2; }
+  .library-table .library-activity { grid-column: span 4; }
+  .library-activity small { display: inline; margin-inline-start: 6px; }
   .library-table td:first-child { grid-column: 1 / -1; }
   .library-table .library-empty { grid-column: 1 / -1; }
   .library-table td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10px; }

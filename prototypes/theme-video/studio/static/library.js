@@ -8,6 +8,41 @@ const youtubeLabels = {
   attention: "要対応", failed: "要対応", rejected: "要対応", missing: "YouTubeで削除", private: "非公開", unlisted: "限定公開", public: "公開",
 };
 
+const operationLabels = {
+  created: "案件を作成",
+  generation_requested: "動画生成を受付",
+  edition_ready: "動画が完成",
+  script_requested: "台本生成を受付",
+  script_saved: "台本を保存",
+  adopted: "試写版を採用",
+  rework: "要修正を記録",
+  alternative: "別案で制作を受付",
+  resumed: "制作を再開",
+  pause_requested: "制作を中断",
+  trashed: "ゴミ箱へ移動",
+  restored: "ゴミ箱から復元",
+  youtube_draft: "YouTube投稿の下書きを保存",
+  youtube_queued: "YouTube投稿を受付",
+  youtube_uploaded: "YouTubeへ送信",
+  youtube_linked: "YouTube動画を登録",
+  youtube_privacy: "YouTubeの公開範囲を更新",
+  youtube_captions: "YouTube字幕を追加",
+  youtube_thumbnail: "YouTubeサムネイルを更新",
+  youtube_cancelled: "YouTube投稿を中断",
+  youtube_retried: "YouTube投稿を再試行",
+  captioned_copy: "投稿用の字幕入り動画を書き出し",
+  thumbnail_saved: "サムネイル候補を保存",
+  thumbnail_selected: "サムネイル候補を選択",
+  placement_changed: "テーマ掲載を更新",
+  placement_removed: "テーマ掲載を解除",
+};
+
+function libraryActivityLabel(activity) {
+  const label = operationLabels[activity?.kind];
+  const lang = {ja: "日本語", en: "英語", both: "日英"}[activity?.lang];
+  return label && lang ? lang + " · " + label : label || "案件を作成";
+}
+
 function libraryScore(rating) {
   const score = node("span", rating ? "★ " + rating : "—", "library-score");
   score.title = rating ? "評価 " + rating + " / 7" : "未評価";
@@ -146,16 +181,19 @@ function drawProductionLibrary() {
     let order = 0;
     if (sort === "rating") order = (right.rating || 0) - (left.rating || 0);
     if (sort === "theme") order = left.themeTitle.localeCompare(right.themeTitle, "ja");
-    if (sort === "updated") order = millis(right.updated) - millis(left.updated);
+    if (sort === "updated") order = millis(right.activity?.at || right.created) - millis(left.activity?.at || left.created);
     return order || millis(right.created) - millis(left.created);
   });
-  const dateLabel = sort === "updated" ? "更新" : "作成";
-  $("library-date-heading").textContent = dateLabel;
+  for (const field of ["created", "updated"]) {
+    const heading = $("library-" + field + "-heading");
+    if (sort === field) heading.setAttribute("aria-sort", "descending");
+    else heading.removeAttribute("aria-sort");
+  }
   $("library-count").textContent = visible.length + "件 / " + cases.length + "件";
   rows.replaceChildren();
   if (!visible.length) {
     const cell = rows.insertRow().insertCell();
-    cell.colSpan = 6;
+    cell.colSpan = 7;
     cell.className = "library-empty";
     cell.textContent = "該当する案件はありません。";
     return;
@@ -189,7 +227,14 @@ function drawProductionLibrary() {
     libraryCell(row, "評価").append(libraryScore(item.rating));
     libraryCell(row, "YouTube").append(libraryStatuses(item.id, youtube, "YouTube"));
     libraryCell(row, "テーマ掲載").append(libraryStatuses(item.id, placements, "テーマ掲載"));
-    libraryCell(row, dateLabel).textContent = when(sort === "updated" ? item.updated : item.created);
+    const created = libraryCell(row, "作成日時");
+    created.className = "library-created";
+    created.textContent = when(item.created);
+    const activity = libraryCell(row, "更新日時・直近の操作");
+    activity.className = "library-activity";
+    const date = node("time", when(item.activity?.at || item.created));
+    date.dateTime = item.activity?.at || item.created || "";
+    activity.append(date, node("small", libraryActivityLabel(item.activity)));
   }
 }
 async function openProductionLibrary(trash, version) {

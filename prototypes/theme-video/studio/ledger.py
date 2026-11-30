@@ -13,6 +13,7 @@ from time import monotonic
 import uuid
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+import case_activity
 import case_library
 import idea_store
 from author_files import plain_path
@@ -297,6 +298,7 @@ class Ledger:
             """)
             db.execute("BEGIN IMMEDIATE")
             case_library.migrate(db)
+            db.execute(case_activity.SCHEMA)
             if "kind" not in {r["name"] for r in db.execute("PRAGMA table_info(reviews)")}:
                 db.execute("ALTER TABLE reviews ADD COLUMN kind TEXT NOT NULL DEFAULT 'adopted'")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(runs)")}
@@ -310,6 +312,8 @@ class Ledger:
                 db.execute("ALTER TABLE runs ADD COLUMN editorial_origin TEXT REFERENCES runs(id)")
             if "active_seconds" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN active_seconds REAL")
+            if "revision_base" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN revision_base TEXT REFERENCES runs(id)")
             # A process exit loses the unfinished monotonic interval. A completed
             # edition may still have a wall-clock estimate after its run resumes.
             db.execute("""UPDATE runs SET status='interrupted',progress='停止した工程から再開できます',
@@ -454,6 +458,7 @@ class Ledger:
             return existing
         lang = data.get("lang")
         parent = data.get("parent")
+        revise_edition = data.get("reviseEdition", False)
         production_mode = data.get("productionMode", CODEX_FILM)
         language = data.get("language", "ja" if production_mode == CODEX_FILM else "both")
         if production_mode not in (CODEX_FILM, DIRECTED_FILM, "boards-v1"):
@@ -462,6 +467,9 @@ class Ledger:
             raise ValueError("制作する言語と場面の修正を分けて指定してください。")
         if parent is not None and not isinstance(parent, str):
             raise ValueError("元の試行を選んでください。")
+        if type(revise_edition) is not bool or (revise_edition and (
+                not case_id or not parent or lang or language not in LANGS or production_mode != CODEX_FILM)):
+            raise ValueError("作り直す言語と、元にする完成版を選んでください。")
         if language == "en" and not (from_video or (case_id and parent)):
             raise ValueError("英語版の元にする日本語の映像を選んでください。")
         script_first = data.get("scriptFirst", False)
@@ -478,7 +486,8 @@ class Ledger:
             raise ValueError("動画案は新しい制作案件で選択してください。")
         if lang not in (*LANGS, None) or (lang and not parent):
             raise ValueError("修正する言語と元の版を確認してください。")
-        catalog = (author_models_fn or models_fn) if (inherited_mode or production_mode) == CODEX_FILM else models_fn
+        catalog_mode = production_mode if revise_edition else inherited_mode or production_mode
+        catalog = (author_models_fn or models_fn) if catalog_mode == CODEX_FILM else models_fn
         if not lang and model not in {m["id"] for m in catalog() if m["available"]}:
             raise ValueError("選択したモデルはこの環境で利用できません。")
         if not case_id:
@@ -532,22 +541,31 @@ class Ledger:
                     raise ValueError("ショートは作者への直接依頼で制作します。")
             plan = None
             previous_japanese = None
+            revision_base = None
             editorial_origin = None
             draft_edit = False
             langs = list(LANGS) if language == "both" else [language]
             if parent:
-                row = db.execute("SELECT plan,model,langs,editions,status,editorial_origin,production_mode FROM runs WHERE id=? AND case_id=?",
-                                 (parent, case_id)).fetchone()
+                row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason
+                                    FROM runs WHERE id=? AND case_id=?""", (parent, case_id)).fetchone()
                 if not row:
                     raise ValueError("元の試行が見つかりません。")
                 editorial_origin = row["editorial_origin"]
-                if lang or (language == "en" and "productionMode" not in data):
+                if lang or (not revise_edition and language == "en" and "productionMode" not in data):
                     production_mode = row["production_mode"]
                 if language == "en" and production_mode not in (CODEX_FILM, row["production_mode"]):
                     raise ValueError("英語版は作者への直接依頼か、日本語版と同じ制作方式を選んでください。")
                 editions = json.loads(row["editions"])
-                redirect_japanese = not lang and (language == "ja" or
-                                   (language == "both" and production_mode in (DIRECTED_FILM, CODEX_FILM)))
+                if revise_edition:
+                    movie = self.folder / "cases" / case_id / parent / language / "video.mp4"
+                    if not row["plan"] or language not in editions or not movie.is_file() or not movie.stat().st_size:
+                        raise ValueError("作り直す言語の再生できる完成版を選んでください。")
+                    revision_base = parent
+                elif lang and row["revision_base"]:
+                    revision_base = row["revision_base"]
+                    reason = row["reason"] or reason
+                redirect_japanese = not revise_edition and not lang and (language == "ja" or
+                                    (language == "both" and production_mode in (DIRECTED_FILM, CODEX_FILM)))
                 if redirect_japanese and row["plan"] and "ja" in json.loads(row["langs"]):
                     original = json.loads(row["plan"])
                     comments = db.execute("""SELECT kind,reason,updated FROM reviews
@@ -560,7 +578,7 @@ class Ledger:
                         previous_japanese["direction"] = [{k: s[k] for k in (
                             "id", "picture", "medium", "sourceIds", "leadSeconds", "tailSeconds", "silentSeconds", "labels") if k in s}
                             for s in original["scenes"]]
-                if language == "en" and not (case[0] == "en" and "en" in json.loads(row["langs"])):
+                if language == "en" and not revise_edition and not (case[0] == "en" and "en" in json.loads(row["langs"])):
                     video = self.folder / "cases" / case_id / parent / "ja" / "video.mp4"
                     if not row["plan"] or "ja" not in editions or not video.is_file() or not video.stat().st_size:
                         raise ValueError("英語版の元にする、再生できる日本語の映像を選んでください。")
@@ -632,14 +650,17 @@ class Ledger:
                     model = row["model"]
             run_id = uuid.uuid4().hex
             status, progress = ("script_ready", "修正版の台本を保存しました") if draft_edit else ("queued", "順番待ち")
-            db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,previous_japanese,editorial_origin,production_mode,active_seconds)
-                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+            db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,
+                                        previous_japanese,editorial_origin,production_mode,revision_base,active_seconds)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                        (run_id, case_id, parent, model, packed(langs), reason, status, progress,
                         now, packed(plan) if plan else None, int(script_first),
-                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode))
+                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode, revision_base))
             result = {"id": case_id, "runId": run_id}
             db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
+            activity = "script_saved" if draft_edit else "script_requested" if script_first else "generation_requested"
+            case_activity.record(db, case_id, activity, langs[0] if len(langs) == 1 else "both")
         self.wake.set()
         return result
 
@@ -670,6 +691,7 @@ class Ledger:
             db.execute("INSERT INTO run_alternatives VALUES(?,?,?,?,?)",
                        (new_run, run_id, fingerprint, packed(proposal), packed({"inheritedFromRun": run_id, "rounds": rounds})))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
+            case_activity.record(db, case_id, "alternative")
         self.wake.set()
         return {"id": case_id, "runId": new_run}
 
@@ -707,21 +729,25 @@ class Ledger:
                 if merged != saved:
                     folder.mkdir(parents=True, exist_ok=True)
                     _save_json(path, {"urls": merged})
-            db.execute("""UPDATE runs SET status='queued',progress='再開待ち',error=NULL,pause_requested=0,
+            resumed = db.execute("""UPDATE runs SET status='queued',progress='再開待ち',error=NULL,pause_requested=0,
                         script_first=CASE WHEN status='script_ready' THEN 0 ELSE script_first END
                         WHERE id=? AND status IN ('failed','interrupted','needs_revision','needs_material','script_ready')""", (run_id,))
+            if resumed.rowcount:
+                case_activity.record(db, case_id, "generation_requested" if row["status"] == "script_ready" else "resumed")
         self.wake.set()
 
     def pause(self, case_id, run):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT status FROM runs WHERE id=? AND case_id=?", (run, case_id)).fetchone()
+            row = db.execute("SELECT status,pause_requested FROM runs WHERE id=? AND case_id=?", (run, case_id)).fetchone()
             if not row:
                 raise KeyError(run)
             if row["status"] == "queued":
                 db.execute("UPDATE runs SET status='interrupted',progress='待機中に中断しました' WHERE id=?", (run,))
-            elif row["status"] == "running":
+                case_activity.record(db, case_id, "pause_requested")
+            elif row["status"] == "running" and not row["pause_requested"]:
                 db.execute("UPDATE runs SET pause_requested=1,progress='次の工程で中断します' WHERE id=?", (run,))
+                case_activity.record(db, case_id, "pause_requested")
 
     def review(self, case_id, data, kind):
         lang, run, reason = required(data, "lang"), required(data, "runId"), required(data, "reason", 1200)
@@ -745,6 +771,7 @@ class Ledger:
             db.execute("INSERT INTO reviews(case_id,lang,run_id,reason,updated,kind) VALUES(?,?,?,?,?,?)",
                        (case_id, lang, run, reason, now, kind))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
+            case_activity.record(db, case_id, kind, lang)
 
     def case(self, case_id):
         if case_id == REFERENCE:
@@ -821,6 +848,8 @@ class Ledger:
                         savedExcerptCount=len(excerpts),
                         editorialAlternative=proposal, chosenAlternative={**chosen, "sourceRunId": run["source_run"]} if chosen else None,
                         plan=json.loads(run["plan"]) if run["plan"] else None)
+            if run["revision_base"]:
+                item["revisionBase"] = run["revision_base"]
             if tokens:
                 item["tokenUsage"] = tokens
             if run["production_mode"] == CODEX_FILM:
@@ -856,6 +885,7 @@ class Ledger:
         return dict(id=case_id, title=title, shortSource=snap.get("shortSource"), themeTitle=snap["title"], brief=row["brief"], themeId=snap["themeId"],
                     revision=snap["revision"], ideaId=row["idea_id"], ideaCaseNumber=row["number"], ideaCaseCount=row["total"],
                     themeUrl=theme_url(snap["themeId"], snap["revision"]), created=row["created"], updated=row["updated"], reference=False,
+                    editionRevision=True,
                     models=models,
                     rating=row["rating"], trashedAt=row["trashed_at"], purgeState=row["purge_state"], purgeImpact=purge_impact,
                     thumbnail=f"/api/cases/{case_id}/thumbnail" if ready else None, completedLangs=ready,
@@ -897,11 +927,24 @@ class Ledger:
                 ORDER BY c.created DESC,c.rowid DESC""", (trashed,)).fetchall()
             items = {r["id"]: {**dict(r), "reference": False, "states": {}, "accepted": {},
                                "models": dict.fromkeys(LANGS), "completedLangs": [], "activeRuns": []} for r in rows}
+            recorded = set()
+            for activity in db.execute("SELECT case_id,occurred,kind,lang FROM case_list_activity"):
+                item = items.get(activity["case_id"])
+                if item is not None:
+                    case_activity.candidate(item, activity["occurred"], activity["kind"], activity["lang"])
+                    recorded.add(activity["case_id"])
+            for item in items.values():
+                if item["id"] not in recorded:
+                    case_activity.candidate(item, case_activity.timestamp(item["created"]), "created")
+                    case_activity.candidate(item, case_activity.timestamp(item["trashedAt"]), "trashed")
             for s in db.execute("SELECT case_id,lang,run_id FROM selections"):
                 if s["case_id"] in items:
                     items[s["case_id"]]["accepted"][s["lang"]] = s["run_id"]
-            verdicts = {(r["run_id"], r["lang"]): r["kind"]
-                        for r in db.execute("SELECT run_id,lang,kind FROM reviews ORDER BY rowid")}
+            verdicts = {}
+            for r in db.execute("SELECT case_id,run_id,lang,kind,updated FROM reviews ORDER BY rowid"):
+                verdicts[r["run_id"], r["lang"]] = r["kind"]
+                if r["case_id"] in items and r["case_id"] not in recorded:
+                    case_activity.candidate(items[r["case_id"]], case_activity.timestamp(r["updated"]), r["kind"], r["lang"])
             # Listing cases should not deserialize every plan, timing table and fixed source package.
             runs = db.execute("""SELECT r.id,r.case_id,r.model,r.created,r.active_seconds,r.status,r.progress,r.error,r.langs,
                                  r.script_first,r.production_mode,json_type(r.editions,'$.ja') ja,
@@ -919,7 +962,14 @@ class Ledger:
                                                    scriptFirst=bool(r["script_first"])))
                 folder = self.folder / "cases" / r["case_id"] / r["id"]
                 by_edition = None
+                legacy = r["case_id"] not in recorded
+                if legacy:
+                    run_time = case_activity.timestamp(r["created"])
+                    kind = "script_requested" if r["script_first"] else "generation_requested"
+                    case_activity.candidate(item, run_time, kind, langs[0] if len(langs) == 1 else "both")
                 for lang in langs:
+                    if legacy and r[lang] and run_time:
+                        case_activity.legacy_edition(item, folder / lang / "video.mp4", run_time, lang)
                     selected = collect_edition_model(item["models"], item["completedLangs"], item["accepted"], r, lang, bool(r[lang]))
                     if selected:
                         if by_edition is None:
@@ -935,6 +985,7 @@ class Ledger:
                     status = display_status(r["status"], r["error"])
                     item["states"].setdefault(lang, edition_state(status, bool(r[lang]), item["accepted"].get(lang) == r["id"], rework))
             for item in items.values():
+                item.pop("_activity_time", None)
                 item["completedLangs"] = [lang for lang in LANGS if lang in item["completedLangs"]]
                 item["thumbnail"] = f"/api/cases/{item['id']}/thumbnail" if item["completedLangs"] else None
                 for lang in LANGS:
@@ -1015,6 +1066,20 @@ class Ledger:
                 raise Paused()
             db.execute("UPDATE runs SET progress=? WHERE id=?", (str(message)[:300], run))
 
+    def _short_material(self, origin):
+        case_id, run, lang = origin["caseId"], origin["runId"], origin["language"]
+        movie = self.media(case_id, run, lang, "video.mp4")
+        subtitles = self.media(case_id, run, lang, "subtitles.srt")
+        if not movie.is_file() or not subtitles.is_file():
+            raise FileNotFoundError("ショートの元作品または字幕を開けません。")
+        if case_id == REFERENCE:
+            return movie, subtitles, self.reference["runs"][0]["plan"], PILOT / "figures"
+        with self.db() as db:
+            source = db.execute("SELECT plan FROM runs WHERE id=? AND case_id=?", (run, case_id)).fetchone()
+        if not source or not source["plan"]:
+            raise KeyError(run)
+        return movie, subtitles, json.loads(source["plan"]), movie.parent.parent / "author" / lang / "project"
+
     def _produce_codex(self, row, folder, snap, produce):
         run, case_id = row["id"], row["case_id"]
         langs, editions = json.loads(row["langs"]), json.loads(row["editions"])
@@ -1029,21 +1094,23 @@ class Ledger:
             brief += "\n今回の試行で重視する点\n" + row["reason"]
         if row["previous_japanese"]:
             snap["previousJapanese"] = json.loads(row["previous_japanese"])
+        revision_base = row["revision_base"]
         parent_folder, parent_plan = None, None
+        parent_has_japanese = False
         if row["parent"]:
-            source_id = row["parent"]
-            if langs == ["en"] and (plan or {}).get("japaneseMasterRunId"):
-                # An edited English script may itself be the child of a draft.
-                # Hand the author the Japanese film originally chosen in the desk.
+            source_id = revision_base or row["parent"]
+            if not revision_base and langs == ["en"] and (plan or {}).get("japaneseMasterRunId"):
+                # English draft edits keep the Japanese film originally chosen in the desk.
                 source_id = plan["japaneseMasterRunId"]
             with self.db() as db:
-                source = db.execute("SELECT plan FROM runs WHERE id=? AND case_id=?",
+                source = db.execute("SELECT plan,editions FROM runs WHERE id=? AND case_id=?",
                                     (source_id, case_id)).fetchone()
             if source and source["plan"]:
                 parent_folder = folder.parent / source_id
                 parent_plan = json.loads(source["plan"])
+                parent_has_japanese = "ja" in json.loads(source["editions"])
             if not row["proposal"]:
-                report = material_research(folder.parent / row["parent"]) or {}
+                report = material_research(folder.parent / source_id) or {}
                 snap = _supplement(snap, report.get("rounds", []))
         def progress(note):
             self.progress(run, note)
@@ -1056,25 +1123,30 @@ class Ledger:
             source_folder, source_plan = parent_folder, parent_plan
             if lang == "en" and "ja" in langs:
                 source_folder, source_plan = folder, plan
+            request = dict(snap)
+            if revision_base:
+                if not source_folder or not (source_folder / lang / "video.mp4").is_file():
+                    raise ValueError("作り直しの元に選んだ完成版を開けません。")
+                request["editionWork"] = {"kind": "revision", "runId": revision_base, "language": lang,
+                                          "title": source_plan.get("titles", {}).get(lang)}
+            elif lang == "en" and (source_folder == folder or parent_has_japanese):
+                request["editionWork"] = {"kind": "adaptation", "runId": source_folder.name, "language": "ja",
+                                          "title": (source_plan or {}).get("titles", {}).get("ja")}
             extra = {}
             original = snap.get("shortSource")
             if original:
-                cid, rid, audio = original["caseId"], original["runId"], original["language"]
-                movie = self.media(cid, rid, audio, "video.mp4")
-                subtitles = self.media(cid, rid, audio, "subtitles.srt")
-                if cid == REFERENCE:
-                    source_script = self.reference["runs"][0]["plan"]
-                    project = PILOT / "figures"
-                else:
-                    with self.db() as db:
-                        source_script = json.loads(db.execute("SELECT plan FROM runs WHERE id=? AND case_id=?",
-                                                              (rid, cid)).fetchone()[0])
-                    project = movie.parent.parent / "author" / audio / "project"
-                extra["original_material"] = (movie, subtitles, source_script, project)
-            plan = produce(snap, brief, row["model"], folder, lang, draft=draft, plan=plan,
+                try:
+                    extra["original_material"] = self._short_material(original)
+                except (KeyError, FileNotFoundError):
+                    if not request.get("editionWork"):
+                        raise
+            plan = produce(request, brief, row["model"], folder, lang, draft=draft, plan=plan,
                            parent_folder=source_folder, parent_plan=source_plan, progress=progress, **extra)
-            if langs == ["en"] and not plan.get("japaneseMasterRunId") and not (original and original["language"] == "en"):
-                plan["japaneseMasterRunId"] = (parent_plan or {}).get("japaneseMasterRunId") or row["parent"]
+            if langs == ["en"]:
+                if request.get("editionWork", {}).get("kind") == "adaptation":
+                    plan["japaneseMasterRunId"] = source_folder.name
+                elif parent_has_japanese and not plan.get("japaneseMasterRunId"):
+                    plan["japaneseMasterRunId"] = parent_folder.name
             if draft:
                 if not (plan or {}).get("authorDraft", {}).get(lang):
                     raise ValueError("確認用の台本を読み込めませんでした。")
@@ -1090,6 +1162,7 @@ class Ledger:
                     editions[lang]["youtubeTags"] = youtube_tags
             with self.db() as db:
                 db.execute("UPDATE runs SET plan=?,editions=? WHERE id=?", (packed(plan), packed(editions), run))
+                case_activity.record(db, case_id, "script_saved" if draft else "edition_ready", lang)
         status, note = ("script_ready", "台本を確認できます") if draft else ("done", "書き出し完了")
         with self.db() as db:
             db.execute("UPDATE runs SET status=?,progress=?,error=NULL,pause_requested=0 WHERE id=?", (status, note, run))
@@ -1172,6 +1245,7 @@ class Ledger:
                         db.execute("""UPDATE runs SET plan=?,status='script_ready',progress=?,pause_requested=0
                                    WHERE id=?""", (packed(plan), note, run))
                         db.execute("UPDATE cases SET updated=? WHERE id=?", (clock(), case_id))
+                        case_activity.record(db, case_id, "script_saved", langs[0] if len(langs) == 1 else "both")
                         return True
                     db.execute("UPDATE runs SET plan=? WHERE id=?", (packed(plan), run))
             editions = json.loads(row["editions"])
@@ -1192,6 +1266,7 @@ class Ledger:
                 editions[lang] = {"timings": timings}
                 with self.db() as db:
                     db.execute("UPDATE runs SET editions=? WHERE id=?", (packed(editions), run))
+                    case_activity.record(db, case_id, "edition_ready", lang)
             status, msg, error = "done", "書き出し完了", None
         except Paused:
             status, msg, error = "interrupted", "保存した工程から再開できます", None

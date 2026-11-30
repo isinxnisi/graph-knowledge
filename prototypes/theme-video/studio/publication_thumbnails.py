@@ -14,6 +14,7 @@ import threading
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat, UnidentifiedImageError
 
 from author_files import plain_path, read_text
+from case_activity import record
 from case_library import require_active
 from direct_production import movie_duration
 
@@ -246,15 +247,16 @@ class PublicationThumbnails:
         duration = _duration(movie, signature)
         folder = movie.parent / FOLDER
         if action == "select":
-            with self.ledger.library_file_lock:
-                with self.ledger.db() as db:
-                    require_active(db, case)
+            with self.ledger.library_file_lock, self.ledger.db() as db:
+                require_active(db, case)
                 state = _state(self.ledger, folder)
                 chosen = command.get("candidateId")
                 if not any(item["id"] == chosen for item in state["candidates"]):
                     raise ValueError("保存済みのサムネイル候補を選んでください。")
-                state["selectedId"] = chosen
-                _save(self.ledger, folder, state)
+                if state["selectedId"] != chosen:
+                    state["selectedId"] = chosen
+                    _save(self.ledger, folder, state)
+                    record(db, case, "thumbnail_selected", language)
             return self._listing(case, run, language, state, duration)
 
         title = command.get("title", "")
@@ -275,9 +277,8 @@ class PublicationThumbnails:
             if not frames:
                 raise ValueError("選んだ時刻の画面を取得できません。別の時刻を選んでください。")
             created = [_candidate(time, frame, title, language) for time, frame in _distinct(frames)]
-            with self.ledger.library_file_lock:
-                with self.ledger.db() as db:
-                    require_active(db, case)
+            with self.ledger.library_file_lock, self.ledger.db() as db:
+                require_active(db, case)
                 if _signature(_source(self.ledger, case, run, language)) != signature:
                     raise ValueError("映像が更新されました。試写を開き直してください。")
                 state = _state(self.ledger, folder)
@@ -289,6 +290,7 @@ class PublicationThumbnails:
                 if selected:
                     state["candidates"].insert(0, items[selected])
                 _save(self.ledger, folder, state, created)
+                record(db, case, "thumbnail_saved", language)
             return self._listing(case, run, language, state, duration)
         finally:
             self.generation.release()

@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from author_files import plain_path, read_text
+from case_activity import record
 from case_library import require_active
 from direct_production import captions, movie_duration
 
@@ -117,6 +118,8 @@ class PublicationCaptions:
         with self.ledger.db() as db:
             db.execute("UPDATE publication_captions SET status=?,error=? WHERE case_id=? AND run_id=? AND lang=?",
                        (status,error,*row))
+            if status == "ready":
+                record(db, row["case_id"], "captioned_copy", row["lang"])
         return True
 
     def run_worker(self):

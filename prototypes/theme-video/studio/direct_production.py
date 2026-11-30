@@ -149,14 +149,14 @@ def _youtube_tags(work):
     return tags
 
 
-def _parent_material(work, parent_folder, parent_plan, lang, *, japanese_master=False):
+def _parent_material(work, parent_folder, parent_plan, lang, *, source_language=None):
     if not parent_folder or not parent_plan:
         return
     ref = work / "previous"
     own_project = work / "project"
     parent_folder = Path(parent_folder)
-    # Prefer the edited language's source if present, fall back to the Japanese master.
-    for origin in (["ja"] if japanese_master else dict.fromkeys((lang, "ja"))):
+    # A selected edition governs which project is copied, even if the trial has both languages.
+    for origin in ([source_language] if source_language else dict.fromkeys((lang, "ja"))):
         movie = parent_folder / origin / "video.mp4"
         if movie.exists():
             ref.mkdir(exist_ok=True)
@@ -190,6 +190,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
     model, effort = _selected_model(model_selection, author=True)
     saved = work.parent / (lang + ("-draft.json" if draft else "-delivery.json"))
     approved = (plan or {}).get("authorDraft", {}).get(lang)
+    edition_work = snapshot.get("editionWork", {})
     key = request_digest([snapshot, brief, model, effort, draft, lang, approved, str(parent_folder or "")])
     mark = json.loads(saved.read_bytes()) if saved.exists() else {}
     local_plan = deepcopy(plan or (parent_plan if lang == "en" else None) or {})
@@ -212,7 +213,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                 _save_json(original / "edition.json", script)
                 if project.is_dir():
                     copy_project(project.parent, project, original / "project")
-            _parent_material(incoming, parent_folder, parent_plan, lang, japanese_master=parent_folder == folder)
+            _parent_material(incoming, parent_folder, parent_plan, lang, source_language=edition_work.get("language"))
             (incoming / "project").mkdir(exist_ok=True)
             (incoming / "output").mkdir()
             shutil.copyfile(ROOT / "author_say.py", incoming / "say.py")
@@ -233,14 +234,20 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             with tempfile.TemporaryDirectory(dir=author, prefix=".master-") as temporary:
                 master = Path(temporary) / "edition"
                 master.mkdir()
-                _parent_material(master, folder, parent_plan, lang, japanese_master=True)
+                _parent_material(master, folder, parent_plan, lang, source_language="ja")
                 master.rename(work / "japanese-master")
         if approved:
             with tempfile.NamedTemporaryFile(dir=work, delete=False) as f:
                 f.write(approved.encode("utf-8"))
             Path(f.name).replace(work / "approved-draft.md")
-        assignment = (f"『{snapshot['shortSource']['title']}』から、縦画面で初めて観る人のためにショートを新しく演出してください。"
-                      if snapshot.get("shortSource") else f"「{snapshot['title']}」から、Plunodeの一本をお願いします。")
+        if edition_work.get("kind") == "revision":
+            assignment = "選ばれた同じ言語の完成版を出発点に、指定された修正を施した新しい版をお願いします。"
+        elif edition_work.get("kind") == "adaptation":
+            assignment = "選ばれた日本語版の面白さを引き継ぎ、英語の観客に届く一本にしてください。"
+        elif snapshot.get("shortSource"):
+            assignment = f"『{snapshot['shortSource']['title']}』から、縦画面で初めて観る人のためにショートを新しく演出してください。"
+        else:
+            assignment = f"「{snapshot['title']}」から、Plunodeの一本をお願いします。"
         prompt = (assignment +
                   "今回の依頼はBRIEF.mdにあります。作り方はお任せします。\n\n"
                   "再編集できるソース・自分の素材はproject/に残してください。"
@@ -271,7 +278,10 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
         plain_path(work, output, directory=True)
         title_file = output / "title.txt"
         title = read_text(work, title_file, 16384).strip() if title_file.exists() else ""
-        title = title or local_plan.get("titles", {}).get(lang) or snapshot["title"]
+        title = title or local_plan.get("titles", {}).get(lang)
+        if not title and edition_work.get("kind") == "revision":
+            title = edition_work.get("title")
+        title = title or snapshot["title"]
         local_plan.setdefault("titles", {})[lang] = title
         local_plan.setdefault("scenes", [])
         local_plan.setdefault("sources", [])

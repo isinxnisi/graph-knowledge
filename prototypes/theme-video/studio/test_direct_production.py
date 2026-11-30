@@ -69,6 +69,93 @@ class DirectProductionTest(unittest.TestCase):
         self.assertNotIn("youtubeTags", child["runs"][0]["editions"]["en"])
         self.assertTrue(desk.media(job["id"], job["runId"], "en", "video.mp4").is_file())
 
+    def test_english_short_adapts_the_selected_japanese_cut_then_revises_its_own_edition(self):
+        desk = Ledger(self.root)
+        catalog = lambda: [{"id": "fixture", "available": True}]
+        models = {"model": "fixture"}
+        origin = desk.reference
+        master = desk.submit_short(origin["id"], {**models, "parent": origin["runs"][0]["id"],
+                                   "language": "ja", "requestId": "short-ja"}, catalog)
+        case = master["id"]
+        trials = self.root / "cases" / case
+
+        def submit(key, base, **fields):
+            return desk.submit("runs", {**models, "requestId": key, "parent": base, **fields},
+                               lambda *_: self.snap, catalog, case)["runId"]
+
+        def deliver(work, contents):
+            (work / "project/staging.txt").write_text(contents)
+            (work / "output/video.mp4").write_bytes(contents.encode())
+            (work / "output/subtitles.srt").write_bytes(b"")
+            return {}
+
+        def japanese(work, prompt, *_):
+            self.assertIn("ショートを新しく演出", prompt)
+            return deliver(work, "Japanese edit")
+
+        def adaptation(work, prompt, *_):
+            self.assertEqual((work / "previous/ja.mp4").read_bytes(), b"Japanese edit")
+            self.assertFalse((work / "previous/en.mp4").exists())
+            self.assertEqual((work / "project/staging.txt").read_text(), "Japanese edit")
+            self.assertIn("選ばれた日本語版", prompt)
+            brief = (work / "BRIEF.md").read_text(encoding="utf-8")
+            self.assertNotIn("縦画面で初めて出会う人に届ける新作", brief)
+            self.assertIn("被写体のデザイン", brief)
+            return deliver(work, "English edit")
+
+        def revise(work, prompt, *_):
+            commission = json.loads((work / "inputs/request.json").read_bytes())
+            self.assertEqual(commission["editionWork"]["runId"], english)
+            self.assertEqual((work / "previous/en.mp4").read_bytes(), b"English edit")
+            self.assertFalse((work / "previous/ja.mp4").exists())
+            self.assertEqual((work / "project/staging.txt").read_text(), "English edit")
+            self.assertIn("同じ言語の完成版", prompt)
+            brief = (work / "BRIEF.md").read_text(encoding="utf-8")
+            self.assertIn("プルートゥの絵だけ直す", brief)
+            self.assertNotIn("選ばれた日本語版から英語版を作ります", brief)
+            if "台本確認まで" in prompt:
+                (work / "output/draft.md").write_text("A clue in the picture.")
+                return {}
+            self.assertIn("Keep the opening.", (work / "approved-draft.md").read_text())
+            return deliver(work, "Revised English edit")
+
+        def process(author):
+            with patch("direct_runtime.run_author", side_effect=author):
+                self.assertTrue(desk.process_next(None, None, produce=production.produce))
+            run = desk.case(case)["runs"][0]
+            self.assertNotEqual(run["status"], "failed", run["error"])
+            return run
+
+        with patch("direct_production.movie_duration", return_value=1), patch(
+                "direct_production._contact_sheet", side_effect=lambda _movie, _duration, out: out.write_bytes(b"PNG")):
+            jp = process(japanese)
+            wrong_project = trials / jp["id"] / "author/en/project"
+            wrong_project.mkdir(parents=True)
+            (wrong_project / "staging.txt").write_text("Wrong starting edit")
+            with self.assertRaisesRegex(ValueError, "作り直す言語"):
+                submit("wrong-language", jp["id"], language="en", reviseEdition=True)
+            english = submit("adapt", jp["id"], language="en")
+            with patch.object(desk, "_short_material", side_effect=FileNotFoundError):
+                en = process(adaptation)
+            self.assertEqual(en["plan"]["japaneseMasterRunId"], jp["id"])
+            with self.assertRaisesRegex(ValueError, "再生できる日本語"):
+                submit("wrong-adaptation", english, language="en")
+            revision = submit("revise", english, language="en", reviseEdition=True, scriptFirst=True,
+                              reason="プルートゥの絵だけ直す")
+            draft = process(revise)
+            self.assertEqual(draft["revisionBase"], english)
+            edited = submit("edit-draft", revision, lang="en", draftText="Keep the opening.", reason="台本を手直し")
+            desk.resume(case, edited)
+            desk = Ledger(self.root)
+            result = process(revise)
+
+        self.assertEqual(result["id"], edited)
+        self.assertEqual(result["revisionBase"], english)
+        self.assertEqual(result["plan"]["japaneseMasterRunId"], jp["id"])
+        self.assertEqual(list(result["editions"]), ["en"])
+        self.assertEqual(desk.media(case, english, "en", "video.mp4").read_bytes(), b"English edit")
+        self.assertEqual(desk.media(case, jp["id"], "ja", "video.mp4").read_bytes(), b"Japanese edit")
+
     def test_direct_job_checks_its_own_cli_catalog(self):
         desk = Ledger(self.root)
         model = "gpt-6.2-sol@ultra"

@@ -11,6 +11,7 @@ import tempfile
 from PIL import Image, UnidentifiedImageError
 
 from author_files import plain_path
+from case_activity import record
 
 
 def migrate(db):
@@ -178,8 +179,10 @@ def update(desk, case_id, data, now):
                 if reasons:
                     raise ValueError(" ".join(reasons))
                 db.execute("UPDATE cases SET trashed_at=?,updated=? WHERE id=?", (now, now, case_id))
+                record(db, case_id, "trashed")
             elif action == "restore" and item["trashedAt"]:
                 db.execute("UPDATE cases SET trashed_at=NULL,updated=? WHERE id=?", (now, case_id))
+                record(db, case_id, "restored")
         else:
             raise ValueError("案件の操作を確認してください。完全削除には明示的な確認が必要です。")
         if action != "purge":

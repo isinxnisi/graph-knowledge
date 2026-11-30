@@ -3,8 +3,17 @@ import json
 import os
 from pathlib import Path
 
+from case_activity import record
+
 ORIGINS = {"beta": "https://graph-beta.isinxnisi.com", "production": "https://plunode.net"}
 API = "/api/site-operations/theme-media"
+
+
+def placement_rows(slots):
+    return {(slot["id"], lang, edition["videoId"]): json.dumps(
+        [index, slot.get("format"), slot.get("positions")], sort_keys=True)
+        for index, slot in enumerate(slots) if slot["kind"] == "video"
+        for lang, edition in slot["editions"].items()}
 
 
 class PlacementProblem(RuntimeError):
@@ -22,6 +31,8 @@ class ThemePlacement:
                 environment TEXT NOT NULL, theme_id TEXT NOT NULL, revision INTEGER NOT NULL, video_id TEXT NOT NULL,
                 slot_id TEXT NOT NULL, lang TEXT NOT NULL, PRIMARY KEY(environment, theme_id, revision, slot_id, lang)
             )""")
+            if "projection" not in {row["name"] for row in db.execute("PRAGMA table_info(video_placements)")}:
+                db.execute("ALTER TABLE video_placements ADD COLUMN projection TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS video_placements_id ON video_placements(video_id)")
 
     def token(self, environment):
@@ -88,14 +99,40 @@ class ThemePlacement:
 
     def remember(self, env, theme, revision, slots):
         # Update the local index only from the version read back from the site.
-        rows = [(env, theme, revision, edition["videoId"], slot["id"], lang)
-                for slot in slots if slot["kind"] == "video"
-                for lang, edition in slot["editions"].items()]
+        rows = [(env, theme, revision, video, slot, lang, projection)
+                for (slot, lang, video), projection in placement_rows(slots).items()]
         with self.ledger.db() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM video_placements WHERE environment=? AND theme_id=? AND revision=?",
                        (env, theme, revision))
-            db.executemany("INSERT INTO video_placements VALUES (?,?,?,?,?,?)", rows)
+            db.executemany("""INSERT INTO video_placements(environment,theme_id,revision,video_id,slot_id,lang,projection)
+                              VALUES (?,?,?,?,?,?,?)""", rows)
+
+    def record_save(self, env, command):
+        after = placement_rows(command["slots"])
+        with self.ledger.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            before = {(row["slot_id"], row["lang"], row["video_id"]): row["projection"]
+                      for row in db.execute("""SELECT slot_id,lang,video_id,projection FROM video_placements
+                        WHERE environment=? AND theme_id=? AND revision=?""",
+                        (env, command["themeId"], command["revision"]))}
+            changes = set()
+            for key in before.keys() | after.keys():
+                if key not in before or key not in after or before[key] != after[key]:
+                    _, lang, video = key
+                    changes.add((lang, video))
+            if not changes or not db.execute("SELECT 1 FROM sqlite_master WHERE name='youtube_jobs'").fetchone():
+                return
+            still_placed = {(lang, video) for _, lang, video in after}
+            affected = {}
+            for lang, video in changes:
+                job = db.execute("SELECT case_id FROM youtube_jobs WHERE video_id=? AND lang=?", (video, lang)).fetchone()
+                if job:
+                    affected.setdefault(job["case_id"], []).append((lang, (lang, video) in still_placed))
+            for case_id, actions in affected.items():
+                langs = {lang for lang, _ in actions}
+                kind = "placement_changed" if any(placed for _, placed in actions) else "placement_removed"
+                record(db, case_id, kind, langs.pop() if len(langs) == 1 else "both")
 
     def search(self, env, text):
         return self.call(env, query={"q": text})
@@ -111,6 +148,8 @@ class ThemePlacement:
         result = self.call(env, command=command)
         if command["action"] == "save":
             try:
+                if result.get("generation") and not result.get("replayed"):
+                    self.record_save(env, command)
                 return self.read(env, command["themeId"], command["revision"])
             except (RuntimeError, ValueError, OSError) as exc:
                 raise RuntimeError("掲載先は保存を受け付けました。掲載設定を読み直して現在の表示を確認してください。") from exc

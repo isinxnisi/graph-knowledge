@@ -13,6 +13,7 @@ import uuid
 from urllib.parse import quote
 
 from author_files import plain_path, read_text
+from case_activity import record
 from case_library import require_active
 from publication_thumbnails import candidate_path
 from youtube_account import ChannelAccounts, WindowsSecrets, language
@@ -254,7 +255,11 @@ class YouTubePublication(ChannelAccounts):
             edition = json.loads(row["editions"])[lang]
             value = metadata_defaults(value, suggested_tags(value.get("title"), theme_title, edition.get("youtubeTags")))
             value.pop("suggestedTags", None)
-            db.execute("INSERT OR REPLACE INTO youtube_drafts VALUES(?,?,?,?)", (case_id,run,lang,json.dumps(value)))
+            saved = db.execute("""INSERT INTO youtube_drafts VALUES(?,?,?,?)
+                ON CONFLICT(case_id,run_id,lang) DO UPDATE SET metadata=excluded.metadata
+                WHERE youtube_drafts.metadata<>excluded.metadata""", (case_id,run,lang,json.dumps(value, sort_keys=True)))
+            if saved.rowcount:
+                record(db, case_id, "youtube_draft", lang)
         return value
 
     @staticmethod
@@ -313,6 +318,7 @@ class YouTubePublication(ChannelAccounts):
             db.execute("""INSERT INTO youtube_jobs(id,case_id,run_id,lang,channel_id,source,variant,file_sha,size,mtime,metadata,
                        status,updated,due,request_key) VALUES(?,?,?,?,?,'upload',?,?,?,?,?,'queued',?,?,?)""",
                        (job,case_id,run,lang,channel,variant,sha,size,mtime,json.dumps(values),now,now,key))
+            record(db, case_id, "youtube_queued", lang, at=now)
             result = public_job(db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job,)).fetchone())
         self.wake.set()
         return result
@@ -341,6 +347,7 @@ class YouTubePublication(ChannelAccounts):
                        privacy,embeddable,checked_at,updated,due,error,request_key) VALUES(?,?,?,?,?,'existing','{}',?,?,?,?,?,?,?,?,?)""",
                        (job,case_id,run,lang,channel,facts["status"],ident,facts["privacy"],facts["embeddable"],now,now,
                         now + (30 if facts["status"] == "processing" else DAY),facts["error"],"existing:"+ident))
+            record(db, case_id, "youtube_linked", lang, at=now)
             return public_job(db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job,)).fetchone())
 
     def action(self, job_id, action, data):
@@ -358,6 +365,7 @@ class YouTubePublication(ChannelAccounts):
                     raise ValueError("最終送信の可能性があるため、先にYouTubeで動画を照合してください。")
                 db.execute("""UPDATE youtube_jobs SET status='failed',session=NULL,offset=0,due=NULL,action_kind=NULL,
                            action_data=NULL,updated=?,error='運営者が送信を中断しました。再試行できます。' WHERE id=?""", (now,job_id))
+                record(db, row["case_id"], "youtube_cancelled", row["lang"], at=now)
                 return public_job(db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job_id,)).fetchone())
             account = self._target(db,row["lang"],row["channel_id"])
             payload = {}
@@ -369,6 +377,7 @@ class YouTubePublication(ChannelAccounts):
                 else:
                     state = "processing" if row["video_id"] else ("uploading" if row["session"] else "queued")
                     db.execute("UPDATE youtube_jobs SET status=?,due=?,error=NULL,failures=0 WHERE id=?", (state,now,job_id))
+                record(db, row["case_id"], "youtube_retried", row["lang"], at=now)
             elif action in ("sync","privacy","captions","thumbnail","reconcile"):
                 if row["action_kind"]:
                     raise ValueError("前の操作の処理または再試行が完了してから選んでください。")
@@ -409,7 +418,7 @@ class YouTubePublication(ChannelAccounts):
         self.wake.set()
         return result
 
-    def _update(self, row, *, release=True, **fields):
+    def _update(self, row, *, release=True, activity=None, **fields):
         if release:
             fields.update(lease=None, lease_until=0)
         fields["updated"] = time.time()
@@ -419,6 +428,8 @@ class YouTubePublication(ChannelAccounts):
                                 (*fields.values(),row["id"],row["lease"]))
             if not cursor.rowcount:
                 raise ValueError("処理の担当が切り替わりました。送信状態を再確認してください。")
+            if activity:
+                record(db, row["case_id"], activity, row["lang"], at=fields["updated"])
 
     def _next(self):
         now = time.time()
@@ -521,7 +532,7 @@ class YouTubePublication(ChannelAccounts):
             self._uncertain(row)
             return
         self._update(row,video_id=video_id(ident),offset=size,session=None,status="processing",due=time.time(),
-                     failures=0,error=None)
+                     failures=0,error=None,activity="youtube_uploaded")
         self._verified_files.pop(row["id"],None)
 
     def _uncertain(self, row):
@@ -539,12 +550,14 @@ class YouTubePublication(ChannelAccounts):
         check_video(resource,ident,row["channel_id"],row["lang"],
                     confirm_language=action != "reconcile" or payload.get("confirmLanguage") is True)
         updates = {}
+        activity = "youtube_linked" if action == "reconcile" else None
         if action == "privacy" and resource["status"].get("privacyStatus") != payload["privacy"]:
             self.api.change_privacy(token,resource,payload["privacy"])
             resource = self.api.video(token,ident)
             check_video(resource,ident,row["channel_id"],row["lang"])
             if resource["status"].get("privacyStatus") != payload["privacy"]:
                 raise ValueError("YouTubeで公開範囲の変更を確認できません。状態を再取得してください。")
+            activity = "youtube_privacy"
         if action == "captions":
             path = self._medium(row["case_id"],row["run_id"],row["lang"],"subtitles.srt")
             if path.stat().st_size > 8_000_000:
@@ -554,6 +567,7 @@ class YouTubePublication(ChannelAccounts):
                 raise ValueError("字幕ファイルが更新されました。現在の字幕を確認して登録し直してください。")
             self.api.captions(token,ident,row["lang"],data)
             updates["captions"] = "done"
+            activity = "youtube_captions"
         facts = remote_state(resource)
         if action == "thumbnail" and facts["status"] != "rejected":
             with self.ledger.db() as db:
@@ -571,8 +585,9 @@ class YouTubePublication(ChannelAccounts):
             mime, image = thumbnail_data(payload)
             self.api.thumbnail(token,ident,mime,image)
             updates["thumbnail"] = "done"
+            activity = "youtube_thumbnail"
         self._update(row,**updates,**facts,video_id=ident,session=None,action_kind=None,action_data=None,
-                     failures=0,due=time.time()+(30 if facts["status"] == "processing" else DAY))
+                     failures=0,due=time.time()+(30 if facts["status"] == "processing" else DAY),activity=activity)
 
     def run_worker(self):
         while True:

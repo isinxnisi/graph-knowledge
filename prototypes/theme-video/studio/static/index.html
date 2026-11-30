@@ -81,11 +81,11 @@
           <label>完成版<select id="library-lang"><option value="">すべて</option><option value="ja">日本語あり</option><option value="en">英語あり</option><option value="both">日英両方</option><option value="none">完成版なし</option></select></label>
           <label>評価<select id="library-rating"><option value="">すべて</option><option value="0">未評価</option><option value="7">★7</option><option value="6">★6</option><option value="5">★5</option><option value="4">★4</option><option value="3">★3</option><option value="2">★2</option><option value="1">★1</option></select></label>
           <label>配信・掲載<select id="library-publication"><option value="">すべて</option><option value="unlisted">限定公開</option><option value="public">公開</option><option value="private">非公開</option><option value="pending">送信・処理中</option><option value="published">テーマ掲載あり</option><option value="unpublished">未掲載</option></select></label>
-          <label>並び順<select id="library-sort"><option value="created">作成が新しい順</option><option value="updated">更新が新しい順</option><option value="rating">評価順</option><option value="theme">テーマ名順</option></select></label>
+          <label>並び順<select id="library-sort"><option value="created">作成日時が新しい順</option><option value="updated">更新日時が新しい順</option><option value="rating">評価順</option><option value="theme">テーマ名順</option></select></label>
         </form>
         <div class="library-summary"><p id="library-count" class="library-count" role="status"></p><button id="library-refresh" type="button" class="quiet small">一覧を更新</button></div>
         <table class="library-table">
-          <thead><tr><th scope="col">作品・テーマ</th><th scope="col">モデル・生成時間・トークン</th><th scope="col">評価</th><th scope="col">YouTube</th><th scope="col">テーマ掲載</th><th id="library-date-heading" scope="col">作成</th></tr></thead>
+          <thead><tr><th scope="col">作品・テーマ</th><th scope="col">モデル・生成時間・トークン</th><th scope="col">評価</th><th scope="col">YouTube</th><th scope="col">テーマ掲載</th><th scope="col" id="library-created-heading">作成日時</th><th scope="col" id="library-updated-heading">更新日時・直近の操作</th></tr></thead>
           <tbody id="library-rows"></tbody>
         </table>
       </section>
@@ -169,7 +169,7 @@
                 <div class="monitor-caption"><span id="compare-label"></span><button type="button" class="text-link" id="align-compare">同じ場面に移動</button></div>
               </section>
             </div>
-            <div id="approval-row" class="approval-row" hidden><button type="button" id="adapt-open" class="secondary small" hidden>この日本語版から英語版を作る</button><button type="button" id="rework-toggle" class="secondary small">要修正</button><button type="button" id="adopt-toggle" class="primary small">この版を採用</button></div>
+            <div id="approval-row" class="approval-row" hidden><button type="button" id="adapt-open" class="secondary small" hidden>この日本語版から英語版を作る</button><button type="button" id="revise-edition" class="secondary small" hidden>この版から作り直す</button><button type="button" id="rework-toggle" class="secondary small">要修正</button><button type="button" id="adopt-toggle" class="primary small">この版を採用</button></div>
             <div class="inline case-publishing-actions">
               <button type="button" id="short-open" class="secondary small" hidden>この版からショートを作る</button>
               <button type="button" id="upload-open" class="secondary small" hidden>YouTube投稿</button>

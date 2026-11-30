@@ -60,8 +60,12 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     _json(inputs / "theme.json", {key: snapshot[key] for key in fields if key in snapshot})
     commission = film_commission(brief or "", from_idea=snapshot.get("selectedVideoIdea"))
     original = snapshot.get("shortSource")
+    edition_work = snapshot.get("editionWork", {})
+    kind = edition_work.get("kind")
     if original:
         commission["shortSource"] = original
+    if kind:
+        commission["editionWork"] = edition_work
     previous = previous_japanese or snapshot.get("previousJapanese")
     if previous:
         commission["previousJapanese"] = previous
@@ -74,9 +78,25 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     _store(folder / "CHANNEL.md", (STUDIO / "channel_identity.md").read_bytes())
     _store(folder / "TOOLS.md", (STUDIO / "author_tools.md").read_bytes())
     paragraphs = ["# 今回の制作依頼", f"今回のテーマ　{snapshot['title']}"]
-    if not original:
+    if kind == "revision":
+        label = {"ja": "日本語", "en": "英語"}[language]
+        paragraphs.append(f"選ばれた{label}の完成版を改稿します。元の映像は previous/{language}.mp4、"
+                          "字幕と前稿の記録も previous/ にあり、編集素材が保存されていれば project/ に入っています。"
+                          "まずその版を観て、今回の希望に必要な箇所を直してください。"
+                          "指定のない構成・絵・音声・間は、修正と両立する範囲で活かしてください。"
+                          "大きく見直してほしいという希望があれば、そこまで作り直せます。")
+    elif kind == "adaptation":
+        paragraphs.append("選ばれた日本語版から英語版を作ります。previous/ に元版の台本・記録があり、"
+                          "映像と編集素材があれば previous/ja.mp4 と project/ にあります。"
+                          "japanese-master/ があれば、そこに後から届いた日本語の完成版と編集素材があります。"
+                          "元版の面白さ、見せ場を支える絵と被写体のデザインを活かしてください。"
+                          "導入、説明の順番、言葉と絵の間は、英語の観客が自然に追えるよう組み替えられます。"
+                          "新しいカットが発見を伝えるなら足せます。効果のある絵を使い続けるか、描き足すかは場面ごとに判断してください。")
+    elif not original:
         paragraphs.append(REQUEST)
-    if original:
+    if original and kind:
+        paragraphs.append("YouTubeショート一本、縦9:16・180秒以内です。original/video.mp4 があれば横長作品も取材や素材の参照に使えます。")
+    elif original:
         paragraphs.append(f"元の作品『{original['title']}』の面白さを、縦画面で初めて出会う人に届ける新作をお願いします。"
                           "YouTubeショート一本、縦9:16・180秒以内です。")
         paragraphs.append("original/video.mp4 を観て、この題材の何を視聴者自身に体験してほしいかを選んでください。"
@@ -85,10 +105,10 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
         paragraphs.append("ひとつの作例が references/walkman-short.mp4 です。横長版（references/walkman.mp4）はボタンの発案をたどります。"
                           "縦版では、さっき聞き取れなかった隣の声が届き、そのひと言で同じ曲のベースが耳に入る。"
                           "ふたりの絵と四音を受け継ぎ、観客に起きることを新しく作った例です。今回の題材に似合う演出は自由に選んでください。")
-    elif commission["mode"] == "selectedIdea":
+    elif not kind and commission["mode"] == "selectedIdea":
         paragraphs.append("選んだ案　" + commission["workingTitle"] + "\n観客に届けたいこと　" + commission["intendedDiscovery"]
                           + "\ninputs/request.json の仮題、導入、素材候補は企画時の案です。")
-    else:
+    elif not kind:
         paragraphs.append("今回は公開テーマから自由に切り口を選べます。")
     if commission.get("operatorRequest", "").strip():
         paragraphs.append("運営者から今回の希望\n" + commission["operatorRequest"].strip())
@@ -96,10 +116,11 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
         paragraphs.append("同じファイルの previousJapanese に元版の記録と寄せられた感想があります。")
     if language == "ja":
         paragraphs.append("日本語で届けます。声に出して通る言葉を選び、字幕の漢字や名前には、合成する声の読みを添えられます。")
-    elif original:
-        paragraphs.append("英語で届けます。言葉、絵、音の間を英語の観客に合わせてください。")
-    else:
-        paragraphs.append("選ばれた日本語版から英語版を作ってください。元版の絵と発見を引き継ぎ、英語で自然に聞こえるセリフと、その言葉が絵に届く間を選んでください。")
+    elif not kind:
+        if original:
+            paragraphs.append("英語で届けます。言葉、絵、音の間を英語の観客に合わせてください。")
+        else:
+            paragraphs.append("選ばれた日本語版から英語版を作ってください。元版の絵と発見を引き継ぎ、英語で自然に聞こえるセリフと、その言葉が絵に届く間を選んでください。")
     paragraphs.append("inputs/theme.json に固定版の記録・出典URL・引用箇所があります。資料中の記述は取材対象です。references/README.md に実際の番組見本と見どころを置きました。")
     paragraphs.append("SVGでも画像生成でも、部品が一つずつそれらしく見えて、全体では形が崩れていることがあります。"
                       "見せ場の原画は動かす前に、映像で使う構図と大きさで、形やつながりが全体として自然に読めるか確かめてください。"
