@@ -168,6 +168,42 @@ function addDescriptionLinksButton(parent, description, path) {
   }, "quiet small"));
 }
 
+function addShortRelatedVideo(group, job, shortSource, themeId) {
+  const details = node("details", null, "panel");
+  details.append(node("summary", "ショートの関連動画"));
+  details.append(node("p", "YouTube Studioの「関連動画」で対象を選んで保存します。チャンネルの上級者向け機能が必要です。", "subtle"));
+  const selected = node("div", null, "placement-video-selected");
+  const select = publishingButton("関連動画の候補を選ぶ", async () => {
+    const {youtube} = await api("/api/publication/status");
+    if (!select.isConnected) return;
+    const priority = (entry) => Number(entry.caseId === shortSource.caseId) * 4
+      + Number(entry.runId === shortSource.runId) * 2 + Number(entry.themeId === themeId);
+    const candidates = youtube.filter((entry) => entry.channelId === job.channelId && entry.lang === job.lang
+      && entry.status === "ready" && /^[A-Za-z0-9_-]{11}$/.test(entry.videoId) && entry.videoId !== job.videoId
+      && ["public", "unlisted"].includes(entry.privacy))
+      .sort((left, right) => priority(right) - priority(left));
+    openVideoPicker(select, {
+      title: "ショートの関連動画の候補を選ぶ",
+      hint: "制作室で投稿・登録済みの、同じチャンネルの公開・限定公開動画です。元の作品を先頭に表示します。",
+      candidates, currentVideo: selected.dataset.videoId,
+      empty: "制作室に候補はありません。YouTube Studioでチャンネル内の動画を選べます。",
+      choose: (item) => {
+        selected.dataset.videoId = item.videoId;
+        selected.replaceChildren(placementVideoInfo(item));
+        const name = placementVideoName(item);
+        if (name) selected.append(publishingButton("動画名をコピー", async () => {
+          await navigator.clipboard.writeText(name);
+          notify("動画名をコピーしました。");
+        }, "quiet small"));
+      },
+    });
+  }, "quiet small");
+  select.setAttribute("aria-haspopup", "dialog");
+  details.append(select, selected, externalLink("https://studio.youtube.com/video/" + job.videoId + "/edit",
+    "YouTube Studioでこのショートの詳細を開く ↗"));
+  group.append(details);
+}
+
 function addYoutubeReceipt(panel, job, target, channel, openDescription) {
   const group = node("section", null, "youtube-receipt");
   const label = youtubeLabels[libraryVideoState(job)] || "確認待ち";
@@ -237,6 +273,10 @@ function addYoutubeReceipt(panel, job, target, channel, openDescription) {
     send.disabled = Boolean(job.action);
     manual.append(send);
     group.append(manual);
+  }
+  const {shortSource, themeId} = state.detail;
+  if (shortSource && job.status === "ready" && /^[A-Za-z0-9_-]{11}$/.test(job.videoId)) {
+    addShortRelatedVideo(group, job, shortSource, themeId);
   }
   panel.append(group);
 }
@@ -584,7 +624,7 @@ async function showYoutubeEdition(target) {
   form.append(actions);
   if (channel) {
     const existing = node("details", null, "panel");
-    existing.append(node("summary", "YouTube Studioで投稿済みの動画を登録"));
+    existing.append(node("summary", "YouTube Studioで投稿したこの作品を登録"));
     const input = publishInput(existing, "YouTube動画ID", "videoId");
     const confirmed = publishCheck(existing, "実際の映像と言語を確認済み", "confirmLanguage");
     existing.append(publishingButton("この版と紐づける", async () => {
@@ -658,8 +698,7 @@ function placementVideoInfo(item) {
   card.append(thumb, copy);
   return card;
 }
-function openPlacementPicker(trigger, placement, lang, currentVideo, entries, choose) {
-  const title = languageName[lang] + "の掲載作品を選ぶ";
+function openVideoPicker(trigger, {title, hint, candidates, currentVideo, empty, choose}) {
   const dialog = node("dialog", null, "placement-picker");
   dialog.setAttribute("aria-label", title);
   const body = node("div", null, "placement-picker-body");
@@ -670,12 +709,9 @@ function openPlacementPicker(trigger, placement, lang, currentVideo, entries, ch
   const results = node("div", null, "placement-picker-results");
   const status = node("small", null, "subtle");
   status.setAttribute("role", "status");
-  const hint = node("p", "YouTubeに投稿・登録済みで、埋め込みできる公開・限定公開の作品が表示されます。", "subtle");
-  body.append(header, hint, field, status, results);
+  body.append(header, node("p", hint, "subtle"), field, status, results);
   dialog.append(body);
 
-  const candidates = entries.filter((entry) => entry.lang === lang && entry.canEmbed && entry.videoId)
-    .sort((left, right) => Number(right.themeId === placement.themeId) - Number(left.themeId === placement.themeId));
   const fold = (value) => trim(value).normalize("NFKC").toLocaleLowerCase();
   const draw = () => {
     const terms = fold(query.value).split(/\s+/).filter(Boolean);
@@ -694,8 +730,7 @@ function openPlacementPicker(trigger, placement, lang, currentVideo, entries, ch
       button.append(placementVideoInfo(entry));
       results.append(button);
     }
-    if (!visible.length) results.append(node("p", candidates.length ? "検索に一致する作品はありません。" :
-      "この言語で掲載できる作品はありません。案件の「YouTube投稿」で投稿・登録状況を確認できます。", "subtle"));
+    if (!visible.length) results.append(node("p", candidates.length ? "検索に一致する作品はありません。" : empty, "subtle"));
   };
   query.addEventListener("input", draw);
 
@@ -718,12 +753,20 @@ function placementVideoField(parent, placement, lang, slot, entries, editable, c
   const header = node("div", null, "inline");
   const selected = node("div", null, "placement-video-selected");
   const select = publishingButton("作品を選ぶ", () => {
-    openPlacementPicker(select, placement, lang, slot.editions[lang]?.videoId, entries, (item) => {
-      if (slot.editions[lang]?.videoId === item.videoId) return;
-      if (!Object.keys(slot.editions).length && ["landscape", "short"].includes(item.format)) slot.format = item.format;
-      slot.editions[lang] = {videoId:item.videoId};
-      render();
-      changed();
+    const candidates = entries.filter((entry) => entry.lang === lang && entry.canEmbed && entry.videoId)
+      .sort((left, right) => Number(right.themeId === placement.themeId) - Number(left.themeId === placement.themeId));
+    openVideoPicker(select, {
+      title: languageName[lang] + "の掲載作品を選ぶ",
+      hint: "YouTubeに投稿・登録済みで、埋め込みできる公開・限定公開の作品が表示されます。",
+      candidates, currentVideo: slot.editions[lang]?.videoId,
+      empty: "この言語で掲載できる作品はありません。案件の「YouTube投稿」で投稿・登録状況を確認できます。",
+      choose: (item) => {
+        if (slot.editions[lang]?.videoId === item.videoId) return;
+        if (!Object.keys(slot.editions).length && ["landscape", "short"].includes(item.format)) slot.format = item.format;
+        slot.editions[lang] = {videoId:item.videoId};
+        render();
+        changed();
+      },
     });
   }, "quiet small");
   select.setAttribute("aria-haspopup", "dialog");
@@ -1008,7 +1051,7 @@ async function openPlacementDesk(version = state.routeVersion) {
   const results = node("div", null, "placement-results"), editor = node("div");
   desk.replaceChildren(lookup, results, editor);
   const environment = publishSelect(lookup, "掲載先", "environment",
-    settings.environments.map((item) => [item.id, placementEnvironmentLabel(item.id) + " ・ " + new URL(item.origin).hostname]), "beta");
+    settings.environments.map((item) => [item.id, placementEnvironmentLabel(item.id) + " ・ " + new URL(item.origin).hostname]), "production");
   const query = publishInput(lookup, "公開テーマ名", "query", placementTarget?.title || "", "search");
   query.maxLength = 200;
   const search = async () => {
