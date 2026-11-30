@@ -96,15 +96,43 @@ it('通常グラフのEntityカードは切替時に前の商品の表示と通�
  }finally{fetchMock.mockRestore();}
 });
 
-it("小さい商品カードは紐づき先を添え、購入先ではなくその詳細へ開く",async()=>{
- const open=vi.fn();vi.stubGlobal("fetch",vi.fn(async()=>({ok:true,json:async()=>({products:[{...item,target:{kind:"entity",id:"webb",revision:1}},{...item,target:{kind:"record",id:"launch",revision:1}}]})})));
+it("テーマ内の商品一覧は選んだ地域の購入先があるカードだけを表示し、その詳しい情報へ開く",async()=>{
+ const open=vi.fn();
+ const japanese:ProductCardItem={...item,target:{kind:"entity",id:"webb",revision:1}};
+ const american:ProductCardItem={...item,product:{...item.product,id:"us",displayName:{en:"American edition",ja:"米国向けの版"}},
+  target:{kind:"record",id:"launch",revision:1},offer:{...item.offer!,productId:"us",marketplace:"US"}};
+ const requests:{market:string;respond:()=>void}[]=[];
+ const fetchMock=vi.spyOn(globalThis,"fetch").mockImplementation(url=>new Promise(resolve=>{
+  const query=new URL(String(url),"https://plunode.net").searchParams;
+  expect(query.get("associations")).toBe("1");
+  const market=query.get("marketplace")!;
+  requests.push({market,respond:()=>resolve(Response.json({products:[japanese,american].map(product=>product.offer?.marketplace===market
+   ?product:{...product,offer:null,alternatives:[product.offer!]} )}))});
+ }));
+ uiLocale.current="en";
  try {
- render(<ThemeProductLinks theme={{id:"t",revision:1}} targets={[{kind:"entity",id:"webb",label:"Webb宇宙望遠鏡"},{kind:"record",id:"launch",label:"打上げ"}]} onOpen={open}/>);
- await waitFor(()=>expect(screen.getByText("Webb宇宙望遠鏡")).toBeTruthy());
- fireEvent.click(screen.getByRole("button",{name:/Webb宇宙望遠鏡$/}));expect(open).toHaveBeenLastCalledWith("entity","webb");
- fireEvent.click(screen.getByRole("button",{name:/打上げ$/}));expect(open).toHaveBeenLastCalledWith("record","launch");
- expect(screen.queryByRole("link",{name:/Amazon/})).toBeNull();expect(fetch).toHaveBeenCalledWith(expect.stringContaining("associations=1"),expect.anything());
- } finally {vi.unstubAllGlobals();}
+  render(<ThemeProductLinks theme={{id:"t",revision:1}} targets={[{kind:"entity",id:"webb",label:"Webb Telescope"},{kind:"record",id:"launch",label:"Launch"}]} onOpen={open}/>);
+  await act(async()=>requests[0].respond());
+  const select=screen.getByRole("combobox",{name:"Store region"}) as HTMLSelectElement;
+  expect(select.value).toBe("US");
+  expect(screen.queryByText("Webb calendar")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:/American edition.*Launch/}));
+  expect(open).toHaveBeenLastCalledWith("record","launch");
+  fireEvent.change(select,{target:{value:"AU"}});
+  expect(screen.getByRole("combobox",{name:"Store region"})).toBe(select);
+  expect(screen.queryByText("American edition")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("Loading…");
+  await act(async()=>requests[1].respond());
+  expect(screen.getByRole("combobox",{name:"Store region"})).toBe(select);
+  expect(screen.getByRole("status").textContent).toBe("No purchase links are available for this region.");
+  fireEvent.change(select,{target:{value:"JP"}});
+  await act(async()=>requests[2].respond());
+  expect(screen.queryByText("American edition")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:/Webb calendar.*Webb Telescope/}));
+  expect(open).toHaveBeenLastCalledWith("entity","webb");
+  expect(screen.queryByRole("link",{name:/Amazon/})).toBeNull();
+  expect(requests.map(request=>request.market)).toEqual(["US","AU","JP"]);
+ }finally{fetchMock.mockRestore();}
 });
 
 it('購入地域は保存済みの選択、接続元、ページの言語の順で決まる',async()=>{
