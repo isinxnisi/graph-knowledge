@@ -208,6 +208,7 @@
  <div id="edit-fields">
   <div class="fields" id="market-fields"><label>販売地域<select id="market"></select></label><label>ASIN（任意）<input id="asin" maxlength="10" placeholder="リンクから照合"></label></div>
   <label id="link-field">アフィリエイトリンク<input id="link" type="url" maxlength="2048" placeholder="https://…"></label>
+  <label id="product-note-field">商品名・版などの補足（任意）<textarea id="product-note" rows="2" maxlength="2000" placeholder="例　英語版ペーパーバック全8巻セット"></textarea></label>
   <div id="image-fields">
    <label>商品画像（任意）<textarea id="paste-image" rows="1" placeholder="ここで Ctrl+V ／ ⌘V"></textarea></label>
    <div class="sub" id="image-label" role="status"></div>
@@ -506,6 +507,8 @@
   $('#market').disabled=isExisting;
   $('#link').value=saved?.link??'';
   $('#asin').value=saved?.asin??'';
+  $('#product-note').value=saved?.productNote??'';
+  $('#product-note-field').hidden=mode!=='registration';
   $('#paste-image').value='';
   $('#edit-fields').hidden=mode==='detail';
   $('#market-fields').hidden=imageEdit;
@@ -541,28 +544,39 @@
   const asin=$('#asin').value.trim().toUpperCase();
   if(!draft&&asin&&!/^[A-Z0-9]{10}$/.test(asin))throw new Error('ASINは10桁の英数字を指定してください。');
   return {themeId:selection.themeId,themeRevision:selection.themeRevision,product:selection.product,market:$('#market').value,link:$('#link').value.trim(),asin:draft?asin:asin||undefined,
-   image:imageInput(draft)};
+   productNote:$('#product-note').value.trim()||undefined,image:imageInput(draft)};
  }
  function action(button,fn){
   $(button).addEventListener('click',async()=>{const el=$(button);el.disabled=true;try{await fn();}catch(error){formMessage.textContent=error.message;}finally{el.disabled=false;}});
  }
  function inputKey(input){return JSON.stringify({...input,asin:input.asin||undefined,image:input.image?{image:input.image.base64,kind:kind.value,terms:terms.value}:undefined});}
- async function follow(id){
+ async function follow(id,target=null){
   const epoch=++taskEpoch;
+  const showMessage=message=>{
+   status.textContent=message;
+   if(target&&selection===target&&editor.open)formMessage.textContent=message;
+  };
   sessionStorage.setItem('plunode-product-job',id);
   try{
    while(epoch===taskEpoch){
     const job=hosted?await callLocalCodex('status',id):await api('jobs/'+id);
-    status.textContent=job.message;
+    if(epoch!==taskEpoch)return;
+    showMessage(job.message);
     const retry=$('#retry-manual');retry.hidden=!(job.manual&&job.state==='failed');retry.dataset.job=id;
     if(['saved','failed','needs-input'].includes(job.state)){
      sessionStorage.removeItem('plunode-product-job');
-     if(job.state==='saved')await refresh();else if(job.state==='needs-input'&&selection?.runId===id)selection.runId=crypto.randomUUID();
+     if(job.state==='saved'){
+      if(target&&selection===target&&editor.open)editor.close();
+      await refresh();
+     }else if(target){
+      if(job.state==='needs-input')target.runId=crypto.randomUUID();
+      if(selection===target&&editor.open)$('#run').textContent='Codexで再実行';
+     }
      return;
     }
     await new Promise(resolve=>setTimeout(resolve,3500));
    }
-  }catch(error){status.textContent=error.message;}
+  }catch(error){if(epoch===taskEpoch)showMessage(error.message);}
  }
  list.addEventListener('click',event=>{
   const button=event.target.closest('button'), item=button?.closest('[data-theme]');
@@ -729,21 +743,27 @@
   finally{button.disabled=false;}
  });
  action('#run',async()=>{
+  const target=selection;
   let body=input(false);
   const key=inputKey(body);
-  if(selection.key&&selection.key!==key){selection.runId=crypto.randomUUID();body=input(false);}
-  selection.key=key;
-  if(hosted){
-   if(body.product)body.product={id:body.product.id};
-   formMessage.textContent='開発PCの商品管理に接続しています…';
-   const job=await callLocalCodex('submit',selection.runId,body);
-   editor.close();
-   void follow(job.id);
-   return;
-  }
-  const draft=await api('drafts',{id:selection.id,jobId:selection.runId,...input(true)});selection.id=draft.id;
-  await loadDrafts();
-  const job=await api('jobs',{id:selection.runId,input:body});editor.close();void follow(job.id);
+  if(target.key&&target.key!==key){target.runId=crypto.randomUUID();body=input(false);}
+  target.key=key;
+  const fields=$('#edit-fields');
+  fields.inert=true;
+  try{
+   if(hosted){
+    if(body.product)body.product={id:body.product.id};
+    formMessage.textContent='開発PCの商品管理に接続しています…';
+    const job=await callLocalCodex('submit',target.runId,body);
+    await follow(job.id,target);
+   }else{
+    const draft=await api('drafts',{id:target.id,jobId:target.runId,...input(true)});
+    target.id=draft.id;
+    await loadDrafts();
+    const job=await api('jobs',{id:target.runId,input:body});
+    await follow(job.id,target);
+   }
+  }finally{fields.inert=false;}
  });
  if(attachment&&window.parent!==window)window.parent.postMessage(attachment.dataset.ready,attachment.content);
  void refresh().then(canEdit=>{

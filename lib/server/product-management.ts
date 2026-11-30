@@ -20,9 +20,11 @@ const hash=(value:string)=>createHash('sha256').update(value).digest();
 const productPinsSchema=productPinSchema.array();
 const hostnames=new Set<string>(Object.values(productMarkets).map(m=>m.host));
 const shortHosts=new Set(['amzn.to','link.amazon']);
-const parseAmazon=(value:string)=>{
+const linkAmazonRedirect='amzlinks.in';
+const parseAmazon=(value:string,allowLinkAmazonRedirect=false)=>{
  const url=new URL(value);
- if(url.protocol!=='https:'||url.username||url.password||url.port||!hostnames.has(url.hostname)&&!shortHosts.has(url.hostname))throw problem('AmazonのHTTPSアフィリエイトリンクを指定してください。');
+ const allowedHost=hostnames.has(url.hostname)||shortHosts.has(url.hostname)||allowLinkAmazonRedirect&&url.hostname===linkAmazonRedirect;
+ if(url.protocol!=='https:'||url.username||url.password||url.port||!allowedHost)throw problem('AmazonのHTTPSアフィリエイトリンクを指定してください。');
  return url;
 };
 
@@ -38,14 +40,16 @@ export function productBridgeOwner(headers:Headers,origin:string,env=process.env
 
 export async function resolveProductLink(market:ManagedMarket,link:string,inputAsin?:string,request=fetch){
  let current=parseAmazon(link);
- for(let n=0;shortHosts.has(current.hostname);n++){
+ for(let n=0;shortHosts.has(current.hostname)||current.hostname===linkAmazonRedirect;n++){
   if(n>=4)throw problem('短縮リンクの転送先を確認できません。Amazonの商品リンクを貼ってください。');
   let response:Response;
-  try{response=await request(current,{method:'HEAD',redirect:'manual',signal:AbortSignal.timeout(4500)});}
+  const method=current.hostname==='amzn.to'?'HEAD':'GET';
+  try{response=await request(current,{method,redirect:'manual',signal:AbortSignal.timeout(4500)});}
   catch{throw problem('短縮リンクを照合できません。Amazonの商品リンクを貼ってください。','PRODUCT_LINK_UNAVAILABLE',422);}
   const next=response.headers.get('location');
+  void response.body?.cancel().catch(()=>{});
   if(response.status<300||response.status>=400||!next)throw problem('短縮リンクの転送先を確認できません。Amazonの商品リンクを貼ってください。');
-  current=parseAmazon(new URL(next,current).href);
+  current=parseAmazon(new URL(next,current).href,current.hostname==='link.amazon');
  }
  if(current.hostname!==productMarkets[market].host)throw problem('リンク先のAmazonと選んだ販売地域が一致しません。');
  const asin=productAsin.safeParse(current.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/iu)?.[1].toUpperCase());

@@ -78,6 +78,27 @@ describe('local product management',()=>{
   expect(step).toHaveBeenCalledWith(new URL('https://amzn.to/example'),expect.objectContaining({redirect:'manual'}));
  });
 
+ it('follows the Amazon app short link through its redirect service and checks the Amazon US ASIN',async()=>{
+  const short='https://link.amazon/B05DMCEjn';
+  const relay='https://amzlinks.in/B05DMCEjn';
+  const landing='https://www.amazon.com/Pluto-Urasawa-Tezuka-Complete-Vol/dp/B0CXS8CRJJ?tag=test-20';
+  const redirects=vi.fn<typeof fetch>(async url=>{
+   const dest=String(url)===short?relay:landing;
+   return new Response(null,{status:302,headers:{location:dest}});
+  });
+  await expect(resolveProductLink('US',short,'B0CXS8CRJJ',redirects)).resolves.toEqual({
+   asin:'B0CXS8CRJJ',metadataSource:'https://www.amazon.com/dp/B0CXS8CRJJ',
+  });
+  expect(redirects).toHaveBeenNthCalledWith(1,new URL(short),expect.objectContaining({method:'GET',redirect:'manual'}));
+  expect(redirects).toHaveBeenNthCalledWith(2,new URL(relay),expect.objectContaining({method:'GET',redirect:'manual'}));
+  await expect(resolveProductLink('JP',short,'B0CXS8CRJJ',redirects)).rejects.toThrow('販売地域');
+  await expect(resolveProductLink('US',short,'B000XYZ999',redirects)).rejects.toThrow('商品ID');
+  await expect(resolveProductLink('US',relay,'B0CXS8CRJJ',redirects)).rejects.toThrow('Amazon');
+  const unexpected=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:302,headers:{location:'https://example.org/redirect'}}));
+  await expect(resolveProductLink('US',short,'B0CXS8CRJJ',unexpected)).rejects.toThrow('Amazon');
+  expect(unexpected).toHaveBeenCalledTimes(1);
+ });
+
  it('binds the dedicated connection to its environment and keeps it out of the copy prompt',()=>{
   const token='fixture-token-with-32-characters-only';
   const env={NODE_ENV:'test' as const,PLUNODE_PRODUCT_MANAGEMENT_TOKEN:token,PLUNODE_PRODUCT_MANAGEMENT_OWNER:owner,PLUNODE_PRODUCT_MANAGEMENT_ORIGIN:origin};
@@ -90,6 +111,8 @@ describe('local product management',()=>{
   expect(prompt).toContain('item:one');
   expect(prompt).toContain('manage_theme_products');
   expect(prompt).toContain(requestId);
+  expect(prompt).toContain('同じASINを掲載した販売店の情報');
+  expect(prompt).toContain('画像の見た目から商品や版を判断しない');
   expect(prompt).not.toContain(token);
  });
 

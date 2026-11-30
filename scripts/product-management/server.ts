@@ -25,7 +25,7 @@ const workflowCheck=z.strictObject({
 });
 const draftSchema=z.strictObject({id:uuid.optional(),jobId:uuid.optional(),themeId:z.string().min(1).max(200),themeRevision:z.number().int().positive(),
  product:productRegistrationInput.shape.product,market:productRegistrationInput.shape.market,
- link:z.string().max(2048),asin:z.string().max(10),image:z.strictObject({base64:z.string().min(8).max(11200000),
+ link:z.string().max(2048),asin:z.string().max(10),productNote:productRegistrationInput.shape.productNote,image:z.strictObject({base64:z.string().min(8).max(11200000),
   provenance:z.strictObject({id:z.string().max(121),kind:z.enum(['','original','generated','licensed']),terms:z.string().max(2000)})}).optional(),
 });
 type SavedDraft=z.infer<typeof draftSchema>&{id:string;updatedAt:string;origin:string};
@@ -123,11 +123,13 @@ async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegis
    if(link.matches.length>1||existing&&link.matches.some(match=>match.id!==existing.id))throw new Error('同じ販売地域・ASINで別の商品が登録されています。既存商品を確認してください。');
    const reused=!input.product?link.matches[0]:undefined;
    if(reused&&input.image)throw new Error('同じ商品・版が登録済みです。画像を外して再利用するか、既存商品の画像をご確認ください。');
-   const candidate=reused?null:await prepareWithCodex(input,{theme:context.title,nodes:existing?[]:context.nodes,existing,market:input.market,source:link.metadataSource,asin:link.asin});
+   const {productNote,...registration}=input;
+   const candidate=reused?null:await prepareWithCodex({theme:context.title,nodes:existing?[]:context.nodes,existing,
+    market:input.market,source:link.metadataSource,asin:link.asin,productNote});
    if(candidate?.decision==='needs-input'||candidate&&!input.product&&!candidate.info){
     job.state='needs-input';job.message=candidate.message||'商品を特定できません。商品ページと版を確認してください。';return;
    }
-   job.command={...input,action:'apply',requestId:job.id,checkedAt:new Date().toISOString(),asin:link.asin,
+   job.command={...registration,action:'apply',requestId:job.id,checkedAt:new Date().toISOString(),asin:link.asin,
     product:reused?{id:reused.id,revision:reused.revision}:input.product,info:input.product||reused?undefined:candidate?.info??undefined};
   }
   job.state='submitting';job.message='Plunodeへ保存しています。';
@@ -168,7 +170,8 @@ async function beginJob(config:Settings,id:string,input?:z.infer<typeof productR
  if(prior){
   if(manual&&JSON.stringify(prior.command)!==JSON.stringify(manual))throw new BridgeError('同じ受付IDに別の変更は送れません。','REQUEST_CHANGED',409);
   const current=await refreshJob(config,prior);
-  if(running===id||['submitted','saved','needs-input'].includes(current.state))return current;
+  const canRecheck=current.state==='needs-input'&&input&&!current.command;
+  if(running===id||!canRecheck&&['submitted','saved','needs-input'].includes(current.state))return current;
  }
  if(running)throw new BridgeError('別の商品を処理中です。結果が出てから実行してください。','CODEX_BUSY',409);
  running=id;
