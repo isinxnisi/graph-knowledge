@@ -161,7 +161,6 @@ async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegis
    if(input.product&&!existing)throw new Error('対象商品の版が変わりました。最新の一覧を読み直してください。');
    if(link.matches.length>1||existing&&link.matches.some(match=>match.id!==existing.id))throw new Error('同じ販売地域・ASINで別の商品が登録されています。既存商品を確認してください。');
    const reused=!input.product?link.matches[0]:undefined;
-   if(reused&&input.image)throw new Error('同じ商品・版が登録済みです。画像を外して再利用するか、既存商品の画像をご確認ください。');
    const {productNote,...registration}=input;
    if(!reused){
     diagnostics.stage='identification';

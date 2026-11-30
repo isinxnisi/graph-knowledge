@@ -357,10 +357,11 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  if(offer&&offer.status==='ready'&&offer.affiliateUrl!==command.link)throw problem('この地域には確認済みリンクがあります。既存リンクを保持しました。','PRODUCT_OFFER_EXISTS',409);
  if(!pin&&pins.length>=24)throw problem('このテーマの紹介商品は上限の24件に達しました。','PRODUCT_PIN_LIMIT',409);
  if(prepared&&prepared.appliesTo.some(target=>!matchesNode(target)))throw problem('掲載先は選択テーマ内のノードを指定してください。');
- if(existing&&(command.image||command.imageId))throw problem('商品画像の添付は新規商品で行ってください。');
+ if(existing&&(pin||!confirmedReuse)&&(command.image||command.imageId))throw problem('登録済み商品の画像は、商品詳細から変更してください。');
  if(command.image&&command.imageId)throw problem('画像ファイルまたは登録済み画像IDを指定してください。');
  if(!prepared&&(!offer||offer.affiliateUrl!==command.link)&&!existing?.offers.length)throw problem('既存商品の版を特定できません。','PRODUCT_EDITION_UNVERIFIED',422);
 
+ const previousImageId=selected.product.imageId;
  if(command.imageId)selected.product.imageId=command.imageId;
  if(command.image){
   const image=await dispatchProductAuthoring(pool,owner,{action:'upload-product-image',requestId:requestKey(command.requestId,'image'),role:'product-photo',...command.image,alt:selected.product.displayName??{ja:selected.product.title,en:selected.product.title}});
@@ -368,5 +369,6 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  }
  const offers=confirmedReuse?selected.offers:
   [...selected.offers.filter(o=>o.marketplace!==command.market),{productId:selected.id,marketplace:command.market,asin,affiliateUrl:command.link,status:'ready' as const,checkedAt:command.checkedAt}];
- return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),events,confirmedReuse);
+ const keepEdition=confirmedReuse&&selected.product.imageId===previousImageId;
+ return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),events,keepEdition);
 }

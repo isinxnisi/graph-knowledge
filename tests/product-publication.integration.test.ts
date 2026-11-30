@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {z} from 'zod';
+import sharp from 'sharp';
 import {afterAll,expect,it,vi} from 'vitest';
 import {createKnowledgeFoundationService,resolvePublicKnowledgeTheme} from '../lib/server/knowledge-foundation';
 import {ensureKnowledgePublicationSchema} from '../lib/server/knowledge-publication';
@@ -129,6 +130,24 @@ it('publishes the chosen product and link without updating the approved theme or
  await expect(productManagement(member,knowledge,origin,owner,{...publication,requestId:randomUUID()}))
   .resolves.toEqual({state:'published',product:firstWithAU});
  expect((await productEvents(member,[themeId],'publish')).map(event=>event.id)).toEqual([first.id]);
+ const otherThemeId='product-fixture-other-theme';
+ await foundation.execute(operator,{action:'create-theme',requestId:randomUUID(),id:otherThemeId,title:'別の商品テーマ',initialView:'graph',
+  recordPins:[{id:'product-fixture-record',revision:1}],entityPins:[{id:'product-fixture-node',revision:1}],reason:'Product fixture theme'});
+ await approveThemeFixture(knowledge,otherThemeId);
+ const otherHead=await publicThemeProductTargets(knowledge,otherThemeId);
+ const image=await sharp({create:{width:64,height:64,channels:3,background:'blue'}}).png().toBuffer();
+ const moved={...regional,requestId:randomUUID(),themeId:otherThemeId,themeRevision:otherHead!.revision,
+  product:second,market:'US' as const,link:us,image:{base64:image.toString('base64'),provenance:{id:'product:fixture:cover',kind:'original' as const,terms:'Fixture cover'}}};
+ const movedProduct={...second,revision:2};
+ await expect(productManagement(member,knowledge,origin,owner,moved)).resolves.toEqual({state:'staged',product:movedProduct});
+ await expect(productManagement(member,knowledge,origin,owner,moved)).resolves.toEqual({state:'staged',product:movedProduct});
+ await expect(productManagement(member,knowledge,origin,owner,{action:'detail',themeId:otherThemeId,product:movedProduct}))
+  .resolves.toMatchObject({pending:true,workingOffers:[{affiliateUrl:us}],publishedOffers:[],
+   product:{imageId:expect.stringMatching(/^[a-f0-9]{64}$/)},thumbnail:{base64:expect.any(String)}});
+ await expect(productManagement(member,knowledge,origin,owner,{action:'detail',themeId,product:second}))
+  .rejects.toMatchObject({code:'PRODUCT_NOT_IN_THEME'});
+ await expect(productManagement(member,knowledge,origin,owner,{...moved,requestId:randomUUID(),product:movedProduct}))
+  .rejects.toThrow('商品詳細から変更');
  expect(await readHead()).toEqual(original);
  expect((await knowledge.query("SELECT revision,content FROM knowledge75.revisions WHERE kind='theme' AND id=$1",[themeId])).rows).toMatchObject([{revision:themeRevision,content:{title:'製品のテーマ'}}]);
 },60000);
