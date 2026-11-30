@@ -471,8 +471,11 @@
   if(d?.asin)rows.push(['リンク照合',(markets[d.market]?.label||d.market)+' · '+d.asin+'（照合済み）']);
   if(d?.stage)rows.push(['工程',stageNames[d.stage]]);
   if(d?.amazon){
+   const problems={'not-html':'商品ページの形式ではありません','too-large':'ページが大きすぎて商品名を確認できません','not-a-product':'ページ本文から商品名とASINを確認できません','asin-mismatch':'取得した商品ページと販売地域・ASINが一致しません','unreadable':'ページ本文を読み取れません'};
    const result=d.amazon.status?'HTTP '+d.amazon.status:d.amazon.error==='timeout'?'タイムアウト':'接続エラー';
-   rows.push(['Amazon補助確認',result]);
+   const detail=problems[d.amazon.problem]||(!d.amazon.listing&&d.amazon.status===200?'本文の確認記録なし':'');
+   rows.push(['Amazonの商品ページ',detail?result+' · '+detail:result]);
+   if(d.amazon.listing?.title)rows.push(['取得した商品名',d.amazon.listing.title]);
   }else if(job.state==='needs-input'&&(!d||d.stage==='identification')){
    rows.push(['商品ページの取得','結果の記録なし']);
   }

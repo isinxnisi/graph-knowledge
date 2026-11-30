@@ -8,6 +8,7 @@ import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_CODEX_FRAME,PRODUCT_MANAGER_FRAME,PRODUC
 import {productAsin,productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ManagedMarket,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt} from '../../lib/domain/product-management-prompt';
 import {prepareWithCodex} from './codex';
+import {readAmazonListing,type AmazonLookup} from './amazon-listing';
 import {officialOrigin,officialProductRows,officialThemes} from '../../lib/server/product-management-public';
 
 const port=z.coerce.number().int().min(1024).max(65535).parse(process.env.PLUNODE_PRODUCT_MANAGEMENT_PORT??PRODUCT_MANAGER_PORT);
@@ -33,7 +34,7 @@ type ManualEdit=z.infer<typeof productManualEdit>;
 type JobDiagnostics={
  stage:'link'|'theme'|'identification'|'save';
  themeId?:string;market?:ManagedMarket;asin?:string;
- amazon?:{status:number}|{error:'timeout'|'connection'};
+ amazon?:AmazonLookup;
 };
 type Job={id:string;origin:string;state:'preparing'|'submitting'|'submitted'|'saved'|'needs-input'|'failed';message:string;
  command?:z.infer<typeof productRegistrationRequest>|ManualEdit;diagnostics?:JobDiagnostics};
@@ -140,17 +141,6 @@ async function jobHistory(origin:string){
  return items;
 }
 
-async function checkAmazonPage(market:ManagedMarket,asin:string):Promise<NonNullable<JobDiagnostics['amazon']>>{
- const signal=AbortSignal.timeout(4500);
- try{
-  const response=await fetch('https://'+productMarkets[market].host+'/dp/'+asin,{signal,redirect:'manual'});
-  void response.body?.cancel().catch(()=>{});
-  return {status:response.status};
- }catch{
-  return {error:signal.aborted?'timeout':'connection'};
- }
-}
-
 let running:string|null=null;
 
 async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegistrationInput>){
@@ -175,12 +165,12 @@ async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegis
    const {productNote,...registration}=input;
    if(!reused){
     diagnostics.stage='identification';
+    diagnostics.amazon=await readAmazonListing(input.market,link.asin);
     await store('job',job.id,job);
    }
    const candidate=reused?null:await prepareWithCodex({theme:context.title,nodes:existing?[]:context.nodes,existing,
-    market:input.market,source:link.metadataSource,asin:link.asin,productNote});
+    market:input.market,source:link.metadataSource,asin:link.asin,listing:diagnostics.amazon?.listing,productNote});
    if(candidate?.decision==='needs-input'||candidate&&!input.product&&!candidate.info){
-    diagnostics.amazon=await checkAmazonPage(input.market,link.asin);
     job.state='needs-input';
     job.message=candidate.decision==='needs-input'&&candidate.message
      ?candidate.message:'商品名や版を特定する情報を取得できません。';
