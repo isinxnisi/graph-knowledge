@@ -23,6 +23,9 @@
   const data=await result.json();
   if(!result.ok)throw new Error(data.message||'ローカルのCodex依頼を確認できません。');
   if(action==='submit')dispatched.add(jobId);
+  if(data.state==='saved'){
+   return {...data,message:'商品変更を保存しました。画面上部の「開発PCで編集・公開」を開き、「公開待ち」で確認できます。'};
+  }
   return data;
  }
  window.addEventListener('message',async event=>{
