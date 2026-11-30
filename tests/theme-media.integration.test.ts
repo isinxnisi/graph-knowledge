@@ -19,7 +19,10 @@ let pool:Pool,latest=2;
 const slot:MediaSlot={id:"film",kind:"video",format:"landscape",positions:[{kind:"theme"},{kind:"record",id:"record",revision:1}],editions:{ja:{videoId:"oneVideo001"},en:{videoId:"twoVideo002"}}};
 const payload=(generation:number,slots:MediaSlot[],revision=2)=>({action:"save",requestId:randomUUID(),themeId:"theme",revision,expectedGeneration:generation,slots});
 const readSettings=()=>operateThemeMedia(new Request(endpoint+"?themeId=theme&revision=2",{headers:{origin}}));
-const post=(value:ReturnType<typeof payload>)=>operateThemeMedia(new Request(endpoint,{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(value)}));
+const post=(value:ReturnType<typeof payload>&{scheduledVideos?:{lang:"ja"|"en";videoId:string;publishAt:string}[]}, scoped=false)=>
+  operateThemeMedia(new Request(endpoint,{method:"POST",headers:{origin,"content-type":"application/json",...(scoped ? {
+    authorization:"Bearer "+"s".repeat(32),"x-plunode-media-environment":"beta",
+  } : {})},body:JSON.stringify(value)}));
 const getPublic=()=>publicThemeMedia(new Request(origin+"/api/knowledge/theme-media?themeId=theme&revision=2&language=ja"));
 function publication(revision:number):KnowledgeThemeRead{
   return {theme:{id:"theme",revision,content:{title:"Fixture",description:"",reading:[]}},snapshot:{entities:[],records:[{id:"record",revision:1,content:{assertion:"Record",times:[]}}]},records:[]} as unknown as KnowledgeThemeRead;
@@ -73,13 +76,36 @@ it.skipIf(!testUrl)("persists exactly once, protects competing operators, serves
   const preview=payload(1,[]);preview.action="preview";
   expect((await (await post(preview)).json()).slides.ja).toEqual([]);
   expect((await (await getPublic()).json()).slides).toHaveLength(1);
+  vi.stubEnv("PLUNODE_THEME_MEDIA_TOKEN","s".repeat(32));
+  vi.stubEnv("PLUNODE_THEME_MEDIA_ENVIRONMENT","beta");
+  const pending:MediaSlot={...slot,id:"scheduled",editions:{ja:{videoId:"newVideo003"}}};
+  const reservation={...payload(1,[slot,pending]),scheduledVideos:[
+    {lang:"ja" as const,videoId:"newVideo003",publishAt:new Date(Date.now()+3600_000).toISOString()},
+  ]};
+  expect((await post(reservation)).status).toBe(409);
+  expect((await post({...reservation,scheduledVideos:[
+    {...reservation.scheduledVideos[0],publishAt:"2020-01-01T00:00:00Z"},
+  ]},true)).status).toBe(409);
+  const previewReservation=await post({...reservation,action:"preview"},true);
+  expect(previewReservation.status).toBe(200);
+  expect((await previewReservation.json()).slides.ja.map((item:{id:string})=>item.id)).toEqual(["film"]);
+  expect((await post(reservation,true)).status).toBe(200);
+  expect((await (await readSettings()).json()).slots).toEqual([slot,pending]);
+  expect((await (await getPublic()).json()).slides.map((item:{id:string})=>item.id)).toEqual(["film"]);
+  const checked=await fixture.videos();
+  fixture.videos.mockResolvedValue(new Map([...checked,[
+    "ja:newVideo003",{title:"Now playing",videoId:"newVideo003",privacy:"public",duration:54},
+  ]]));
+  expect((await (await post({...reservation,scheduledVideos:undefined},true)).json()).replayed).toBe(true);
+  expect((await (await getPublic()).json()).slides).toMatchObject([{id:"film"},
+    {id:"scheduled",editions:{ja:{title:"Now playing"}}}]);
   latest=3;
-  expect((await (await readSettings()).json())).toMatchObject({latestRevision:3,previousPlacements:[{revision:2,slotCount:1}]});
-  expect((await (await getPublic()).json()).slides).toHaveLength(1);
-  expect((await post(payload(1,[slot,{...slot,id:"second"}]))).status).toBe(409);
+  expect((await (await readSettings()).json())).toMatchObject({latestRevision:3,previousPlacements:[{revision:2,slotCount:2}]});
+  expect((await (await getPublic()).json()).slides).toHaveLength(2);
+  expect((await post(payload(2,[slot,{...slot,id:"second"}]))).status).toBe(409);
   fixture.videos.mockRejectedValue(Error("Offline"));
   expect((await (await getPublic()).json()).slides).toEqual([]);
-  expect((await post(payload(1,[]))).status).toBe(200);
-  expect((await pool.query("SELECT * FROM site_theme_media_receipt")).rowCount).toBe(2);
+  expect((await post(payload(2,[]))).status).toBe(200);
+  expect((await pool.query("SELECT * FROM site_theme_media_receipt")).rowCount).toBe(3);
 });
 afterAll(async()=>{await pool?.end();vi.unstubAllEnvs();});

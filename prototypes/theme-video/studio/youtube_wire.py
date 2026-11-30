@@ -115,6 +115,11 @@ class YouTubeAPI:
         items = self.listing(token, "videos", id=video, part="snippet,status,processingDetails,contentDetails")
         return next((item for item in items if item.get("id") == video), None)
 
+    def placement_videos(self, token, ids):
+        return self.listing(token, "videos", id=",".join(ids), part="snippet,status,contentDetails",
+                            fields="items(id,snippet(channelId,defaultAudioLanguage,defaultLanguage),"
+                                   "status(privacyStatus,publishAt,uploadStatus,embeddable),contentDetails(contentRating/ytRating))")
+
     def initiate(self, token, meta, size):
         snippet = dict(title=meta["title"], description=meta["description"], tags=meta["tags"],
                        categoryId=meta["categoryId"], defaultLanguage=meta["defaultLanguage"])

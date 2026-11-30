@@ -173,6 +173,27 @@ def remote_state(resource):
                 error="YouTubeで動画の処理または公開が拒否されました。YouTube Studioで詳細を確認してください。" if state == "rejected" else None)
 
 
+def scheduled_publication(resource, item, now):
+    try:
+        check_video(resource, item["videoId"], item["channelId"], item["lang"])
+        snippet = resource["snippet"]
+        declared = snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")
+        if declared and declared.split("-")[0] != item["lang"]:
+            return None
+        facts = remote_state(resource)
+        if facts["status"] != "ready" or facts["privacy"] != "private" or not facts["embeddable"]:
+            return None
+        scheduled = resource["status"].get("publishAt")
+        if not isinstance(scheduled, str):
+            return None
+        publish_at = datetime.fromisoformat(scheduled.replace("Z", "+00:00"))
+        if publish_at.tzinfo and publish_at > now:
+            return publish_at.astimezone(timezone.utc).isoformat()
+    except ValueError:
+        return None
+    return None
+
+
 class YouTubePublication(ChannelAccounts):
     def __init__(self, ledger, origin, *, api=None, vault=None):
         super().__init__(ledger, origin, api or YouTubeAPI(), vault or WindowsSecrets())
@@ -212,6 +233,53 @@ class YouTubePublication(ChannelAccounts):
                         if row["video_id"] and row["attempt"] and local_edition.is_file() else None)
             items.append(item)
         return {"items": items}
+
+    def placement_schedules(self, items):
+        groups = {}
+        for item in items:
+            if item["videoId"] and item["status"] in ("ready", "processing") and not item["canEmbed"]:
+                groups.setdefault((item["lang"], item["channelId"]), {})[item["videoId"]] = item
+        schedules = []
+        failed = False
+        for (lang, channel), by_id in groups.items():
+            try:
+                token = self.credential(lang, channel, cached=True)
+                ids = list(by_id)
+                for offset in range(0, len(ids), 50):
+                    resources = self.api.placement_videos(token, ids[offset:offset + 50])
+                    for resource in resources:
+                        item = by_id.get(resource.get("id"))
+                        publish_at = item and scheduled_publication(resource, item, datetime.now(timezone.utc))
+                        if publish_at:
+                            schedules.append({"lang": lang, "videoId": item["videoId"], "publishAt": publish_at})
+            except (ValueError, OSError):
+                failed = True
+        return schedules, failed
+
+    def placement_candidates(self):
+        items = self.summary()["items"]
+        schedules, failed = self.placement_schedules(items)
+        times = {(item["lang"], item["videoId"]): item["publishAt"] for item in schedules}
+        return {"items": [dict(item, publishAt=times.get((item["lang"], item["videoId"]))) for item in items],
+                "scheduleCheckFailed": failed}
+
+    def check_placement_schedules(self, slots):
+        if not isinstance(slots, list) or len(slots) > 48:
+            raise ValueError("掲載に使う動画枠を確認してください。")
+        ids = set()
+        for slot in slots:
+            if not isinstance(slot, dict) or slot.get("kind") != "video":
+                continue
+            editions = slot.get("editions")
+            if not isinstance(editions, dict):
+                raise ValueError("掲載に使う動画の言語版を確認してください。")
+            for lang in ("ja", "en"):
+                if lang in editions:
+                    entry = editions[lang]
+                    ids.add((lang, video_id(entry.get("videoId") if isinstance(entry, dict) else None)))
+        items = [item for item in self.summary()["items"] if (item["lang"], item["videoId"]) in ids]
+        schedules, _ = self.placement_schedules(items)
+        return schedules
 
     def _medium(self, case_id, run, lang, name):
         path = self.ledger.media(case_id, run, language(lang), name)

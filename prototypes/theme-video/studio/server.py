@@ -203,6 +203,8 @@ class Handler(BaseHTTPRequestHandler):
                                           "placements": self.server.placements.summary()})
             if path == "/api/placement/settings":
                 return self.respond(200, self.server.placements.settings())
+            if path == "/api/placement/videos":
+                return self.respond(200, self.server.youtube.placement_candidates())
             if path == "/api/placement/themes":
                 return self.respond(200, self.server.placements.search(query.get("environment", [""])[0],
                                                                      query.get("q", [""])[0][:200]))
@@ -311,7 +313,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, self.server.publication_thumbnails.change(*match.groups(), data))
             if path == "/api/placement/theme":
                 env = required(data, "environment", 30)
-                command = {key: value for key, value in data.items() if key != "environment"}
+                command = {key: value for key, value in data.items()
+                           if key not in ("environment", "checkScheduledVideos", "scheduledVideos")}
+                if data.get("checkScheduledVideos") is True and command.get("action") in ("save", "preview"):
+                    schedules = self.server.youtube.check_placement_schedules(command.get("slots"))
+                    if schedules:
+                        command["scheduledVideos"] = schedules
                 return self.respond(200, self.server.placements.change(env, command))
             if path == "/api/reading-preview":
                 from media import preview_reading

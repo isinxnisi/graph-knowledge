@@ -88,7 +88,8 @@ export async function operateThemeMedia(request:Request){
         return [key,{state:edition?"ready":checked?"unavailable":"verification-unavailable",edition}];
       }):[]));
       return json({themeId,revision,title:read?.theme.content.title??latest?.theme.content.title??themeId,
-        latestRevision:latest?.theme.revision??null,previousPlacements:await placementHistory(pool,themeId),...before,imageCandidates,targets,videoStatus});
+        latestRevision:latest?.theme.revision??null,previousPlacements:await placementHistory(pool,themeId),...before,imageCandidates,targets,videoStatus,
+        supportsScheduledVideos:actor.startsWith("studio:")});
     }
     if(before.generation!==change.expectedGeneration)throw new MediaProblem(409,"PLACEMENT_CHANGED","ほかの変更が保存されています。掲載設定を読み直してください。");
     const removing=removalOnly(change.slots,before.slots);
@@ -96,7 +97,11 @@ export async function operateThemeMedia(request:Request){
     // Removing every association needs no YouTube connection. Old unplayable associations
     // can be retained; a new edition or a newly assigned position must pass a fresh check.
     const videos=change.action==="save"&&removing?new Map():await checkedVideos(change.slots,true);
-    if(!removing)validatePlacement(change.slots,targets,imageCandidates,videos,before.slots);
+    // The studio checks the channel owner's schedule via OAuth. The public reader
+    // still obtains every playable edition independently through checkedVideos.
+    const scheduled=new Set(actor.startsWith("studio:") ? (change.scheduledVideos??[])
+      .filter(video=>Date.parse(video.publishAt)>Date.now()).map(video=>video.lang+":"+video.videoId) : []);
+    if(!removing)validatePlacement(change.slots,targets,imageCandidates,videos,before.slots,scheduled);
     if(change.action==="preview")return json({slides:{
       ja:projectSlides(change.slots,"ja",targets,imageCandidates,videos),en:projectSlides(change.slots,"en",targets,imageCandidates,videos),
     }});

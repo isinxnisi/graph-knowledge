@@ -1,6 +1,7 @@
 """Exercise the publication queue without Google accounts, remote writes or film generation."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -297,6 +298,35 @@ class PublicationTest(unittest.TestCase):
             db.execute("UPDATE cases SET trashed_at='today'")
         with self.assertRaisesRegex(ValueError,"ゴミ箱"):
             self.submit()
+
+    def test_placement_checks_the_owners_future_schedule_without_writing_to_youtube(self):
+        video = "abcDEF-1234"
+        self.google.privacy = "private"
+        self.yt.register(self.case_id, self.run, "ja", {
+            "videoId": video, "channelId": self.google.channel_id, "confirmLanguage": True,
+        })
+        resource = self.google.video("access", video)
+        publish_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        resource["status"]["publishAt"] = publish_at
+        slots = [{"kind": "video", "editions": {"ja": {"videoId": video}}}]
+        with patch.object(self.google, "placement_videos", create=True, return_value=[resource]) as lookup:
+            item, = self.yt.placement_candidates()["items"]
+            self.assertEqual(item["publishAt"], publish_at)
+            self.assertFalse(item["canEmbed"])
+            lookup.assert_called_once_with("access", [video])
+            self.assertEqual(self.yt.check_placement_schedules(slots), [
+                {"lang": "ja", "videoId": video, "publishAt": publish_at},
+            ])
+            for overrides in ({"publishAt": None}, {"publishAt": "2020-01-01T00:00:00Z"}, {"embeddable": False},
+                              {"privacyStatus": "public"}, {"uploadStatus": "uploaded"}):
+                lookup.return_value = [dict(resource, status={**resource["status"], **overrides})]
+                self.assertEqual(self.yt.check_placement_schedules(slots), [])
+            lookup.return_value = [dict(resource, snippet={**resource["snippet"], "channelId": "wrong-channel"})]
+            self.assertEqual(self.yt.check_placement_schedules(slots), [])
+            lookup.side_effect = RemoteError(401)
+            self.assertTrue(self.yt.placement_candidates()["scheduleCheckFailed"])
+        self.assertEqual(self.row()["privacy"], "private")
+        self.assertEqual(self.google.created, 0)
 
     def test_description_links_are_unique_in_new_and_existing_drafts(self):
         current = "https://plunode.net/en/t/theme%3A1?krev=3"
