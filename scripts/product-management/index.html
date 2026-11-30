@@ -246,6 +246,7 @@
   document.documentElement.style.setProperty('--workflow-width','0px');
  }
  const expanded=new Map(), steps=[1,2,3];
+ const productNameOrder=new Intl.Collator('ja',{numeric:true,ignorePunctuation:true});
  const checked=new Set(), savingChecks=new Map();
  const dateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tokyo'});
  const dateTimeFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
@@ -332,6 +333,18 @@
   const dated=Number(Number.isFinite(b))-Number(Number.isFinite(a));
   return dated||(Number.isFinite(a)?(descending?b-a:a-b):0)||left.id.localeCompare(right.id);
  }
+ function productsInOrder(products){
+  const groups=new Map();
+  const compare=(left,right)=>productNameOrder.compare(left.title,right.title)||left.id.localeCompare(right.id,'ja');
+  for(const product of products){
+   const key=product.workId||product.id;
+   const group=groups.get(key);
+   if(group)group.push(product);
+   else groups.set(key,[product]);
+  }
+  for(const group of groups.values())group.sort(compare);
+  return [...groups.values()].sort((left,right)=>compare(left[0],right[0])).flat();
+ }
  function renderWorkflow(theme){
   return steps.map(step=>{
    const key=stepKey(theme.id,step);
@@ -352,7 +365,7 @@
   $('#clear-filters').disabled=!query&&filter==='all'&&!stageFilters.length;
   const items=[...themes].sort(compareThemes).flatMap((theme,index)=>{
    if(stageFilters.some(radio=>checked.has(stepKey(theme.id,Number(radio.dataset.stepFilter)))!==(radio.value==='done')))return [];
-   const all=[...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))];
+   const all=productsInOrder([...theme.working,...theme.published.filter(p=>!theme.working.some(w=>w.id===p.id))]);
    const productsKnown=theme.productsKnown??theme.canManage;
    if(filter==='empty'&&(!productsKnown||all.length))return [];
    const titleMatches=searchText(theme.title).includes(query);

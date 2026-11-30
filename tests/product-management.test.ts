@@ -36,7 +36,7 @@ describe('local product management',()=>{
  });
  it('combines products published on the formal theme and on its linked nodes without duplicating a product',async()=>{
   const theme={id:'theme:formal',revision:7,title:'Official theme',firstPublishedAt:checkedAt};
-  const product={id:'item:one',title:'Official item',language:'ja',metadataSource:'https://example.org/book'};
+  const product={id:'item:one',workId:'work:one',title:'Official item',language:'ja',metadataSource:'https://example.org/book'};
   const jp={productId:product.id,marketplace:'JP',asin:'B000JP0001',affiliateUrl:'https://www.amazon.co.jp/dp/B000JP0001?tag=test-22',status:'ready',checkedAt};
   const us={productId:product.id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
   const uk={...us,marketplace:'UK',affiliateUrl:'https://www.amazon.co.uk/dp/B000ABC123?tag=test-21'};
@@ -53,8 +53,23 @@ describe('local product management',()=>{
   });
   const [row]=await officialProductRows([theme],readPublic);
   expect(row).toMatchObject({id:theme.id,canManage:false,productsKnown:true,working:[],
-   published:[{id:product.id,offers:[jp,us,uk,au]},{id:'item:node-only',offers:[]}]});
+   published:[{id:product.id,workId:product.workId,offers:[jp,us,uk,au]},{id:'item:node-only',workId:product.workId,offers:[]}]});
   expect(readPublic).toHaveBeenCalledTimes(2);
+ });
+
+ it('returns work IDs in the editable catalogue and keeps older products without one',async()=>{
+  const workId='work:one';
+  const first={id:'item:one',revision:2}, legacy={id:'item:legacy',revision:1};
+  const rows=[first,legacy].map(pin=>({...pin,content:{
+   product:{id:pin.id,title:pin.id,language:'ja',metadataSource:'https://example.org/book',...(pin===first?{workId}:{})},
+   offers:[],reason:{ja:'関連商品',en:'Related item'},appliesTo:[],
+  }}));
+  const member={query:vi.fn().mockResolvedValueOnce({rows}).mockResolvedValueOnce({rows:[]})} as unknown as Pool;
+  const knowledge={query:vi.fn().mockResolvedValue({rows:[{id:'theme:one',title:'Theme',revision:2,published_revision:1,
+   working_pins:[first,legacy],public_pins:[first,legacy]}]})} as unknown as Pool;
+  await expect(productManagement(member,knowledge,origin,owner,{action:'list'})).resolves.toMatchObject({
+   items:[{working:[{id:first.id,workId},{id:legacy.id,workId:''}],published:[{id:first.id,workId},{id:legacy.id,workId:''}]}],
+  });
  });
 
  it('distinguishes a failed formal product read from a theme with no public products',async()=>{

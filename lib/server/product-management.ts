@@ -71,7 +71,7 @@ function parseProduct(value:unknown){
 }
 
 function summarizeProduct(row:StoredProduct){
- return {id:row.id,revision:row.revision,title:row.product.displayName?.ja||row.product.title,offers:row.offers,imageId:row.product.imageId??null};
+ return {id:row.id,revision:row.revision,workId:row.product.workId,title:row.product.displayName?.ja||row.product.title,offers:row.offers,imageId:row.product.imageId??null};
 }
 
 async function productThumbnail(pool:Pool,id:string|undefined){
@@ -212,7 +212,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
    const matches=associated.filter(p=>!shortlist.has(p.id)&&p.appliesTo.some(t=>(t.kind==='entity'?entityIds:recordIds).has(t.id)));
    const legacy=pins===null&&version?(()=>{
     const ids=new Set(productCatalogue.recommendations.filter(r=>r.target.kind==='theme'&&r.target.id===themeId&&r.target.revision===version&&r.state==='public').map(r=>r.productId));
-    return productCatalogue.products.filter(p=>ids.has(p.id)&&!shortlist.has(p.id)&&!matches.some(m=>m.id===p.id)).map(p=>({id:p.id,revision:null,title:p.displayName?.ja||p.title,offers:productCatalogue.offers.filter(o=>o.productId===p.id),imageId:p.imageId??null}));
+    return productCatalogue.products.filter(p=>ids.has(p.id)&&!shortlist.has(p.id)&&!matches.some(m=>m.id===p.id)).map(p=>({id:p.id,revision:null,workId:p.workId,title:p.displayName?.ja||p.title,offers:productCatalogue.offers.filter(o=>o.productId===p.id),imageId:p.imageId??null}));
    })():[];
    return [...selected,...matches.map(summarizeProduct),...legacy];
   };
