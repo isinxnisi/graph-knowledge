@@ -1,3 +1,5 @@
+2026年11月30日 商品登録の短縮リンク照合と再実行を正式反映。正式Web `e2cd1ae3`（build `hpsuB6IHKTj_XHy5YzQOD`）、正式KG管理 `d6a7e190`（build `stl2YIHHm5ntVRIXOUkTu`）、開発PC・3200／HTTPS βは `2455877d`（β build `V0WW5cE7247ZaA3ONBq75`）。正式の商品APIで `link.amazon/B05DMCEjn` から米国ASIN `B0CXS8CRJJ` を200で取得し、TOP・検索2ページと管理画面のAccess保護も確認。会員53・知識13の台帳を照合し、WebとKG管理のimageだけを切り替えた。復旧記録は正式VPSの `/opt/graph-knowledge/backups/release-e2cd1ae38dff-f7d1adb9d0ead27d` と同じ公開候補の `admin-release`。[商品管理の運用手順](runbooks/PRODUCT_MANAGEMENT.md)
+
 2026年11月30日 TOP・テーマ検索の対応①を正式に配備｜新着12件、縮小画像、検索の追加取得を正式HTTPSで確認｜対応②は次工程。正式Web `8d6ef49c`／build `WtW51I-0TsOOJ89DmnsX8`。商品管理の既配備版 `895b3b98` を起点に、Webだけを切り替えた。公開33テーマから新着12件、紹介15件、新着・紹介の初期HTMLに縮小画像を確認し、検索12件・追加後24件と制作室向け初回公開日時の取得を照合した。追加SQL 0件。3200・HTTPS βは `d488181b`／build `N1RuC6w3YYBA8xv5RyykS`。回帰22件、配備計画7件、両種の型検査込みbuild成功。復帰記録は `/opt/graph-knowledge/backups/release-8d6ef49c56dd-f2199e8937c9e731`。
 
 2026年11月30日 TOPとテーマ検索の改善・実画面確認まで完了｜今回の反映先は3200とHTTPS β。Web `4175be7f`／build `hxthh0X0m9Xt8IFfGaPv-`。PCの紹介を6件、スマホは従来の3件から展開する。新着は表紙付きで広幅2列、テーマ検索は初回12件と追加表示。管理画像は既存の縮小版を使う。βの実データ7件の縮小画像とAPIを確認し、Edgeの隔離表示で紹介15件・検索25件を使って1440pxと390pxの開閉、ページ追加、再絞り込みを検証した。関連33テスト、対象lint、型検査込みbuild成功。
