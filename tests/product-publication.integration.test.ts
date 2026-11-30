@@ -45,6 +45,8 @@ it('publishes the chosen product and link without updating the approved theme or
  const checkedAt=new Date().toISOString();
  const jp='https://www.amazon.co.jp/dp/B000JP0001?tag=test-22';
  const us='https://www.amazon.com/dp/B000ABC123?tag=test-20';
+ const uk='https://www.amazon.co.uk/dp/B000UK0001?tag=test-21';
+ const au='https://www.amazon.com.au/dp/B000AU0001?tag=test-22';
  const first={id:'amazon:JP:B000JP0001',revision:1};
  const second={id:'amazon:US:B000ABC123',revision:1};
  const targets=[{kind:'entity' as const,id:'product-fixture-node'}];
@@ -55,16 +57,26 @@ it('publishes the chosen product and link without updating the approved theme or
  await expect(productManagement(member,knowledge,origin,owner,input)).resolves.toEqual({state:'staged',product:first});
  await expect(productManagement(member,knowledge,origin,owner,{...stage,requestId:randomUUID(),market:'US',link:us}))
   .resolves.toEqual({state:'staged',product:second});
- const publication={action:'publish' as const,requestId:randomUUID(),themeId,product:first,expectedPublishedRevision:null};
- await expect(productManagement(member,knowledge,origin,owner,{action:'detail',themeId,product:first})).resolves.toMatchObject({pending:true,publishable:true,publishedOffers:[]});
+ const firstWithUK={...first,revision:2},firstWithAU={...first,revision:3};
+ const regional={action:'apply' as const,themeId,themeRevision,checkedAt};
+ await expect(productManagement(member,knowledge,origin,owner,{...regional,requestId:randomUUID(),product:first,market:'UK',link:uk}))
+  .resolves.toEqual({state:'staged',product:firstWithUK});
+ await expect(productManagement(member,knowledge,origin,owner,{...regional,requestId:randomUUID(),product:firstWithUK,market:'AU',link:au}))
+  .resolves.toEqual({state:'staged',product:firstWithAU});
+ const publication={action:'publish' as const,requestId:randomUUID(),themeId,product:firstWithAU,expectedPublishedRevision:null};
+ await expect(productManagement(member,knowledge,origin,owner,{action:'detail',themeId,product:firstWithAU})).resolves.toMatchObject({pending:true,publishable:true,publishedOffers:[]});
  expect(await productEvents(member,[themeId],'publish')).toEqual([]);
- await expect(productManagement(member,knowledge,origin,owner,publication)).resolves.toEqual({state:'published',product:first});
- await expect(productManagement(member,knowledge,origin,owner,publication)).resolves.toEqual({state:'published',product:first});
+ await expect(productManagement(member,knowledge,origin,owner,publication)).resolves.toEqual({state:'published',product:firstWithAU});
+ await expect(productManagement(member,knowledge,origin,owner,publication)).resolves.toEqual({state:'published',product:firstWithAU});
  const head=await publicThemeProductTargets(knowledge,themeId,themeRevision);
  const publicEvents=publicProductEvents(await productEvents(member,[themeId],'publish'),themeId,head?.targets??[]);
  expect(publicEvents.map(item=>item.id)).toEqual([first.id]);
  const catalogue=await editorialCatalogue(member,publicEvents,{id:themeId,revision:themeRevision},{offers:[],products:[],recommendations:[]});
- expect(catalogue.offers).toMatchObject([{productId:first.id,affiliateUrl:jp}]);
+ expect(catalogue.offers).toMatchObject([
+  {productId:first.id,marketplace:'JP',affiliateUrl:jp},
+  {productId:first.id,marketplace:'UK',affiliateUrl:uk},
+  {productId:first.id,marketplace:'AU',affiliateUrl:au},
+ ]);
  await expect(productManagement(member,knowledge,origin,owner,{action:'detail',themeId,product:second})).resolves.toMatchObject({pending:true,publishable:true,publishedOffers:[]});
  expect(await readHead()).toEqual(original);
  expect((await knowledge.query("SELECT revision,content FROM knowledge75.revisions WHERE kind='theme' AND id=$1",[themeId])).rows).toMatchObject([{revision:themeRevision,content:{title:'製品のテーマ'}}]);

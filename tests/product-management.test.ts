@@ -39,19 +39,21 @@ describe('local product management',()=>{
   const product={id:'item:one',title:'Official item',language:'ja',metadataSource:'https://example.org/book'};
   const jp={productId:product.id,marketplace:'JP',asin:'B000JP0001',affiliateUrl:'https://www.amazon.co.jp/dp/B000JP0001?tag=test-22',status:'ready',checkedAt};
   const us={productId:product.id,marketplace:'US',asin:'B000ABC123',affiliateUrl:link,status:'ready',checkedAt};
+  const uk={...us,marketplace:'UK',affiliateUrl:'https://www.amazon.co.uk/dp/B000ABC123?tag=test-21'};
+  const au={...us,marketplace:'AU',affiliateUrl:'https://www.amazon.com.au/dp/B000ABC123?tag=test-22'};
   const readPublic=vi.fn<typeof fetch>(async input=>{
    const url=new URL(String(input));
    expect(url.origin).toBe('https://plunode.net');
    expect(url.searchParams.get('themeId')).toBe(theme.id);
    expect(url.searchParams.get('revision')).toBe(String(theme.revision));
    const rows=url.searchParams.has('associations')
-    ?[{product,offer:null,alternatives:[us]},{product:{...product,id:'item:node-only'},offer:null,alternatives:[]}]
+    ?[{product,offer:null,alternatives:[us,uk,au]},{product:{...product,id:'item:node-only'},offer:null,alternatives:[]}]
     :[{product,offer:jp,alternatives:[]}];
    return Response.json({products:rows});
   });
   const [row]=await officialProductRows([theme],readPublic);
   expect(row).toMatchObject({id:theme.id,canManage:false,productsKnown:true,working:[],
-   published:[{id:product.id,offers:[jp,us]},{id:'item:node-only',offers:[]}]});
+   published:[{id:product.id,offers:[jp,us,uk,au]},{id:'item:node-only',offers:[]}]});
   expect(readPublic).toHaveBeenCalledTimes(2);
  });
 
@@ -76,6 +78,15 @@ describe('local product management',()=>{
   const step=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:302,headers:{location:link}}));
   await expect(resolveProductLink('US','https://amzn.to/example',undefined,step)).resolves.toMatchObject({asin:'B000ABC123'});
   expect(step).toHaveBeenCalledWith(new URL('https://amzn.to/example'),expect.objectContaining({redirect:'manual'}));
+ });
+
+ it.each([["UK","www.amazon.co.uk"],["AU","www.amazon.com.au"]] as const)(
+  'accepts %s affiliate links and rejects the URL when the market selection differs',async(market,host)=>{
+   const asin='B000ABC123',metadataSource='https://'+host+'/dp/'+asin,regionalLink=metadataSource+'?tag=test-22';
+   await expect(resolveProductLink(market,regionalLink,asin)).resolves.toEqual({asin,metadataSource});
+   const redirects=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status:302,headers:{location:regionalLink}}));
+   await expect(resolveProductLink(market,'https://amzn.to/regional',undefined,redirects)).resolves.toEqual({asin,metadataSource});
+   await expect(resolveProductLink('US',regionalLink,asin)).rejects.toThrow('販売地域');
  });
 
  it('follows the Amazon app short link through its redirect service and checks the Amazon US ASIN',async()=>{

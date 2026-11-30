@@ -3,8 +3,10 @@ import {productSchema} from './product-contract';
 import {productPinSchema} from './product-pins';
 import {imageProvenanceSchema} from './product-authoring';
 
-export const productMarkets={JP:{label:'日本',host:'www.amazon.co.jp'},US:{label:'米国',host:'www.amazon.com'}} as const;
-export const managedMarket=z.enum(['JP','US']);
+import {productMarketCodes} from './product-marketplaces';
+
+export {productMarkets} from './product-marketplaces';
+export const managedMarket=z.enum(productMarketCodes);
 export type ManagedMarket=z.infer<typeof managedMarket>;
 const title=z.string().trim().min(1).max(240);
 const revision=z.number().int().positive();

@@ -8,6 +8,7 @@ it("finds the supported storefront from the production proxy's IPv4 and IPv6 add
   expect(production("1.0.16.1")).toBe("JP");
   expect(production("::ffff:8.8.8.8")).toBe("US");
   expect(production("81.2.69.142")).toBe("UK");
+  expect(production("1.0.0.1")).toBe("AU");
   expect(production("2400:8500::1")).toBe("JP");
   expect(production("80.128.0.1")).toBeNull();
 });

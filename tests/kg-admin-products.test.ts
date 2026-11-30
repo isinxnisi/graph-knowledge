@@ -45,7 +45,9 @@ describe("hosted KG product prompt", () => {
     expect(html).not.toContain(`src="${PRODUCT_MANAGER_ORIGIN}`);
     const catalogue = await GET(new Request(path + "?resource=catalogue"));
     expect(await catalogue.json()).toMatchObject({
-      origin: "https://plunode.net", readOnly: true, officialAvailable: true, data: { items: [theme] },
+      origin: "https://plunode.net", readOnly: true, officialAvailable: true, data: { items: [theme], markets: {
+        UK: {label: "英国", host: "www.amazon.co.uk"}, AU: {label: "オーストラリア", host: "www.amazon.com.au"},
+      } },
     });
   });
 
@@ -61,6 +63,9 @@ describe("hosted KG product prompt", () => {
     const existing = await POST(promptRequest({ ...example, product: { id: "item:one" } }));
     expect(existing.status).toBe(200);
     expect((await existing.json()).prompt).toContain("context で同じ商品IDの版を取得");
+    const australian = await POST(promptRequest({ ...example, market: "AU", link:"https://www.amazon.com.au/dp/B000ABC123?tag=test-22" }));
+    expect(australian.status).toBe(200);
+    expect((await australian.json()).prompt).toContain("販売地域は オーストラリア");
   });
 
   it("keeps the hosted route limited to authorized prompts against the current formal theme", async () => {

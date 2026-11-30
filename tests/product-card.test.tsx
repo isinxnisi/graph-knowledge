@@ -108,10 +108,10 @@ it("小さい商品カードは紐づき先を添え、購入先ではなくそ�
 });
 
 it('購入地域は保存済みの選択、接続元、ページの言語の順で決まる',async()=>{
- const fixture=(market:'JP'|'US'|'UK'):ProductCardItem=>({...item,product:{...item.product,language:'und'},
+ const fixture=(market:'JP'|'US'|'UK'|'AU'):ProductCardItem=>({...item,product:{...item.product,language:'und'},
   offer:{...item.offer!,marketplace:market}});
  const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async url=>{
-  const market=new URL(String(url),'https://example.com').searchParams.get('marketplace') as 'JP'|'US'|'UK';
+  const market=new URL(String(url),'https://example.com').searchParams.get('marketplace') as 'JP'|'US'|'UK'|'AU';
   return {ok:true,json:async()=>({products:[fixture(market)]})} as Response;
  });
  uiLocale.current='en';
@@ -120,14 +120,17 @@ it('購入地域は保存済みの選択、接続元、ページの言語の順�
   await waitFor(()=>expect((screen.getByRole('combobox',{name:'Store region'}) as HTMLSelectElement).value).toBe('US'));
   expect(String(fetchMock.mock.calls[0][0])).toContain('marketplace=US');
   english.unmount();
-  const british=render(<PurchaseRegionProvider suggested="UK"><EntityProducts entityId="british"/></PurchaseRegionProvider>);
+  const australian=render(<PurchaseRegionProvider suggested="AU"><EntityProducts entityId="australian"/></PurchaseRegionProvider>);
   const select=await screen.findByRole('combobox',{name:'Store region'}) as HTMLSelectElement;
-  expect(select.value).toBe('UK');
+  expect(select.value).toBe('AU');
+  expect([...select.options].map(option=>[option.value,option.label])).toEqual([
+   ['JP','Japan'],['US','United States'],['UK','United Kingdom'],['AU','Australia'],
+  ]);
   expect(screen.getByRole('link',{name:'IP Geolocation by DB-IP'})).toBeTruthy();
   fireEvent.change(select,{target:{value:'JP'}});
   await waitFor(()=>expect(localStorage.getItem(purchaseRegionKey)).toBe('JP'));
   expect(screen.queryByRole('link',{name:'IP Geolocation by DB-IP'})).toBeNull();
-  british.unmount();
+  australian.unmount();
   render(<PurchaseRegionProvider suggested="US"><EntityProducts entityId="another-theme"/></PurchaseRegionProvider>);
   await waitFor(()=>expect((screen.getByRole('combobox',{name:'Store region'}) as HTMLSelectElement).value).toBe('JP'));
   expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('marketplace=JP');

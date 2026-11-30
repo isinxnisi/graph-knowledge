@@ -3,21 +3,20 @@
 import {createContext, useContext, useSyncExternalStore, type ReactNode} from "react";
 import {useUiLocale} from "../lib/client/ui-locale";
 
-export type PurchaseRegion = "JP" | "US" | "UK";
+import {isProductMarket,type ProductMarket} from "../lib/domain/product-marketplaces";
+
+export type PurchaseRegion = ProductMarket;
 
 const preferenceKey = "plunode.purchase-region.v1";
 const detectedRegion = createContext<PurchaseRegion | null>(null);
 const listeners = new Set<() => void>();
 let sessionChoice: PurchaseRegion | null = null;
 
-function purchaseRegion(value: string | null): PurchaseRegion | null {
-  return value === "JP" || value === "US" || value === "UK" ? value : null;
-}
-
 function readPreference() {
   if (sessionChoice) return sessionChoice;
   try {
-    return purchaseRegion(localStorage.getItem(preferenceKey));
+    const saved=localStorage.getItem(preferenceKey);
+    return isProductMarket(saved)?saved:null;
   } catch {
     return null;
   }
@@ -36,13 +35,12 @@ function subscribe(listener: () => void) {
 }
 
 function selectPreference(value: string) {
-  const selected = purchaseRegion(value);
-  if (!selected) return;
+  if (!isProductMarket(value)) return;
   try {
-    localStorage.setItem(preferenceKey, selected);
+    localStorage.setItem(preferenceKey, value);
     sessionChoice = null;
   } catch {
-    sessionChoice = selected;
+    sessionChoice = value;
   }
   listeners.forEach(listener => listener());
 }

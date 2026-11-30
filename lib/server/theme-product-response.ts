@@ -7,12 +7,12 @@ import {memberRuntime} from "./member/runtime";
 import {operatorThemePool} from "./theme-operator-preview";
 import {productEvents,publicProductEvents,publicThemeProductTargets,type ProductEvent} from "./member/product-publications";
 
-type Market="JP"|"US"|"UK";
+import {isProductMarket,productMarketCodes,type ProductMarket} from "../domain/product-marketplaces";
 const headers={"Cache-Control":"no-store"};
 export async function themeProductsResponse(request:Request,preview?:{resolve:(id:string,revision:number)=>Promise<import("../domain/knowledge-theme-reader").KnowledgeThemeRead>}){try{
  knowledgeReadGuard(request);
  const q=new URL(request.url).searchParams,id=q.get("themeId"),revision=Number(q.get("revision")),market=q.get("marketplace")??"JP";
- if(!["JP","US","UK"].includes(market))return Response.json({error:"Invalid context"},{status:400,headers});
+ if(!isProductMarket(market))return Response.json({error:"Invalid context"},{status:400,headers});
  const service=await knowledgePublicationPreview();
  if(!id&&q.get("kind")==="entity"&&q.get("id")){
   const context=await service.entityProductContext(q.get("id")!);
@@ -30,8 +30,8 @@ export async function themeProductsResponse(request:Request,preview?:{resolve:(i
    }
   }
   const catalog=await editorialCatalogue(pool,[...matching.values()],null,base);
-  const rows=()=>entityProducts(context.entityIds,market as Market,Date.now(),catalog);
-  catalog.offers=mergeProductOffers(catalog.offers,await productOffers(rows().map(i=>i.product.id),market as Market,q.get("alternatives")==="1"));
+  const rows=()=>entityProducts(context.entityIds,market,Date.now(),catalog);
+  catalog.offers=mergeProductOffers(catalog.offers,await productOffers(rows().map(i=>i.product.id),market,q.get("alternatives")==="1"));
   return Response.json({products:rows()},{headers});
  }
  if(!id||!Number.isSafeInteger(revision)||revision<1)return Response.json({error:"Invalid context"},{status:400,headers});
@@ -55,14 +55,14 @@ export async function themeProductsResponse(request:Request,preview?:{resolve:(i
  const catalog=pool&&live.length?await editorialCatalogue(pool,live,selection||associations?null:v.theme,base):base;
  // Product associations pin actual entity/record revisions from this theme snapshot.
  for(const rec of catalog.recommendations){if(rec.id.startsWith('product:')&&rec.target.kind!=='theme'){const pin=(rec.target.kind==='record'?v.snapshot.records:v.snapshot.entities).find(p=>p.id===rec.target.id);if(pin)rec.target.revision=pin.revision;}}
- const rows=(catalogue:typeof catalog)=>associations?linkedThemeProducts(v.theme,v.snapshot,market as Market,Date.now(),catalogue):contextualProducts(v.theme,v.snapshot,selection,market as Market,Date.now(),catalogue);
+ const rows=(catalogue:typeof catalog)=>associations?linkedThemeProducts(v.theme,v.snapshot,market,Date.now(),catalogue):contextualProducts(v.theme,v.snapshot,selection,market,Date.now(),catalogue);
  const initial=rows(catalog);
- const offers=await productOffers([...new Set(initial.map(i=>i.product.id))],market as Market,q.get("alternatives")==="1");
+ const offers=await productOffers([...new Set(initial.map(i=>i.product.id))],market,q.get("alternatives")==="1");
  return Response.json({products:rows({...catalog,offers:mergeProductOffers(catalog.offers,offers)})},{headers});
  }catch(e){return Response.json({error:"Products unavailable"},{status:e&&typeof e==="object"&&"status" in e&&[403,404].includes(Number(e.status))?404:e instanceof Error&&e.name==="ZodError"?400:503,headers});}}
 
-async function productOffers(ids:string[],market:Market,alternatives:boolean){
+async function productOffers(ids:string[],market:ProductMarket,alternatives:boolean){
  if(!ids.length)return [];
- const markets=alternatives?(["JP","US","UK"] as const):[market];
+ const markets=alternatives?productMarketCodes:[market];
  return (await Promise.all(markets.map(m=>creatorsOffers(ids,m)))).flatMap(p=>p.offers);
 }

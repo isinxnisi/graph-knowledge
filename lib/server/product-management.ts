@@ -1,3 +1,4 @@
+import {amazonProductHosts} from '../domain/product-marketplaces';
 import {createHash,timingSafeEqual} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
@@ -18,12 +19,12 @@ import {themeEditions} from './knowledge-theme-editions';
 const problem=(message:string,code='PRODUCT_MANAGEMENT_INPUT',status=400)=>new KnowledgeError(message,status,code);
 const hash=(value:string)=>createHash('sha256').update(value).digest();
 const productPinsSchema=productPinSchema.array();
-const hostnames=new Set<string>(Object.values(productMarkets).map(m=>m.host));
+
 const shortHosts=new Set(['amzn.to','link.amazon']);
 const linkAmazonRedirect='amzlinks.in';
 const parseAmazon=(value:string,allowLinkAmazonRedirect=false)=>{
  const url=new URL(value);
- const allowedHost=hostnames.has(url.hostname)||shortHosts.has(url.hostname)||allowLinkAmazonRedirect&&url.hostname===linkAmazonRedirect;
+ const allowedHost=amazonProductHosts.has(url.hostname)||shortHosts.has(url.hostname)||allowLinkAmazonRedirect&&url.hostname===linkAmazonRedirect;
  if(url.protocol!=='https:'||url.username||url.password||url.port||!allowedHost)throw problem('AmazonのHTTPSアフィリエイトリンクを指定してください。');
  return url;
 };

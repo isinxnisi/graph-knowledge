@@ -15,7 +15,7 @@ import urllib.request
 parser = argparse.ArgumentParser()
 parser.add_argument("release", help="DB-IP monthly release, YYYY-MM")
 parser.add_argument("--archive", type=Path, help="Use a previously downloaded official CSV.gz")
-parser.add_argument("--purchase-regions", action="store_true", help="Generate the public purchase region table for JP, US and UK")
+parser.add_argument("--purchase-regions", action="store_true", help="Generate the public purchase region table for JP, US, UK and AU")
 args = parser.parse_args()
 if not re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", args.release):
     parser.error("release must be YYYY-MM")
@@ -26,7 +26,7 @@ else:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://db-ip.com/db/download/ip-to-country-lite"})
     with urllib.request.urlopen(request, timeout=60) as response:
         archive = response.read()
-markets = {"JP": "JP", "US": "US", "GB": "UK"} if args.purchase_regions else {"JP": "JP"}
+markets = {"JP": "JP", "US": "US", "GB": "UK", "AU": "AU"} if args.purchase_regions else {"JP": "JP"}
 groups = {4: [], 6: []}
 for first, last, country in csv.reader(io.StringIO(gzip.decompress(archive).decode())):
     if country not in markets:
@@ -38,7 +38,7 @@ for first, last, country in csv.reader(io.StringIO(gzip.decompress(archive).deco
 result = {"release": args.release, "source": url, "sha256": hashlib.sha256(archive).hexdigest(),
           "attribution": "IP Geolocation by DB-IP (https://db-ip.com)",
           "license": "https://creativecommons.org/licenses/by/4.0/",
-          "derivation": "JP, US and UK ranges only; adjacent ranges merged" if args.purchase_regions else "Japan ranges only; adjacent ranges merged"}
+          "derivation": "JP, US, UK and AU ranges only; adjacent ranges merged" if args.purchase_regions else "Japan ranges only; adjacent ranges merged"}
 counts = {}
 for version, ranges in groups.items():
     merged = []
