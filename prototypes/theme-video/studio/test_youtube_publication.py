@@ -40,6 +40,8 @@ class Google:
         self.thumbnail_updates = []
         self.processing_details = None
         self.caption = 0
+        self.description = "Published description"
+        self.description_writes = []
 
     def token(self, form):
         if form["grant_type"] == "authorization_code":
@@ -74,7 +76,8 @@ class Google:
     def video(self, token, ident):
         if ident == "missing1234":
             return None
-        result = {"id":ident, "snippet":{"channelId":self.channel_id, "defaultAudioLanguage":self.language},
+        result = {"id":ident, "snippet":{"channelId":self.channel_id, "defaultAudioLanguage":self.language,
+                  "title":"Published title", "categoryId":"27", "description":self.description},
                   "status":{"privacyStatus":self.privacy, "uploadStatus":self.processing, "embeddable":True}}
         if self.processing_details is not None:
             result["processingDetails"] = {"processingStatus": self.processing_details}
@@ -82,6 +85,10 @@ class Google:
 
     def change_privacy(self, token, resource, privacy):
         self.privacy = privacy
+
+    def change_description(self, token, resource, description):
+        self.description_writes.append((resource["id"], description))
+        self.description = description
 
     def thumbnail(self, token, video, mime, data):
         self.thumb += 1
@@ -290,6 +297,83 @@ class PublicationTest(unittest.TestCase):
             db.execute("UPDATE cases SET trashed_at='today'")
         with self.assertRaisesRegex(ValueError,"ゴミ箱"):
             self.submit()
+
+    def test_description_links_are_unique_in_new_and_existing_drafts(self):
+        current = "https://plunode.net/en/t/theme%3A1?krev=3"
+        old = "https://plunode.net/?ktheme=theme%3A1&krev=3"
+        other_version = "https://plunode.net/?ktheme=theme%3A1&krev=2"
+        reference = "https://example.org/source"
+        unlabeled = "https://example.org/other"
+        with self.ledger.db() as db:
+            db.execute("UPDATE runs SET plan=?", (json.dumps({"titles": {"en": "Look"}, "sources": [
+                {"title": "Theme", "url": old}, {"title": reference, "url": reference},
+                {"title": "Original reference", "url": reference}, {"title": unlabeled, "url": unlabeled},
+                {"title": "Another revision", "url": other_version},
+            ]}),))
+        draft = self.yt.draft(self.case_id, self.run, "en")
+        self.assertEqual(draft["description"], f"Look\n\n{current}\n\nReferences\nOriginal reference\n{reference}"
+                         f"\n\n{unlabeled}\n\nAnother revision\n{other_version}")
+
+        previous = (f"Introduction\n\n{current}\n\n{old}\n{old}\n\nOriginal reference\n{reference}"
+                    f"\n\n{unlabeled}\n{unlabeled}\n\n{other_version}\n\nVoice credit")
+        self.yt.save_draft(self.case_id, self.run, "en", dict(draft, description=previous))
+        cleaned = self.yt.clean_draft_links(self.case_id, self.run, "en", {"description": previous})
+        self.assertEqual(cleaned["description"], f"Introduction\n\n{current}\n\nOriginal reference\n{reference}"
+                         f"\n\n{unlabeled}\n\n{other_version}\n\nVoice credit")
+        self.assertEqual(self.yt.clean_draft_links(self.case_id, self.run, "en", cleaned), cleaned)
+        self.assertEqual(self.yt.draft(self.case_id, self.run, "en")["description"], previous)
+
+    def test_registered_video_description_update_and_concurrent_edit(self):
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {
+            "videoId": video, "channelId": self.google.channel_id, "confirmLanguage": True,
+        })["id"]
+        original_draft = self.yt.draft(self.case_id, self.run, "ja")
+        current = self.yt.current_description(job)
+        self.assertEqual((current["description"], current["title"], current["videoId"]),
+                         ("Published description", "Published title", video))
+        self.assertEqual(self.google.description_writes, [])
+        request = {"videoId": video, "expectedVersion": current["version"], "description": "Updated description"}
+        with self.assertRaisesRegex(ValueError, "動画を確認"):
+            self.yt.action(job, "description", dict(request, videoId="otherVid123"))
+        with self.assertRaisesRegex(ValueError, "5,000"):
+            self.yt.action(job, "description", dict(request, description="x" * 5001))
+        self.yt.action(job, "description", request)
+        self.now()
+        self.assertEqual(self.google.description_writes, [(video, "Updated description")])
+        self.assertEqual(self.row()["privacy"], "unlisted")
+        self.assertEqual(self.ledger.list_cases()[0]["activity"]["kind"], "youtube_description")
+        self.assertEqual(self.yt.draft(self.case_id, self.run, "ja"), original_draft)
+
+        # A retry after a lost response sees the intended description already present.
+        self.yt.action(job, "description", request)
+        self.now()
+        self.assertEqual(len(self.google.description_writes), 1)
+
+        current = self.yt.current_description(job)
+        self.yt.action(job, "description", dict(request, expectedVersion=current["version"], description="Another edit"))
+        self.google.description = "Edited in YouTube Studio"
+        self.now()
+        self.assertEqual(self.google.description, "Edited in YouTube Studio")
+        self.assertIsNone(self.row()["action"])
+        self.assertIn("YouTube側で概要欄が変更", self.row()["error"])
+
+        with self.ledger.db() as db:
+            db.execute("UPDATE youtube_accounts SET scopes=?", (READ,))
+        with self.assertRaisesRegex(ValueError, "管理権限"):
+            self.yt.action(job, "description", request)
+        self.assertEqual(self.yt.current_description(job)["description"], "Edited in YouTube Studio")
+
+    def test_description_wire_preserves_other_mutable_snippet_fields(self):
+        api = YouTubeAPI()
+        snippet = {"title": "Original title", "categoryId": "27", "tags": ["one", "two"], "defaultLanguage": "en"}
+        resource = {"id": "abcDEF-1234", "snippet": dict(snippet, channelId=self.google.channel_id,
+                    defaultAudioLanguage="ja", description="Before"), "status": {"privacyStatus": "unlisted"}}
+        with patch.object(api, "request") as request:
+            api.change_description("test-token", resource, "After")
+        request.assert_called_once_with("PUT", "https://www.googleapis.com/youtube/v3/videos?part=snippet",
+                                        token="test-token", body={"id": "abcDEF-1234",
+                                                                  "snippet": dict(snippet, description="After")})
 
     def test_new_and_legacy_drafts_get_metadata_without_manual_selection(self):
         japanese = self.yt.draft(self.case_id, self.run, "ja")

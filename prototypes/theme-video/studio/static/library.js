@@ -26,6 +26,7 @@ const operationLabels = {
   youtube_uploaded: "YouTubeへ送信",
   youtube_linked: "YouTube動画を登録",
   youtube_privacy: "YouTubeの公開範囲を更新",
+  youtube_description: "YouTubeの概要欄を更新",
   youtube_captions: "YouTube字幕を追加",
   youtube_thumbnail: "YouTubeサムネイルを更新",
   youtube_cancelled: "YouTube投稿を中断",

@@ -10,11 +10,11 @@ import subprocess
 import threading
 import time
 import uuid
-from urllib.parse import quote
 
 from author_files import plain_path, read_text
 from case_activity import record
 from case_library import require_active
+from publication_description import clean_description_links, reference_links, theme_link
 from publication_thumbnails import candidate_path
 from youtube_account import ChannelAccounts, WindowsSecrets, language
 from youtube_wire import MANAGE, PRIVACY, RemoteError, YouTubeAPI
@@ -23,6 +23,7 @@ DAY = 86400
 CHUNK = 4 * 1024 * 1024
 STORED_LIMIT = 28 * DAY
 EDUCATION_CATEGORY = "27"
+MANAGED_ACTIONS = ("privacy", "captions", "description")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS youtube_drafts(
  case_id TEXT, run_id TEXT, lang TEXT, metadata TEXT NOT NULL, PRIMARY KEY(case_id,run_id,lang));
@@ -85,6 +86,23 @@ def metadata_defaults(values, tags=None):
     return result
 
 
+def checked_description(value):
+    if not isinstance(value, str) or len(value.encode()) > 5000 or any(c in value for c in "<>"):
+        raise ValueError("概要欄はUTF-8で5,000バイト以内、山括弧なしで入力してください。")
+    return value
+
+
+def remote_description(resource):
+    value = resource["snippet"].get("description", "")
+    if not isinstance(value, str):
+        raise ValueError("YouTubeの概要欄を確認できません。")
+    return value
+
+
+def description_version(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
 def metadata(raw, lang):
     if not isinstance(raw, dict):
         raise ValueError("投稿情報を入力してください。")
@@ -92,8 +110,7 @@ def metadata(raw, lang):
     title, description, tags = raw.get("title"), raw.get("description"), raw["tags"]
     if not isinstance(title, str) or not title.strip() or len(title) > 100 or any(c in title for c in "<>"):
         raise ValueError("タイトルは1〜100文字、山括弧なしで入力してください。")
-    if not isinstance(description, str) or len(description.encode()) > 5000 or any(c in description for c in "<>"):
-        raise ValueError("説明はUTF-8で5,000バイト以内、山括弧なしで入力してください。")
+    checked_description(description)
     if (not isinstance(tags, list) or any(not isinstance(t,str) or not t.strip() for t in tags)
             or tag_length(tags) > 500):
         raise ValueError("タグは区切りと空白を含む語の引用符を合わせて500文字以内にしてください。")
@@ -223,11 +240,11 @@ class YouTubePublication(ChannelAccounts):
             if saved:
                 return dict(metadata_defaults(json.loads(saved["metadata"]), tags), suggestedTags=tags)
             privacy = db.execute("SELECT privacy FROM youtube_settings").fetchone()[0]
-        prefix = "/en/t/" if lang == "en" else "/t/"
-        description = [title, f"https://plunode.net{prefix}{quote(snap['themeId'],safe='')}?krev={int(snap['revision'])}"]
-        for source in plan.get("sources", []):
-            if isinstance(source,dict) and isinstance(source.get("url"), str):
-                description.append(str(source.get("title") or "") + "\n" + source["url"])
+        canonical = theme_link(snap, lang)
+        description = [title, canonical]
+        sources = reference_links(plan.get("sources"), canonical)
+        if sources:
+            description.append(("参考資料" if lang == "ja" else "References") + "\n" + "\n\n".join(sources))
         credits = edition.get("voiceCredit") or edition.get("voice")
         if not credits:
             folder = self.ledger.folder / "cases" / case_id / run / lang
@@ -243,6 +260,15 @@ class YouTubePublication(ChannelAccounts):
                                       defaultLanguage=lang, audioLanguage=lang, privacy=privacy,
                                       containsSyntheticMedia=False, paidPromotion=False, embeddable=True,
                                       notifySubscribers=False, suggestedTags=tags), tags)
+
+    def clean_draft_links(self, case_id, run, lang, data):
+        description = data.get("description")
+        if not isinstance(description, str) or len(description.encode()) > 128 * 1024:
+            raise ValueError("概要欄の内容を確認してください。")
+        with self.ledger.db() as db:
+            row = self._edition(db, case_id, run, lang)
+            canonical = theme_link(json.loads(row["snapshot"]), lang)
+        return {"description": clean_description_links(description, canonical)}
 
     def save_draft(self, case_id, run, lang, data):
         value = data.get("metadata", data)
@@ -350,6 +376,21 @@ class YouTubePublication(ChannelAccounts):
             record(db, case_id, "youtube_linked", lang, at=now)
             return public_job(db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job,)).fetchone())
 
+    def current_description(self, job_id):
+        with self.ledger.db() as db:
+            row = db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                raise KeyError(job_id)
+            require_active(db, row["case_id"])
+            if not row["video_id"]:
+                raise ValueError("動画IDが確認できる投稿を選んでください。")
+        token = self.credential(row["lang"], row["channel_id"])
+        resource = self.api.video(token, row["video_id"])
+        check_video(resource, row["video_id"], row["channel_id"], row["lang"])
+        description = remote_description(resource)
+        return {"description": description, "version": description_version(description),
+                "videoId": row["video_id"], "title": resource["snippet"].get("title")}
+
     def action(self, job_id, action, data):
         now = time.time()
         with self.ledger.db() as db:
@@ -378,7 +419,7 @@ class YouTubePublication(ChannelAccounts):
                     state = "processing" if row["video_id"] else ("uploading" if row["session"] else "queued")
                     db.execute("UPDATE youtube_jobs SET status=?,due=?,error=NULL,failures=0 WHERE id=?", (state,now,job_id))
                 record(db, row["case_id"], "youtube_retried", row["lang"], at=now)
-            elif action in ("sync","privacy","captions","thumbnail","reconcile"):
+            elif action in ("sync", "thumbnail", "reconcile", *MANAGED_ACTIONS):
                 if row["action_kind"]:
                     raise ValueError("前の操作の処理または再試行が完了してから選んでください。")
                 if action == "reconcile":
@@ -387,12 +428,19 @@ class YouTubePublication(ChannelAccounts):
                     payload = {"videoId": video_id(data.get("videoId")), "confirmLanguage": data.get("confirmLanguage") is True}
                 elif not row["video_id"]:
                     raise ValueError("アップロード結果が確定してから操作してください。")
-                if action in ("privacy","captions") and MANAGE not in account["scopes"].split():
+                if action in MANAGED_ACTIONS and MANAGE not in account["scopes"].split():
                     raise ValueError("Googleで対象チャンネルを管理権限付きで再接続してください。")
                 if action == "privacy":
                     if data.get("privacy") not in PRIVACY:
                         raise ValueError("公開範囲を選んでください。")
                     payload["privacy"] = data["privacy"]
+                if action == "description":
+                    if data.get("videoId") != row["video_id"]:
+                        raise ValueError("概要欄を更新する動画を確認してください。")
+                    version = data.get("expectedVersion")
+                    if not isinstance(version, str) or not re.fullmatch(r"[0-9a-f]{64}", version):
+                        raise ValueError("現在のYouTube概要欄を取得してから更新してください。")
+                    payload = {"description": checked_description(data.get("description")), "expectedVersion": version}
                 if action in ("captions","thumbnail") and row["status"] != "ready":
                     raise ValueError("YouTube側で映像の処理が完了してから追加できます。")
                 if action == "thumbnail":
@@ -452,7 +500,7 @@ class YouTubePublication(ChannelAccounts):
         if not row:
             return False
         try:
-            token = self.credential(row["lang"],row["channel_id"], manage=row["action_kind"] in ("privacy","captions"),
+            token = self.credential(row["lang"],row["channel_id"], manage=row["action_kind"] in MANAGED_ACTIONS,
                                     cached=bool(row["session"] and not row["action_kind"]))
             if row["action_kind"] or row["video_id"]:
                 self._lookup(row, token)
@@ -558,6 +606,20 @@ class YouTubePublication(ChannelAccounts):
             if resource["status"].get("privacyStatus") != payload["privacy"]:
                 raise ValueError("YouTubeで公開範囲の変更を確認できません。状態を再取得してください。")
             activity = "youtube_privacy"
+        if action == "description":
+            if remote_state(resource)["status"] == "rejected":
+                raise ValueError("YouTubeで利用できる動画を選んでください。")
+            description = payload["description"]
+            current = remote_description(resource)
+            if current != description:
+                if description_version(current) != payload["expectedVersion"]:
+                    raise ValueError("YouTube側で概要欄が変更されました。現在の概要欄を読み込んでください。")
+                self.api.change_description(token, resource, description)
+                resource = self.api.video(token, ident)
+                check_video(resource, ident, row["channel_id"], row["lang"])
+                if remote_description(resource) != description:
+                    raise ValueError("YouTubeで概要欄の更新を確認できません。概要欄を読み込んで確認してください。")
+            activity = "youtube_description"
         if action == "captions":
             path = self._medium(row["case_id"],row["run_id"],row["lang"],"subtitles.srt")
             if path.stat().st_size > 8_000_000:

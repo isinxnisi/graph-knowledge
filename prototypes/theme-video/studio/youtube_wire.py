@@ -151,6 +151,15 @@ class YouTubeAPI:
         status["privacyStatus"] = privacy
         self.request("PUT", API + "videos?part=status", token=token, body={"id": resource["id"], "status": status})
 
+    def change_description(self, token, resource, description):
+        current = resource["snippet"]
+        # The snippet part replaces its writable fields, so carry forward the current values.
+        snippet = {key: current[key] for key in ("title", "categoryId", "tags", "defaultLanguage") if key in current}
+        if not snippet.get("title") or not snippet.get("categoryId"):
+            raise ValueError("YouTubeのタイトルとカテゴリを確認できません。")
+        snippet["description"] = description
+        self.request("PUT", API + "videos?part=snippet", token=token, body={"id": resource["id"], "snippet": snippet})
+
     def thumbnail(self, token, video, mime, data):
         self.request("POST", MEDIA + "thumbnails/set?" + urlencode({"videoId": video, "uploadType": "media"}),
                      token=token, body=data, headers={"Content-Type": mime})

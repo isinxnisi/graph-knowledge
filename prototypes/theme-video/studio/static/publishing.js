@@ -2,7 +2,7 @@
 
 let youtubeEditionTarget = null;
 let captionTimer = null;
-let thumbnailTimer = null;
+let receiptTimer = null;
 let placementTarget = null;
 let placementVersion = 0;
 
@@ -124,7 +124,7 @@ async function openYoutubeSettings(version = state.routeVersion) {
 function closeYoutubeEdition() {
   youtubeEditionTarget = null;
   clearTimeout(captionTimer);
-  clearTimeout(thumbnailTimer);
+  clearTimeout(receiptTimer);
   const panel = $("youtube-edition");
   if (!panel) return;
   const video = panel.querySelector("video");
@@ -158,7 +158,17 @@ function thumbnailUploadAvailable(job, channel) {
   return Boolean(channel && job.videoId && job.status === "ready" && job.channelId === channel.id && channel.intermediate !== false);
 }
 
-function addYoutubeReceipt(panel, job, target, channel) {
+function addDescriptionLinksButton(parent, description, path) {
+  parent.append(publishingButton("リンクの重複を整理", async () => {
+    const before = description.value;
+    const cleaned = await api(path + "/description-links", {description: before});
+    if (!description.isConnected || description.value !== before) return;
+    description.value = cleaned.description;
+    notify(cleaned.description === before ? "整理する重複リンクはありません。" : "概要欄のリンクを整理しました。");
+  }, "quiet small"));
+}
+
+function addYoutubeReceipt(panel, job, target, channel, openDescription) {
   const group = node("section", null, "youtube-receipt");
   const label = youtubeLabels[libraryVideoState(job)] || "確認待ち";
   group.append(node("h3", label + (job.videoId ? " ・ " + job.videoId : "")));
@@ -168,6 +178,7 @@ function addYoutubeReceipt(panel, job, target, channel) {
   }
   if (job.mediaVariant === "captioned") group.append(node("p", "追加字幕を入れた投稿用版", "subtle"));
   if (job.error) group.append(node("p", job.error, "subtle"));
+  if (job.action === "description") group.append(node("p", "概要欄の更新を受付済み", "subtle"));
   const thumbnailStatus = job.action === "thumbnail" ? "サムネイル更新を受付済み" : job.thumbnail === "done" ? "サムネイル設定済み" : "";
   if (job.captions || thumbnailStatus) group.append(node("p", [job.captions && "字幕 " + job.captions,
     thumbnailStatus].filter(Boolean).join(" ／ "), "subtle"));
@@ -190,6 +201,11 @@ function addYoutubeReceipt(panel, job, target, channel) {
     const confirmed = publishCheck(group, "実際の映像と言語を確認済み", "confirmLanguage");
     group.append(publishingButton("照合", () => action("reconcile", {videoId: trim(id.value), confirmLanguage: confirmed.checked})));
   }
+  if (job.videoId && job.channelId === channel?.id && ["ready", "processing"].includes(job.status)) {
+    const edit = publishingButton("YouTubeの概要欄を読み込む", () => openDescription(job));
+    edit.disabled = Boolean(job.action);
+    group.append(edit);
+  }
   if (job.videoId && channel?.manage) {
     const privacy = publishSelect(group, "この動画の公開範囲", "privacy", privacyChoices, job.privacy);
     group.append(publishingButton("公開範囲を変更", async () => {
@@ -199,7 +215,7 @@ function addYoutubeReceipt(panel, job, target, channel) {
     }));
     if (job.status === "ready") group.append(publishingButton("この版のSRTを送る", () => action("captions")));
   } else if (job.videoId) {
-    group.append(node("p", "制作室から公開範囲を変更したり字幕を送るには、YouTube設定で管理を許可してください。YouTube Studioで編集した場合は「状態を確認」で反映できます。", "subtle"));
+    group.append(node("p", "制作室から概要欄・公開範囲を更新したり字幕を送るには、YouTube設定で管理を許可してください。YouTube Studioで編集した場合は「状態を確認」で反映できます。", "subtle"));
   }
   if (thumbnailUploadAvailable(job, channel)) {
     const manual = node("details", null, "youtube-thumbnail-manual");
@@ -419,7 +435,7 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
 async function showYoutubeEdition(target) {
   youtubeEditionTarget = target;
   clearTimeout(captionTimer);
-  clearTimeout(thumbnailTimer);
+  clearTimeout(receiptTimer);
   const panel = $("youtube-edition");
   const path = editionYoutubePath(target);
   const [settings, draft, history] = await Promise.all([
@@ -432,13 +448,50 @@ async function showYoutubeEdition(target) {
   const channel = settings.channels?.[target.lang];
   const items = history.items.filter((item) => item.runId === target.runId && item.lang === target.lang);
   const receipts = node("section");
+  const editor = node("section", null, "panel youtube-draft");
+  editor.hidden = true;
+  const submittedDescriptions = new Set();
+  let openedJob;
+  const openDescription = async (job) => {
+    openedJob = job;
+    const current = await api(jobYoutubePath(job, "description"));
+    if (youtubeEditionTarget !== target || openedJob !== job) return;
+    editor.replaceChildren(node("h3", "YouTubeの概要欄"), node("p", (current.title || current.videoId) + " ・ " + current.videoId));
+    const field = publishField(editor, "既存動画の概要欄", "existingDescription", node("textarea"));
+    field.value = current.description;
+    field.rows = 8;
+    addDescriptionLinksButton(editor, field, path);
+    if (channel?.manage) editor.append(publishingButton("この動画の概要欄を更新", async () => {
+      if (submittedDescriptions.has(job.id)) return;
+      const description = field.value;
+      if (description === current.description) { notify("YouTubeの概要欄と同じ内容です。"); return; }
+      if (!window.confirm("動画「" + (current.title || current.videoId) + "」（" + current.videoId + "）の概要欄を更新しますか？")) return;
+      await api(jobYoutubePath(job, "description"), {
+        videoId: current.videoId, expectedVersion: current.version, description,
+      });
+      submittedDescriptions.add(job.id);
+      notify("概要欄の更新を受け付けました。");
+      await refreshReceipts();
+    }));
+    editor.append(publishingButton("閉じる", () => {
+      editor.hidden = true;
+      openedJob = null;
+    }, "quiet small"));
+    editor.hidden = false;
+    field.focus();
+  };
   const drawReceipts = (jobs) => {
     receipts.replaceChildren();
-    for (const job of jobs) addYoutubeReceipt(receipts, job, target, channel);
+    for (const job of jobs) {
+      addYoutubeReceipt(receipts, job, target, channel, openDescription);
+      if (job.action !== "description" && submittedDescriptions.delete(job.id)) {
+        notify(job.error || "YouTubeの概要欄を更新しました。", Boolean(job.error));
+      }
+    }
     updateThumbnailJobs(jobs);
-    clearTimeout(thumbnailTimer);
-    if (jobs.some((job) => job.action === "thumbnail" && job.channelId === channel?.id)) {
-      thumbnailTimer = setTimeout(() => {
+    clearTimeout(receiptTimer);
+    if (jobs.some((job) => ["thumbnail", "description"].includes(job.action) && job.channelId === channel?.id)) {
+      receiptTimer = setTimeout(() => {
         if (receipts.isConnected && youtubeEditionTarget === target) refreshReceipts().catch((error) => notify(error.message, true));
       }, 3000);
     }
@@ -453,7 +506,7 @@ async function showYoutubeEdition(target) {
   if (previousPlayer) clearPlayer(previousPlayer);
   panel.replaceChildren(node("h2", languageName[target.lang] + "版のYouTube投稿"),
     node("p", "試行 " + runNumber(target.runId) + " ・ " + run?.plan?.titles?.[target.lang], "form-target"),
-    publishingButton("閉じる", closeYoutubeEdition, "quiet small"), publishingButton("送信履歴を更新", refreshReceipts, "quiet small"), receipts);
+    publishingButton("閉じる", closeYoutubeEdition, "quiet small"), publishingButton("送信履歴を更新", refreshReceipts, "quiet small"), receipts, editor);
   if (!channel) {
     const link = node("a", languageName[target.lang] + "チャンネルを接続する", "text-link");
     link.href = "#publishing";
@@ -469,8 +522,9 @@ async function showYoutubeEdition(target) {
   form.append(node("p", channel ? "投稿先　" + channel.title + " " + (channel.handle || channel.id) : "投稿先　未接続"));
   const title = publishInput(form, "タイトル", "title", draft.title || "");
   title.maxLength = 100; title.required = true;
-  const description = publishField(form, "説明", "description", node("textarea"));
-  description.value = draft.description || ""; description.rows = 4;
+  const description = publishField(form, "概要欄", "description", node("textarea"));
+  description.value = draft.description || ""; description.rows = 8;
+  addDescriptionLinksButton(form, description, path);
   const privacy = publishSelect(form, "公開範囲", "privacy", privacyChoices, draft.privacy || settings.defaultPrivacy);
   const extra = node("details", null, "panel");
   extra.append(node("summary", "投稿の詳細設定（タグ・カテゴリ・視聴者）"));

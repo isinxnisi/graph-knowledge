@@ -192,6 +192,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.youtube_return(query)
             if path == "/api/youtube/settings":
                 return self.respond(200, self.server.youtube.settings())
+            match = re.fullmatch(r"/api/youtube/jobs/([a-f0-9-]+)/description", path)
+            if match:
+                return self.respond(200, self.server.youtube.current_description(match[1]))
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/upload-captions", path)
             if match:
                 return self.respond(200, self.server.publication_captions.item(*match.groups()))
@@ -294,14 +297,14 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "connect":
                     return self.respond(200, self.server.youtube.connect(lang, data, actor=self.oauth_actor()))
                 return self.respond(200, self.server.youtube.disconnect(lang))
-            match = re.fullmatch(r"/api/youtube/jobs/([a-f0-9-]+)/(retry|sync|privacy|captions|thumbnail|reconcile|cancel)", path)
+            match = re.fullmatch(r"/api/youtube/jobs/([a-f0-9-]+)/(retry|sync|privacy|captions|thumbnail|reconcile|cancel|description)", path)
             if match:
                 return self.respond(200, self.server.youtube.action(*match.groups(), data))
-            match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube/(draft|submit|register)", path)
+            match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube/(draft|submit|register|description-links)", path)
             if match:
                 case_id, run, lang, action = match.groups()
                 operation = {"draft": self.server.youtube.save_draft, "submit": self.server.youtube.submit,
-                             "register": self.server.youtube.register}[action]
+                             "register": self.server.youtube.register, "description-links": self.server.youtube.clean_draft_links}[action]
                 return self.respond(200, operation(case_id, run, lang, data))
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/youtube/thumbnail-candidates", path)
             if match:
