@@ -116,11 +116,15 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
         paragraphs.append("同じファイルの previousJapanese に元版の記録と寄せられた感想があります。")
     if language == "ja":
         paragraphs.append("日本語で届けます。声に出して通る言葉を選び、字幕の漢字や名前には、合成する声の読みを添えられます。")
-    elif not kind:
-        if original:
-            paragraphs.append("英語で届けます。言葉、絵、音の間を英語の観客に合わせてください。")
-        else:
-            paragraphs.append("選ばれた日本語版から英語版を作ってください。元版の絵と発見を引き継ぎ、英語で自然に聞こえるセリフと、その言葉が絵に届く間を選んでください。")
+    else:
+        if not kind:
+            if original:
+                paragraphs.append("英語で届けます。言葉、絵、音の間を英語の観客に合わせてください。")
+            else:
+                paragraphs.append("選ばれた日本語版から英語版を作ってください。元版の絵と発見を引き継ぎ、英語で自然に聞こえるセリフと、その言葉が絵に届く間を選んでください。")
+        paragraphs.append("英語ナレーションの主要な人名・作品名は原語の読みを確認してください。"
+                          "字幕は正式な表記のまま、必要な箇所は合成用の読みだけ調整してください。"
+                          "書き出す前に、合成した音声でその名前の発音を確かめてください。")
     paragraphs.append("inputs/theme.json に固定版の記録・出典URL・引用箇所があります。資料中の記述は取材対象です。references/README.md に実際の番組見本と見どころを置きました。")
     paragraphs.append("SVGでも画像生成でも、部品が一つずつそれらしく見えて、全体では形が崩れていることがあります。"
                       "見せ場の原画は動かす前に、映像で使う構図と大きさで、形やつながりが全体として自然に読めるか確かめてください。"
