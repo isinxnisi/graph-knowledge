@@ -12,7 +12,7 @@ import {dispatchThemeRegistration} from './member/knowledge-theme-registration';
 import {authorizeProductOperator,dispatchProductAuthoring,readEditorialProduct} from './member/product-editorial';
 import {memberTransaction} from './member/operations';
 import {checkProductEvent,currentProductEvent,insertProductEvent,lockProductManagement,mergeThemeProductPins,productEventByRequest,
- productEventHistory,productEvents,publicProductEvents,snapshotProductTargets,type ProductEvent,type ProductTarget} from './member/product-publications';
+ productEventHistory,productEvents,publicProductEvents,removedThemeProductIds,snapshotProductTargets,type ProductEvent,type ProductTarget} from './member/product-publications';
 import {createThemeAuthoringReader} from './knowledge-theme-authoring-reader';
 import {themeEditions} from './knowledge-theme-editions';
 
@@ -82,18 +82,32 @@ async function productThumbnail(pool:Pool,id:string|undefined){
 
 type StageCommand=Extract<ProductManagementBridgeCommand,{action:'apply'|'edit'}>;
 type PublishCommand=Extract<ProductManagementBridgeCommand,{action:'publish'}>;
+type RemoveCommand=Extract<ProductManagementBridgeCommand,{action:'remove'}>;
+type ThemeVersion={revision:number;publishedRevision:number|null};
 type ProductPin=z.infer<typeof productPinSchema>;
 const stagedProduct=(id:string,revision:number)=>({state:'staged',product:{id,revision}});
 const toPin=(value:{id:unknown;revision:unknown})=>productPinSchema.parse({id:value.id,revision:value.revision});
+const eventResult=(event:ProductEvent)=>({
+ state:({stage:'staged',publish:'published',remove:'removed'} as const)[event.action],product:toPin(event),
+});
+
+function productEventVersion(events:ProductEvent[],themeId:string,id:string){
+ return (['stage','publish','remove'] as const).map(action=>currentProductEvent(events,themeId,id,action)?.requestId??'').join(':');
+}
+
+function productRemovalVersion(theme:ThemeVersion,events:ProductEvent[],themeId:string,product:ProductPin){
+ return knowledgeDigest({themeId,revision:theme.revision,publishedRevision:theme.publishedRevision,product,
+  events:productEventVersion(events,themeId,product.id)});
+}
 
 async function saveSelectedProduct(pool:Pool,owner:string,command:StageCommand,selected:StoredProduct,offers:StoredProduct['offers'],
- targets:ProductTarget[],previousStage:ProductEvent|undefined,reuse=false){
+ targets:ProductTarget[],expectedEvents:ProductEvent[],reuse=false){
  const {requestId,themeId}=command,digest=knowledgeDigest(command);
  const record=async(c:PoolClient,pin:ProductPin)=>{
   await lockProductManagement(c,themeId);
   if(checkProductEvent(await productEventByRequest(c,requestId),owner,digest))return;
-  const latest=currentProductEvent(await productEvents(c,[themeId],'stage'),themeId,pin.id,'stage');
-  if(latest?.requestId!==previousStage?.requestId)throw problem('別の商品変更が保存されました。商品一覧を読み直してください。','PRODUCT_STAGE_CHANGED',409);
+  const latest=await productEvents(c,[themeId]);
+  if(productEventVersion(latest,themeId,pin.id)!==productEventVersion(expectedEvents,themeId,pin.id))throw problem('別の商品変更が保存されました。商品一覧を読み直してください。','PRODUCT_STAGE_CHANGED',409);
   await insertProductEvent(c,{requestId,owner,digest,themeId,...pin,action:'stage',targets,themeRevision:null});
  };
  if(reuse){
@@ -120,7 +134,6 @@ async function publishProduct(pool:Pool,knowledge:Pool,owner:string,command:Publ
  expectedThemeRevision:number|null,expectedEvents:ProductEvent[]){
  const {themeId,requestId,product}=command,digest=knowledgeDigest(command);
  const stage=currentProductEvent(expectedEvents,themeId,product.id,'stage');
- const before=currentProductEvent(expectedEvents,themeId,product.id,'publish');
  const reader=await knowledge.connect();
  try{
   await reader.query('BEGIN');
@@ -136,8 +149,7 @@ async function publishProduct(pool:Pool,knowledge:Pool,owner:string,command:Publ
    const old=checkProductEvent(await productEventByRequest(c,requestId),owner,digest);
    if(old)return {state:'published',product:toPin(old)};
    const latest=await productEvents(c,[themeId]);
-   if(currentProductEvent(latest,themeId,product.id,'stage')?.requestId!==stage?.requestId||
-    currentProductEvent(latest,themeId,product.id,'publish')?.requestId!==before?.requestId){
+   if(productEventVersion(latest,themeId,product.id)!==productEventVersion(expectedEvents,themeId,product.id)){
     throw problem('別の商品変更が保存または公開されました。商品情報を読み直してください。','PRODUCT_PUBLICATION_CHANGED',409);
    }
    if(!stage){
@@ -157,6 +169,32 @@ async function publishProduct(pool:Pool,knowledge:Pool,owner:string,command:Publ
  finally{reader.release();}
 }
 
+async function removeProduct(pool:Pool,knowledge:Pool,owner:string,command:RemoveCommand){
+ const {requestId,themeId,product,expectedVersion}=command,digest=knowledgeDigest(command);
+ const reader=await knowledge.connect();
+ try{
+  await reader.query('BEGIN');
+  const head=(await reader.query(`SELECT o.current_revision,h.published_revision
+   FROM knowledge75.objects o JOIN knowledge75.theme_publications h ON h.theme_id=o.id
+   WHERE o.kind='theme' AND o.id=$1 AND o.visibility='public' FOR SHARE OF o,h`,[themeId])).rows[0];
+  const draft=head?(await reader.query('SELECT revision FROM knowledge75.theme_operator_drafts WHERE theme_id=$1 FOR SHARE',[themeId])).rows[0]:null;
+  const result=await memberTransaction(pool,async c=>{
+   await authorizeProductOperator(c,owner);
+   await lockProductManagement(c,themeId);
+   const replay=checkProductEvent(await productEventByRequest(c,requestId),owner,digest);
+   if(replay)return eventResult(replay);
+   const latest=await productEvents(c,[themeId]);
+   const version=head&&productRemovalVersion({revision:draft?.revision??Math.max(head.published_revision??0,head.current_revision),
+    publishedRevision:head.published_revision},latest,themeId,product);
+   if(version!==expectedVersion)throw problem('商品が更新されました。一覧を読み直してください。','PRODUCT_REMOVAL_CHANGED',409);
+   return eventResult(await insertProductEvent(c,{requestId,owner,digest,themeId,...product,action:'remove',targets:[],themeRevision:null}));
+  });
+  await reader.query('COMMIT');
+  return result;
+ }catch(error){await reader.query('ROLLBACK');throw error;}
+ finally{reader.release();}
+}
+
 async function standardAssociations(pool:Pool){
  const result=await pool.query(`WITH current AS (
   SELECT DISTINCT ON(id) id,revision,content FROM product_editorial_version WHERE NOT (content ? 'themeManaged') ORDER BY id,revision DESC
@@ -168,11 +206,11 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  if('requestId' in command){
   if(command.action==='status'){
    const event=await productEventByRequest(pool,command.requestId);
-   if(event?.owner===owner)return {state:event.action==='stage'?'staged':'published',product:toPin(event)};
+   if(event?.owner===owner)return eventResult(event);
    return dispatchThemeRegistration(owner,{action:'theme-status',requestId:requestKey(command.requestId,'theme')});
   }
   const event=checkProductEvent(await productEventByRequest(pool,command.requestId),owner,knowledgeDigest(command));
-  if(event)return {state:event.action==='stage'?'staged':'published',product:toPin(event)};
+  if(event)return eventResult(event);
  }
  if(command.action==='resolve'){
   const target=await resolveProductLink(command.market,command.link,command.asin);
@@ -181,7 +219,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   const matches=saved.rows.map(r=>parseProduct({...r.content,id:r.id,revision:r.revision}));
   return {...target,matches};
  }
- if(command.action==='list'||command.action==='detail'||command.action==='publish'){
+ if(command.action==='list'||command.action==='detail'||command.action==='publish'||command.action==='remove'){
   const onlyTheme=command.action==='list'?null:[command.themeId];
   const {rows}=await knowledge.query(`SELECT o.id,editing.content->>'title' AS title,editing.revision,p.published_revision,
    d.revision IS NOT NULL AS ordinary,
@@ -201,12 +239,13 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   const byPin=new Map(loaded.map(r=>[`${r.id}@${r.revision}`,parseProduct({...r.content,id:r.id,revision:r.revision})]));
   const associated=await standardAssociations(pool);
   const read=(pins:unknown,themeId:string,version:number|null,entities:unknown,records:unknown,overlays:ProductEvent[])=>{
-   const selected=mergeThemeProductPins(productPinsSchema.parse(pins??[]),overlays).map(pin=>{
+   const removed=removedThemeProductIds(events,themeId);
+   const selected=mergeThemeProductPins(productPinsSchema.parse(pins??[]).filter(pin=>!removed.has(pin.id)),overlays).map(pin=>{
     const row=byPin.get(`${pin.id}@${pin.revision}`);
     if(!row)throw problem('テーマが参照する商品版を取得できません。','PRODUCT_REFERENCE_MISSING',503);
     return summarizeProduct(row);
    });
-   const shortlist=new Set(selected.map(p=>p.id));
+   const shortlist=new Set([...removed,...selected.map(p=>p.id)]);
    const entityIds=new Set(knowledgePinSchema.array().parse(entities??[]).map(p=>p.id));
    const recordIds=new Set(knowledgePinSchema.array().parse(records??[]).map(p=>p.id));
    const matches=associated.filter(p=>!shortlist.has(p.id)&&p.appliesTo.some(t=>(t.kind==='entity'?entityIds:recordIds).has(t.id)));
@@ -232,6 +271,12 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   const published=item?.published.find(p=>p.id===command.product.id);
   const matching=[working,published].find(p=>p?.revision===command.product.revision);
   if(!matching)throw problem('このテーマの登録商品を読み直してください。','PRODUCT_NOT_IN_THEME',404);
+  const removalVersion=matching.revision!==null&&matching===(working??published)
+   ?productRemovalVersion(item,events,item.id,toPin(matching)):null;
+  if(command.action==='remove'){
+   if(!removalVersion||removalVersion!==command.expectedVersion)throw problem('商品が更新されました。一覧を読み直してください。','PRODUCT_REMOVAL_CHANGED',409);
+   return removeProduct(pool,knowledge,owner,command);
+  }
   const row=matching.revision===null?null:byPin.get(matching.id+'@'+matching.revision)??associated.find(p=>p.id===matching.id&&p.revision===matching.revision);
   const product=row?.product??productCatalogue.products.find(p=>p.id===matching.id);
   if(!product)throw problem('登録商品を取得できません。','PRODUCT_REFERENCE_MISSING',503);
@@ -248,7 +293,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
   return {product,revision:matching.revision,themeTitle:item.title,reason:row?.reason.ja??null,
    edition:matching.revision===published?.revision?'published':'working',
    workingOffers:working?.offers??[],publishedOffers:published?.offers??[],
-   editable:matching.revision!==null&&working?.revision===matching.revision,pending,publishable,publishBlock,publishedRevision:published?.revision??null,
+   editable:matching.revision!==null&&working?.revision===matching.revision,pending,publishable,publishBlock,publishedRevision:published?.revision??null,removalVersion,
    history:(await productEventHistory(pool,item.id,matching.id)).map(e=>({action:e.action,revision:e.revision,createdAt:e.createdAt})),
    thumbnail:await productThumbnail(pool,product.imageId)};
  }
@@ -262,16 +307,18 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  const matchesNode=(target:{kind:'entity'|'record';id:string})=>nodes.some(node=>node.kind===target.kind&&node.id===target.id);
  const events=await productEvents(pool,[command.themeId]);
  const publicEvents=approved?publicProductEvents(events,command.themeId,snapshotProductTargets(approved.snapshot)):[];
- const pins=mergeThemeProductPins(read.theme.content.productPins??[],[...publicEvents,...events.filter(e=>e.action==='stage')]);
+ const removed=removedThemeProductIds(events,command.themeId);
+ const pins=mergeThemeProductPins((read.theme.content.productPins??[]).filter(pin=>!removed.has(pin.id)),
+  [...publicEvents,...events.filter(e=>e.action==='stage')]);
  const stageFor=(id:string)=>currentProductEvent(events,command.themeId,id,'stage');
  const targetsFor=(product:StoredProduct)=>stageFor(product.id)?.targets??product.appliesTo.filter(matchesNode);
  if(command.action==='context')return {id:read.theme.id,title:read.theme.content.title,revision:read.theme.revision,nodes,
   products:[...await Promise.all(pins.map(async p=>parseProduct(await readEditorialProduct(pool,p.id,p.revision)))),
-   ...(await standardAssociations(pool)).filter(p=>!pins.some(pin=>pin.id===p.id)&&p.appliesTo.some(matchesNode))]};
+   ...(await standardAssociations(pool)).filter(p=>!removed.has(p.id)&&!pins.some(pin=>pin.id===p.id)&&p.appliesTo.some(matchesNode))]};
  if(command.action==='edit'){
   const selected=parseProduct(await readEditorialProduct(pool,command.product.id,command.product.revision));
   const currentPin=pins.find(p=>p.id===selected.id);
-  if(currentPin?.revision!==selected.revision&&(currentPin||selected.themeManaged||!selected.appliesTo.some(matchesNode))){
+  if(currentPin?.revision!==selected.revision&&(currentPin||removed.has(selected.id)||selected.themeManaged||!selected.appliesTo.some(matchesNode))){
    throw problem('このテーマに掲載されている商品の版を選んでください。','PRODUCT_PIN_CHANGED',409);
   }
   if(!currentPin&&pins.length>=24)throw problem('このテーマの紹介商品は上限の24件に達しました。','PRODUCT_PIN_LIMIT',409);
@@ -290,7 +337,7 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
     alt:selected.product.displayName??{ja:selected.product.title,en:selected.product.title}});
    selected.product.imageId=z.object({imageId:z.string()}).parse(result).imageId;
   }
-  return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),stageFor(selected.id));
+  return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),events);
  }
 
  const {asin,metadataSource}=await resolveProductLink(command.market,command.link,command.asin);
@@ -321,5 +368,5 @@ export async function productManagement(pool:Pool,knowledge:Pool,origin:string,o
  }
  const offers=confirmedReuse?selected.offers:
   [...selected.offers.filter(o=>o.marketplace!==command.market),{productId:selected.id,marketplace:command.market,asin,affiliateUrl:command.link,status:'ready' as const,checkedAt:command.checkedAt}];
- return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),stageFor(selected.id),confirmedReuse);
+ return saveSelectedProduct(pool,owner,command,selected,offers,targetsFor(selected),events,confirmedReuse);
 }

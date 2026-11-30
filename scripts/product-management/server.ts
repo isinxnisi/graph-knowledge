@@ -5,7 +5,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
 import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_CODEX_FRAME,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
-import {productAsin,productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ManagedMarket,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
+import {productAsin,productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRemoveCommand,productRegistrationInput,productRegistrationRequest,type ManagedMarket,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt} from '../../lib/domain/product-management-prompt';
 import {prepareWithCodex} from './codex';
 import {readAmazonListing,type AmazonLookup} from './amazon-listing';
@@ -285,6 +285,9 @@ createServer(async(req,res)=>{
   }
   if(req.method==='POST'&&url.pathname==='/api/product-publish'){
    response(res,200,await plunode(config,productPublishCommand.parse(await json(req))));return;
+  }
+  if(req.method==='POST'&&url.pathname==='/api/product-remove'){
+   response(res,200,await plunode(config,productRemoveCommand.parse(await json(req))));return;
   }
   if(req.method==='GET'&&url.pathname==='/api/drafts'){
    const files=await readdir(storage).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error;});

@@ -8,7 +8,7 @@ export type ProductTarget=z.infer<typeof productTargetSchema>;
 type ProductPin=z.infer<typeof productPinSchema>;
 const eventSchema=z.strictObject({
  requestId:z.string(),owner:z.string().nullable(),digest:z.string(),themeId:z.string(),id:z.string(),revision:z.number().int().positive(),
- action:z.enum(['stage','publish']),targets:productTargetSchema.array(),themeRevision:z.number().int().positive().nullable(),createdAt:z.date(),
+ action:z.enum(['stage','publish','remove']),targets:productTargetSchema.array(),themeRevision:z.number().int().positive().nullable(),createdAt:z.date(),
 });
 export type ProductEvent=z.infer<typeof eventSchema>;
 type Database=Pool|PoolClient;
@@ -18,9 +18,14 @@ const missingTable=(error:unknown)=>typeof error==='object'&&error!==null&&'code
 export async function productEvents(db:Database,themeIds:string[]|null,action?:ProductEvent['action']){
  if(themeIds?.length===0)return [];
  try{
-  const {rows}=await db.query(`SELECT DISTINCT ON(theme_id,product_id,action) ${fields} FROM theme_product_event
-   WHERE ($1::text[] IS NULL OR theme_id=ANY($1)) AND ($2::text IS NULL OR action=$2)
-   ORDER BY theme_id,product_id,action,sequence DESC`,[themeIds,action??null]);
+  const {rows}=await db.query(`WITH latest AS (
+   SELECT DISTINCT ON(theme_id,product_id,action) * FROM theme_product_event
+   WHERE ($1::text[] IS NULL OR theme_id=ANY($1)) AND ($2::text IS NULL OR action IN ($2,'remove'))
+   ORDER BY theme_id,product_id,action,sequence DESC
+  ) SELECT ${fields} FROM latest e WHERE ($2::text IS NULL OR e.action=$2)
+   AND (e.action='remove' OR NOT EXISTS (
+    SELECT 1 FROM latest r WHERE r.action='remove' AND r.theme_id=e.theme_id AND r.product_id=e.product_id AND r.sequence>e.sequence
+   )) ORDER BY e.theme_id,e.product_id,e.action`,[themeIds,action??null]);
   return eventSchema.array().parse(rows);
  }catch(error){if(missingTable(error))return [];throw error;}
 }
@@ -59,6 +64,10 @@ export function currentProductEvent(events:ProductEvent[],themeId:string,id:stri
  return events.find(row=>row.themeId===themeId&&row.id===id&&row.action===action);
 }
 
+export function removedThemeProductIds(events:ProductEvent[],themeId:string){
+ return new Set(events.filter(event=>event.action==='remove'&&event.themeId===themeId).map(event=>event.id));
+}
+
 export function publicProductEvents(events:ProductEvent[],themeId:string,targets:ProductTarget[]){
  const visible=new Set(targets.map(t=>t.kind+':'+t.id));
  return events.filter(row=>row.action==='publish'&&row.themeId===themeId&&row.targets.every(t=>visible.has(t.kind+':'+t.id)));
@@ -88,9 +97,9 @@ export function snapshotProductTargets(snapshot:{entities:{id:string}[];records:
 export async function managedProductImageThemes(db:Database,assetId:string){
  try{
   const {rows}=await db.query(`WITH latest AS (SELECT DISTINCT ON(theme_id,product_id) ${fields}
-   FROM theme_product_event WHERE action='publish' ORDER BY theme_id,product_id,sequence DESC)
+   FROM theme_product_event WHERE action IN ('publish','remove') ORDER BY theme_id,product_id,sequence DESC)
    SELECT latest.* FROM latest JOIN product_editorial_version p ON p.id=latest.id AND p.revision=latest.revision
-   WHERE p.image_id=$1`,[assetId]);
+   WHERE latest.action='publish' AND p.image_id=$1`,[assetId]);
   return eventSchema.array().parse(rows);
  }catch(error){if(missingTable(error))return [];throw error;}
 }

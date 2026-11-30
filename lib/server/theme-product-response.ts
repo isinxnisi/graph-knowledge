@@ -5,7 +5,7 @@ import {contextualProducts,linkedThemeProducts,entityProducts,productCatalogue} 
 import {editorialCatalogue,associatedEditorialCatalogue} from "./member/product-editorial";
 import {memberRuntime} from "./member/runtime";
 import {operatorThemePool} from "./theme-operator-preview";
-import {productEvents,publicProductEvents,publicThemeProductTargets,type ProductEvent} from "./member/product-publications";
+import {productEvents,publicProductEvents,publicThemeProductTargets,removedThemeProductIds,type ProductEvent} from "./member/product-publications";
 
 import {isProductMarket,productMarketCodes,type ProductMarket} from "../domain/product-marketplaces";
 const headers={"Cache-Control":"no-store"};
@@ -49,10 +49,12 @@ export async function themeProductsResponse(request:Request,preview?:{resolve:(i
   :v.theme.content.productPins!==undefined
    ?await editorialCatalogue(pool,v.theme.content.productPins,v.theme,{products:[],offers:[],recommendations:[]})
    :productCatalogue;
- const events=preview||!pool?[]:await productEvents(pool,[id],"publish");
+ const events=preview||!pool?[]:await productEvents(pool,[id]);
  const head=events.length?await publicThemeProductTargets(await operatorThemePool(),id,revision):null;
  const live=head?publicProductEvents(events,id,head.targets):[];
- const catalog=pool&&live.length?await editorialCatalogue(pool,live,selection||associations?null:v.theme,base):base;
+ const removed=head?removedThemeProductIds(events,id):new Set<string>();
+ const visibleBase=removed.size?{...base,recommendations:base.recommendations.filter(r=>!removed.has(r.productId))}:base;
+ const catalog=pool&&live.length?await editorialCatalogue(pool,live,selection||associations?null:v.theme,visibleBase):visibleBase;
  // Product associations pin actual entity/record revisions from this theme snapshot.
  for(const rec of catalog.recommendations){if(rec.id.startsWith('product:')&&rec.target.kind!=='theme'){const pin=(rec.target.kind==='record'?v.snapshot.records:v.snapshot.entities).find(p=>p.id===rec.target.id);if(pin)rec.target.revision=pin.revision;}}
  const rows=(catalogue:typeof catalog)=>associations?linkedThemeProducts(v.theme,v.snapshot,market,Date.now(),catalogue):contextualProducts(v.theme,v.snapshot,selection,market,Date.now(),catalogue);

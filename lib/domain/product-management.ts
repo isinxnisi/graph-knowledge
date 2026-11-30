@@ -61,7 +61,9 @@ export const productManualEdit=z.strictObject({action:z.literal('edit'),requestI
 });
 export const productPublishCommand=z.strictObject({action:z.literal('publish'),requestId:z.uuidv4(),themeId,
  product:productPinSchema,expectedPublishedRevision:revision.nullable()});
+export const productRemoveCommand=z.strictObject({action:z.literal('remove'),requestId:z.uuidv4(),themeId,
+ product:productPinSchema,expectedVersion:z.string().regex(/^[a-f0-9]{64}$/)});
 export const productManagementBridgeCommand=z.discriminatedUnion('action',[
- ...productManagementCommand.options,productDetailCommand,productManualEdit,productPublishCommand,
+ ...productManagementCommand.options,productDetailCommand,productManualEdit,productPublishCommand,productRemoveCommand,
 ]);
 export type ProductManagementBridgeCommand=z.infer<typeof productManagementBridgeCommand>;

@@ -18,11 +18,13 @@
 
 「Codexで直接実行」は、開発PCでの正式画面またはローカル編集画面（`http://127.0.0.1:3281/`）から使う。ログイン済みCodex CLIを `PATH` から探し、Linux／WSLでは `~/.local/bin` も参照する。CLIが商品情報と関連ノードを判断し、ローカル管理サーバーが認証付きPlunode APIで公開待ちの商品を保存する。Codexプロセスには商品管理トークンやOpenAI APIキーを渡さない。公開するには、選んだ商品の詳細で変更内容を確認して「商品変更を公開」を押す。テーマと掲載先は公開済みである必要がある。
 
+誤登録した商品は、開発PCの商品管理で商品名を開き、「テーマから商品を削除」で取り消す。公開済みの場合は同じ操作で選んだテーマからの掲載も解除する。商品の版と操作履歴は保存され、同じ商品を別テーマで使っている場合はそちらの掲載を維持する。
+
 ## 接続設定
 
 ローカル接続は `~/.config/plunode/product-management.json` に権限0600で保存する。`origin` は `https://graph-beta.isinxnisi.com` または `https://plunode.net`、`token` は環境ごとに生成した商品管理専用トークン。開発PC上のβへ確実に到達させる場合は `origin` をβにした上で `transport` に `http://127.0.0.1:3200` を指定できる。下書き・実行履歴・工程チェックは `~/.local/share/plunode/product-management/` に保存する。画像を含む下書きは開発PCの保存データとして扱う。
 
-β Webの設定ファイル `~/.local/state/plunode-previews/beta-product-management.json` には、βで有効な運営会員のUUIDを `owner`、トークンのSHA-256を `tokenSha256` として保存する。所有者本人・権限0600を確認して通常のβ起動手順を使う。設定を読み込むのはWebだけ。正式環境で商品編集も有効にする段階では、承認済みWebの環境設定に `PLUNODE_PRODUCT_MANAGEMENT_ORIGIN`、`PLUNODE_PRODUCT_MANAGEMENT_OWNER`、`PLUNODE_PRODUCT_MANAGEMENT_TOKEN_SHA256` を渡し、商品公開の会員migration `052-theme-product-publication.sql` の適用を確認する。
+β Webの設定ファイル `~/.local/state/plunode-previews/beta-product-management.json` には、βで有効な運営会員のUUIDを `owner`、トークンのSHA-256を `tokenSha256` として保存する。所有者本人・権限0600を確認して通常のβ起動手順を使う。設定を読み込むのはWebだけ。正式環境で商品編集も有効にする段階では、承認済みWebの環境設定に `PLUNODE_PRODUCT_MANAGEMENT_ORIGIN`、`PLUNODE_PRODUCT_MANAGEMENT_OWNER`、`PLUNODE_PRODUCT_MANAGEMENT_TOKEN_SHA256` を渡し、商品公開の会員migration `052-theme-product-publication.sql` と `053-theme-product-removal.sql` の適用を確認する。
 
 ## 取扱範囲
 

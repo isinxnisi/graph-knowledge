@@ -206,6 +206,7 @@
   <div id="registered-card"><img id="registered-image" alt="登録済みの商品画像" hidden><div id="registered-info"></div></div>
   <ul id="registered-offers"></ul>
   <button type="button" id="replace-image" hidden>画像を変更</button>
+  <button type="button" id="remove-product" hidden>テーマから商品を削除</button>
   <div id="product-publication" hidden>
    <p class="sub" id="publication-message"></p>
    <button type="button" class="primary" id="publish-product" hidden>商品変更を公開</button>
@@ -526,6 +527,7 @@
   $('#replace-image').hidden=true;
   $('#product-publication').hidden=true;
   $('#publish-product').hidden=true;
+  $('#remove-product').hidden=true;
   $('#product-history').hidden=true;
   $('#product-history').open=false;
   $('#product-history-list').replaceChildren();
@@ -570,6 +572,7 @@
     return `<li><span><strong>${text(label)}</strong> ${links||'<span class="sub">未登録</span>'}</span>${edit}</li>`;
    }).join('');
    $('#replace-image').hidden=target.mode!=='detail'||!data.editable;
+   $('#remove-product').hidden=target.mode!=='detail'||!data.removalVersion;
    message.textContent=data.pending?'公開待ちの商品情報':data.edition==='working'?'作業版の商品情報':'公開中の商品情報';
    if(target.mode==='detail'&&data.pending){
     $('#product-publication').hidden=false;
@@ -578,7 +581,7 @@
    }
    if(data.history?.length){
     $('#product-history').hidden=false;
-    $('#product-history-list').innerHTML=data.history.map(item=>`<li>${text(new Date(item.createdAt).toLocaleString('ja-JP'))} ／ ${item.action==='publish'?'公開':'保存'} ／ 版 ${text(item.revision)}</li>`).join('');
+    $('#product-history-list').innerHTML=data.history.map(item=>`<li>${text(new Date(item.createdAt).toLocaleString('ja-JP'))} ／ ${({publish:'公開',stage:'保存',remove:'削除'})[item.action]} ／ 版 ${text(item.revision)}</li>`).join('');
    }
   }catch(error){if(selection===target&&editor.open)message.textContent=error.message;}
  }
@@ -816,6 +819,19 @@
    product:target.product,expectedPublishedRevision:target.detail.publishedRevision});
   if(selection===target)editor.close();
   status.textContent='商品変更を公開しました。';
+  await refresh();
+ });
+ action('#remove-product',async()=>{
+  const target=selection;
+  if(!target?.detail?.removalVersion)return;
+  const title=target.detail.product.title;
+  const warning=target.detail.publishedRevision!==null?'公開中の掲載も解除されます。':'公開待ちの登録を取り消します。';
+  if(!window.confirm(`「${target.theme.title}」から「${title}」を削除しますか？\n${warning}`))return;
+  target.removalId??=crypto.randomUUID();
+  await api('product-remove',{action:'remove',requestId:target.removalId,themeId:target.themeId,
+   product:target.product,expectedVersion:target.detail.removalVersion});
+  if(selection===target)editor.close();
+  status.textContent='テーマから商品を削除しました。';
   await refresh();
  });
  action('#save-manual',async()=>{
