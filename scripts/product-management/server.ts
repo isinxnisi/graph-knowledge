@@ -1,11 +1,11 @@
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,readdir,rename,stat,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {z} from 'zod';
 import {KG_ADMIN_ORIGIN,PRODUCT_MANAGER_CODEX_FRAME,PRODUCT_MANAGER_FRAME,PRODUCT_MANAGER_PORT,PRODUCT_MANAGER_READY} from '../../lib/domain/kg-admin-products';
-import {productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
+import {productAsin,productDetailCommand,productManualEdit,productMarkets,productPublishCommand,productRegistrationInput,productRegistrationRequest,type ManagedMarket,type ProductManagementBridgeCommand} from '../../lib/domain/product-management';
 import {conversationPrompt} from '../../lib/domain/product-management-prompt';
 import {prepareWithCodex} from './codex';
 import {officialOrigin,officialProductRows,officialThemes} from '../../lib/server/product-management-public';
@@ -30,13 +30,18 @@ const draftSchema=z.strictObject({id:uuid.optional(),jobId:uuid.optional(),theme
 });
 type SavedDraft=z.infer<typeof draftSchema>&{id:string;updatedAt:string;origin:string};
 type ManualEdit=z.infer<typeof productManualEdit>;
+type JobDiagnostics={
+ stage:'link'|'theme'|'identification'|'save';
+ themeId?:string;market?:ManagedMarket;asin?:string;
+ amazon?:{status:number}|{error:'timeout'|'connection'};
+};
 type Job={id:string;origin:string;state:'preparing'|'submitting'|'submitted'|'saved'|'needs-input'|'failed';message:string;
- command?:z.infer<typeof productRegistrationRequest>|ManualEdit};
+ command?:z.infer<typeof productRegistrationRequest>|ManualEdit;diagnostics?:JobDiagnostics};
 type Settings=z.infer<typeof settingsSchema>;
 
 const productMatch=z.object({id:z.string(),revision:z.number().int().positive(),product:z.object({title:z.string()})});
 const contextShape=z.object({id:z.string(),revision:z.number(),title:z.string(),nodes:z.array(z.object({kind:z.string(),id:z.string(),label:z.string()})),products:z.array(productMatch.passthrough())});
-const resolveShape=z.object({asin:z.string(),metadataSource:z.string(),matches:z.array(productMatch)});
+const resolveShape=z.object({asin:productAsin,metadataSource:z.string(),matches:z.array(productMatch)});
 const statusShape=z.object({state:z.string(),reason:z.string().nullable().optional()});
 const catalogueShape=z.object({items:z.array(z.object({
  id:z.string(),title:z.string(),revision:z.number().int().positive(),publishedRevision:z.number().int().positive().nullable(),
@@ -109,29 +114,82 @@ async function load<T>(kind:'draft'|'job',id:string){
  });
  return raw===null?null:JSON.parse(raw) as T;
 }
-const publicJob=({id,origin,state,message,command}:Job)=>({id,origin,state,message,manual:command?.action==='edit'});
+const publicJob=({id,origin,state,message,command,diagnostics}:Job)=>({id,origin,state,message,diagnostics,manual:command?.action==='edit'});
+
+async function jobHistory(origin:string){
+ const entries=await readdir(storage,{withFileTypes:true}).catch((error:NodeJS.ErrnoException)=>{
+  if(error.code==='ENOENT')return [];
+  throw error;
+ });
+ const files=await Promise.all(entries.flatMap(entry=>{
+  const match=/^job-([a-f0-9-]{36})\.json$/.exec(entry.name);
+  if(!entry.isFile()||!match||!uuid.safeParse(match[1]).success)return [];
+  return [stat(join(storage,entry.name)).then(info=>({id:match[1],modified:info.mtimeMs})).catch((error:NodeJS.ErrnoException)=>{
+   if(error.code==='ENOENT')return null;
+   throw error;
+  })];
+ }));
+ const items=[];
+ for(const file of files.filter(file=>file!==null).sort((a,b)=>b.modified-a.modified)){
+  const job=await load<Job>('job',file.id).catch(error=>{if(error instanceof SyntaxError)return null;throw error;});
+  if(job?.id!==file.id||job.origin!==origin)continue;
+  const {id,state,message,diagnostics}=job;
+  items.push({id,state,message,diagnostics,updatedAt:new Date(file.modified).toISOString()});
+  if(items.length===20)break;
+ }
+ return items;
+}
+
+async function checkAmazonPage(market:ManagedMarket,asin:string):Promise<NonNullable<JobDiagnostics['amazon']>>{
+ const signal=AbortSignal.timeout(4500);
+ try{
+  const response=await fetch('https://'+productMarkets[market].host+'/dp/'+asin,{signal,redirect:'manual'});
+  void response.body?.cancel().catch(()=>{});
+  return {status:response.status};
+ }catch{
+  return {error:signal.aborted?'timeout':'connection'};
+ }
+}
+
 let running:string|null=null;
 
 async function runJob(config:Settings,job:Job,input?:z.infer<typeof productRegistrationInput>){
  try{
   if(!job.command){
    if(!input)throw new Error('保存する商品情報を取得できませんでした。');
-   const [rawContext,rawLink]=await Promise.all([plunode(config,{action:'context',themeId:input.themeId}),plunode(config,{action:'resolve',link:input.link,market:input.market,asin:input.asin})]);
-   const context=contextShape.parse(rawContext),link=resolveShape.parse(rawLink);
+   const [contextResult,linkResult]=await Promise.allSettled([
+    plunode(config,{action:'context',themeId:input.themeId}).then(value=>contextShape.parse(value)),
+    plunode(config,{action:'resolve',link:input.link,market:input.market,asin:input.asin}).then(value=>resolveShape.parse(value)),
+   ]);
+   if(linkResult.status==='rejected')throw linkResult.reason;
+   const link=linkResult.value;
+   const diagnostics:JobDiagnostics={stage:'theme',themeId:input.themeId,market:input.market,asin:link.asin};
+   job.diagnostics=diagnostics;
+   if(contextResult.status==='rejected')throw contextResult.reason;
+   const context=contextResult.value;
    const existing=input.product?context.products.find(p=>p.id===input.product?.id&&p.revision===input.product.revision):null;
    if(input.product&&!existing)throw new Error('対象商品の版が変わりました。最新の一覧を読み直してください。');
    if(link.matches.length>1||existing&&link.matches.some(match=>match.id!==existing.id))throw new Error('同じ販売地域・ASINで別の商品が登録されています。既存商品を確認してください。');
    const reused=!input.product?link.matches[0]:undefined;
    if(reused&&input.image)throw new Error('同じ商品・版が登録済みです。画像を外して再利用するか、既存商品の画像をご確認ください。');
    const {productNote,...registration}=input;
+   if(!reused){
+    diagnostics.stage='identification';
+    await store('job',job.id,job);
+   }
    const candidate=reused?null:await prepareWithCodex({theme:context.title,nodes:existing?[]:context.nodes,existing,
     market:input.market,source:link.metadataSource,asin:link.asin,productNote});
    if(candidate?.decision==='needs-input'||candidate&&!input.product&&!candidate.info){
-    job.state='needs-input';job.message=candidate.message||'商品を特定できません。商品ページと版を確認してください。';return;
+    diagnostics.amazon=await checkAmazonPage(input.market,link.asin);
+    job.state='needs-input';
+    job.message=candidate.decision==='needs-input'&&candidate.message
+     ?candidate.message:'商品名や版を特定する情報を取得できません。';
+    return;
    }
    job.command={...registration,action:'apply',requestId:job.id,checkedAt:new Date().toISOString(),asin:link.asin,
     product:reused?{id:reused.id,revision:reused.revision}:input.product,info:input.product||reused?undefined:candidate?.info??undefined};
   }
+  if(job.diagnostics)job.diagnostics.stage='save';
   job.state='submitting';job.message='Plunodeへ保存しています。';
   await store('job',job.id,job);
   const result=await plunode(config,job.command);
@@ -175,7 +233,11 @@ async function beginJob(config:Settings,id:string,input?:z.infer<typeof productR
  }
  if(running)throw new BridgeError('別の商品を処理中です。結果が出てから実行してください。','CODEX_BUSY',409);
  running=id;
- const job:Job={id,origin:config.origin,state:'preparing',message:manual?'商品情報の変更を保存しています。':'ローカルのCodexで商品と掲載先を確認しています。',command:prior?.command??manual};
+ const command=prior?.command??manual;
+ const diagnostics:JobDiagnostics=command
+  ?{...prior?.diagnostics,stage:'save',themeId:command.themeId}
+  :{stage:'link',themeId:input?.themeId,market:input?.market};
+ const job:Job={id,origin:config.origin,state:'preparing',message:manual?'商品情報の変更を保存しています。':'ローカルのCodexで商品と掲載先を確認しています。',command,diagnostics};
  try{await store('job',id,job);}catch(error){running=null;throw error;}
  void runJob(config,job,input).catch(()=>{running=null;});
  return job;
@@ -259,6 +321,9 @@ createServer(async(req,res)=>{
   if(req.method==='POST'&&url.pathname==='/api/prompt'){
    const input=productRegistrationInput.parse(await json(req));
    response(res,200,{prompt:conversationPrompt(input,config.origin,randomUUID(),new Date().toISOString())});return;
+  }
+  if(req.method==='GET'&&url.pathname==='/api/jobs'){
+   response(res,200,{items:await jobHistory(config.origin)});return;
   }
   const jobRoute=url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)$/i);
   if(req.method==='GET'&&jobRoute){

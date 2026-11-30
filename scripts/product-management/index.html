@@ -91,6 +91,12 @@
   dialog { border: 1px solid #bcd2c9; border-radius: 8px; color: #193436; padding: 15px; width: min(580px, calc(100% - 24px)); }
   dialog::backdrop { background: #153f3a65; }
   dialog header { display: flex; justify-content: space-between; align-items: start; gap: 9px; }
+  #job-history-list { max-height: 55vh; overflow: auto; padding: 0; margin: 8px 0 0; list-style: none; }
+  #job-history-list li { padding: 6px 0; border-top: 1px solid var(--line); }
+  .job-details summary { cursor: pointer; overflow-wrap: anywhere; }
+  .job-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; margin: 6px 0; font-size: 12px; }
+  .job-details dt { color: var(--muted); }
+  .job-details dd { margin: 0; overflow-wrap: anywhere; }
   #edit-fields, #prompt-panel, #image-provenance { display: grid; gap: 8px; margin-top: 10px; }
   #registered-detail { margin-top: 10px; padding: 8px 10px; border: 1px solid #d8e6e2; border-radius: 6px; background: #f6faf9; }
   #registered-detail summary { cursor: pointer; font-weight: 600; }
@@ -180,6 +186,7 @@
   <p class="sub" id="theme-count" role="status"></p>
   <div class="actions">
    <details id="drafts-box"><summary id="drafts-label">下書き</summary><ul id="drafts"></ul></details>
+   <button id="open-job-history" type="button">実行履歴</button>
    <button id="clear-filters" type="button" disabled>条件をクリア</button>
    <button id="theme-order" type="button" aria-label="公開日時 古い順。押すと新しい順" disabled>公開日時 ↑</button>
    <button id="refresh-list" type="button">一覧を更新</button>
@@ -231,6 +238,14 @@
   <p class="sub" id="image-note" hidden>画像は「画像をコピー」からChatに別途貼り付けてください。</p>
  </div>
  <p class="message" id="form-message" role="status"></p>
+ <details id="form-job-history" class="job-details" hidden>
+  <summary>実行履歴</summary><div id="form-job-details"></div>
+ </details>
+</dialog>
+<dialog id="job-history" aria-labelledby="job-history-title">
+ <header><h2 id="job-history-title">実行履歴</h2><button type="button" id="close-job-history">閉じる</button></header>
+ <p class="sub" id="job-history-status" role="status"></p>
+ <ul id="job-history-list"></ul>
 </dialog>
 <script>
 (() => {
@@ -243,6 +258,7 @@
  if(hosted){
   $('#workflow-filters').hidden=true;
   $('#drafts-box').hidden=true;
+  $('#open-job-history').hidden=true;
   document.documentElement.style.setProperty('--workflow-width','0px');
  }
  const expanded=new Map(), steps=[1,2,3];
@@ -431,6 +447,43 @@
   $('#drafts-label').textContent=`下書き ${items.length}件`;
   $('#drafts').innerHTML=items.map(d=>`<li><button type="button" data-draft="${text(d.id)}">${text(themes.find(t=>t.id===d.themeId)?.title||d.themeId)} ／ ${text(markets[d.market]?.label)} ／ ${text(new Date(d.updatedAt).toLocaleString('ja-JP'))}</button></li>`).join('');
  }
+ function jobDetails(job){
+  const d=job.diagnostics;
+  const stageNames={link:'リンク・ASINの照合',theme:'テーマと登録対象の照合',identification:'Codexによる商品の特定',save:'Plunodeへの保存'};
+  const rows=[];
+  if(d?.asin)rows.push(['リンク照合',(markets[d.market]?.label||d.market)+' · '+d.asin+'（照合済み）']);
+  if(d?.stage)rows.push(['工程',stageNames[d.stage]]);
+  if(d?.amazon){
+   const result=d.amazon.status?'HTTP '+d.amazon.status:d.amazon.error==='timeout'?'タイムアウト':'接続エラー';
+   rows.push(['Amazon補助確認',result]);
+  }else if(job.state==='needs-input'&&(!d||d.stage==='identification')){
+   rows.push(['商品ページの取得','結果の記録なし']);
+  }
+  if(job.message)rows.push([job.state==='needs-input'?'確認事項':job.state==='failed'?'理由':'結果',job.message]);
+  return '<dl>'+rows.map(([label,value])=>'<dt>'+text(label)+'</dt><dd>'+text(value)+'</dd>').join('')+'</dl>';
+ }
+ const jobHistory=$('#job-history');
+ async function loadJobHistory(){
+  const notice=$('#job-history-status'), historyList=$('#job-history-list');
+  notice.textContent='読み込み中…';
+  historyList.replaceChildren();
+  try{
+   const {items}=await api('jobs');
+   notice.textContent=items.length?'':'実行履歴はありません。';
+   const states={preparing:'確認中',submitting:'保存中',submitted:'反映を確認中',saved:'保存済み','needs-input':'確認待ち',failed:'中断'};
+   historyList.innerHTML=items.map(job=>{
+    const themeId=job.diagnostics?.themeId;
+    const title=themes.find(theme=>theme.id===themeId)?.title||themeId;
+    const label=[dateTimeFormat.format(new Date(job.updatedAt)),title,states[job.state]].filter(Boolean).join(' ／ ');
+    return '<li><details class="job-details"><summary>'+text(label)+'</summary>'+jobDetails(job)+'</details></li>';
+   }).join('');
+  }catch(error){notice.textContent=error.message;}
+ }
+ $('#open-job-history').addEventListener('click',()=>{
+  jobHistory.showModal();
+  void loadJobHistory();
+ });
+ $('#close-job-history').addEventListener('click',()=>jobHistory.close());
  function setImage(blob,base64){
   if(pictureUrl)URL.revokeObjectURL(pictureUrl);
   pictureUrl=blob?URL.createObjectURL(blob):null;
@@ -510,6 +563,8 @@
   }catch(error){if(selection===target&&editor.open)message.textContent=error.message;}
  }
  function openForm(theme,product,market,saved,mode='registration'){
+  $('#form-job-history').hidden=true;
+  $('#form-job-history').open=false;
   selection={theme,listedProduct:product,mode,themeId:theme.id,themeRevision:saved?.themeRevision??theme.revision,product:saved?.product??(product?{id:product.id,revision:product.revision}:undefined),id:saved?.id,runId:saved?.jobId??crypto.randomUUID(),key:null};
   const isExisting=Boolean(selection.product);
   const imageEdit=mode==='image';
@@ -565,6 +620,9 @@
  function inputKey(input){return JSON.stringify({...input,asin:input.asin||undefined,image:input.image?{image:input.image.base64,kind:kind.value,terms:terms.value}:undefined});}
  async function follow(id,target=null){
   const epoch=++taskEpoch;
+  const details=$('#form-job-history');
+  details.hidden=true;
+  details.open=false;
   const showMessage=message=>{
    status.textContent=message;
    if(target&&selection===target&&editor.open)formMessage.textContent=message;
@@ -574,7 +632,16 @@
    while(epoch===taskEpoch){
     const job=hosted?await callLocalCodex('status',id):await api('jobs/'+id);
     if(epoch!==taskEpoch)return;
-    showMessage(job.message);
+    const needsReview=job.state==='needs-input';
+    const failed=job.state==='failed';
+    const currentForm=target&&selection===target&&editor.open;
+    const canSeeDetails=!hosted||currentForm;
+    const summary=needsReview?'確認が必要です。':failed&&!job.manual?'商品登録が中断しました。':null;
+    showMessage(canSeeDetails&&summary?summary+'実行履歴で確認できます。':job.message);
+    if((needsReview||failed)&&currentForm){
+     $('#form-job-details').innerHTML=jobDetails(job);
+     details.hidden=false;
+    }
     const retry=$('#retry-manual');retry.hidden=!(job.manual&&job.state==='failed');retry.dataset.job=id;
     if(['saved','failed','needs-input'].includes(job.state)){
      sessionStorage.removeItem('plunode-product-job');
