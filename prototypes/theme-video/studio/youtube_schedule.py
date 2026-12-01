@@ -22,6 +22,9 @@ Use firstPublishedAt for theme publication order. For Shorts tied to a long-form
 shortCaseId and shortRunId, and the corresponding long video's actual or reserved publication time.
 An absent date isn't evidence of publication. If essential information is missing and the operator
 didn't leave it to you, return a short question in message and no changes.
+Before returning the plan, check the chosen videos, their order and every time slot against the
+request, including any daily counts, spacing and deadlines. Briefly explain the assumptions you
+used for decisions the operator left open.
 Return concrete future timestamps with timezone offsets, a short reason for each change and a short
 overall message. Use minute precision unless the request specifies seconds. All local dates and times
 are JST unless the request specifies another timezone.
@@ -164,10 +167,10 @@ class YouTubeSchedule:
         models = [item for item in list_models() if item["available"]]
         if not models:
             raise ValueError("制作室からCodexを利用できません。CLIのログイン状態を確認してください。")
-        model = next((item for item in models if item["modelId"] == PREFERRED_SOL and item["effort"] == "low"), models[0])
+        model = next((item for item in models if item["modelId"] == PREFERRED_SOL and item["effort"] == "high"), models[0])
         payload = {"request": instruction.strip(), "channel": lang, "defaultFormat": kind,
                    "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items}
-        request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v1", INSTRUCTIONS, payload, SCHEMA)
+        request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v2", INSTRUCTIONS, payload, SCHEMA)
         try:
             result, _ = _call_writer(request)
         except RuntimeError as exc:

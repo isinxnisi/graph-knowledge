@@ -422,14 +422,19 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual([item["status"] for item in desk.read("en")["items"]], ["unposted"])
         publish_at = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(second=0, microsecond=0).isoformat()
         prompt = "テーマの初回公開が古い順に、毎日19:00に2本。"
-        model = {"modelId": "test-model", "effort": "low", "available": True}
+        models = [
+            {"modelId": "gpt-6.2-sol", "effort": "low", "available": True},
+            {"modelId": "gpt-6.2-sol", "effort": "high", "available": True},
+        ]
         response = {"message": "同じ時刻に2本", "changes": [
             {"id": job["id"], "publishAt": publish_at, "reason": "初回公開順"} for job in jobs]}
-        with patch("youtube_schedule.list_models", return_value=[model]), \
+        with patch("youtube_schedule.list_models", return_value=models), \
              patch("youtube_schedule.search_themes", return_value=[{"id": "theme:1", "firstPublishedAt": "2026-11-01"}]), \
              patch("youtube_schedule._call_writer", return_value=(response, None)) as writer:
             result = desk.plan("ja", {"prompt": prompt, "format": "landscape"})
-            sent = json.loads(writer.call_args.args[0]["prompt"].split("\n\n")[-1])
+            request = writer.call_args.args[0]
+            self.assertEqual((request["model"], request["effort"]), ("gpt-6.2-sol", "high"))
+            sent = json.loads(request["prompt"].split("\n\n")[-1])
             self.assertEqual(sent["request"], prompt)
             self.assertEqual([item["firstPublishedAt"] for item in sent["videos"]], ["2026-11-01"] * 2)
         self.assertEqual(self.google.schedule_writes, [])
