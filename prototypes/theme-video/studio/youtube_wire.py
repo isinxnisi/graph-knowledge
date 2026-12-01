@@ -197,6 +197,8 @@ class YouTubeAPI:
         current = resource["snippet"]
         # The snippet part replaces its writable fields, so carry forward the current values.
         snippet = {key: current[key] for key in ("title", "categoryId", "tags", "defaultLanguage") if key in current}
+        if current.get("defaultAudioLanguage"):
+            snippet["defaultAudioLanguage"] = current["defaultAudioLanguage"]
         if not snippet.get("title") or not snippet.get("categoryId"):
             raise ValueError("YouTubeのタイトルとカテゴリを確認できません。")
         snippet["description"] = description

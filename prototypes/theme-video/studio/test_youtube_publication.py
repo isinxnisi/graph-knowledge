@@ -548,9 +548,10 @@ class PublicationTest(unittest.TestCase):
 
     def test_description_wire_preserves_other_mutable_snippet_fields(self):
         api = YouTubeAPI()
-        snippet = {"title": "Original title", "categoryId": "27", "tags": ["one", "two"], "defaultLanguage": "en"}
+        snippet = {"title": "Original title", "categoryId": "27", "tags": ["one", "two"], "defaultLanguage": "en",
+                   "defaultAudioLanguage": "ja-JP"}
         resource = {"id": "abcDEF-1234", "snippet": dict(snippet, channelId=self.google.channel_id,
-                    defaultAudioLanguage="ja", description="Before"), "status": {"privacyStatus": "unlisted"}}
+                    description="Before"), "status": {"privacyStatus": "unlisted"}}
         with patch.object(api, "request") as request:
             api.change_description("test-token", resource, "After")
         request.assert_called_once_with("PUT", "https://www.googleapis.com/youtube/v3/videos?part=snippet",
