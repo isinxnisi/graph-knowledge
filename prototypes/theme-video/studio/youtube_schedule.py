@@ -116,6 +116,22 @@ class YouTubeSchedule:
             jobs.extend(self._unposted(lang, jobs))
         return {"channel": channel, "items": jobs, "readError": error}
 
+    def refresh(self, lang, _data):
+        result = self.read(lang)
+        queued = 0
+        for job in result["items"]:
+            if (job["status"] != "missing" or not job["observed"] or job["recordedStatus"] == "missing" or job["action"]):
+                continue
+            try:
+                self.youtube.action(job["id"], "sync", {})
+            except (KeyError, ValueError) as exc:
+                job["error"] = str(exc) if isinstance(exc, ValueError) else "対象の投稿記録が見つかりません。"
+            else:
+                job["action"] = "sync"
+                queued += 1
+        result["queuedMissing"] = queued
+        return result
+
     def plan(self, lang, data):
         instruction = data.get("prompt")
         if not isinstance(instruction, str) or not instruction.strip():

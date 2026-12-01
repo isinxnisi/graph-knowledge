@@ -72,7 +72,7 @@ export function mediaTargets(read:KnowledgeThemeRead){
 }
 
 export function validatePlacement(slots:MediaSlot[],targets:MediaPosition[],images:ImageCandidate[],videos:Map<string,VideoEdition>,
-  previous:MediaSlot[]=[],scheduled:ReadonlySet<string>=new Set()){
+  previous:MediaSlot[]=[],staged:ReadonlySet<string>=new Set()){
   const valid=new Set(targets.map(positionKey));
   for(const s of slots){
     if(s.positions.some(p=>!valid.has(positionKey(p))))throw new MediaProblem(409,"TARGET_CHANGED","掲載対象のノードがこの公開版に含まれていません。公開版を読み直してください。");
@@ -85,7 +85,7 @@ export function validatePlacement(slots:MediaSlot[],targets:MediaPosition[],imag
       const e=s.editions[l];
       if(!e)continue;
       const key=l+":"+e.videoId;
-      if(videos.has(key)||scheduled.has(key))continue;
+      if(videos.has(key)||staged.has(key))continue;
       // Keep existing associations editable when another edition has since become unavailable.
       const old=previous.find(p=>p.id===s.id);
       if(old?.kind==="video"&&old.editions[l]?.videoId===e.videoId&&s.positions.every(p=>old.positions.some(v=>positionKey(v)===positionKey(p))))continue;
@@ -132,7 +132,7 @@ export function removalOnly(after:MediaSlot[],before:MediaSlot[]){
   });
 }
 // A retry can have different YouTube observations while requesting the same saved arrangement.
-const digest=(change:MediaChange)=>createHash("sha256").update(JSON.stringify({...change,scheduledVideos:undefined})).digest("hex");
+const digest=(change:MediaChange)=>createHash("sha256").update(JSON.stringify({...change,scheduledVideos:undefined,privateVideos:undefined})).digest("hex");
 export async function mediaReceipt(db:Db,actor:string,change:MediaChange){
   const row=(await db.query("SELECT actor,digest,generation FROM site_theme_media_receipt WHERE request_id=$1",[change.requestId])).rows[0];
   if(!row)return null;

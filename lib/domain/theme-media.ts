@@ -12,7 +12,8 @@ const positions = z.array(position).min(1).max(60).refine(rows=>new Set(rows.map
 const common = {id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/), positions};
 const videoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 const edition = z.strictObject({videoId});
-const scheduledVideo = z.strictObject({videoId, lang:z.enum(["ja","en"]), publishAt:z.iso.datetime({offset:true})});
+const privateVideo = z.strictObject({videoId, lang:z.enum(["ja","en"])});
+const scheduledVideo = privateVideo.extend({publishAt:z.iso.datetime({offset:true})});
 export const mediaSlot = z.discriminatedUnion("kind", [
   z.strictObject({...common,kind:z.literal("image"),imageId:z.string().min(1).max(180)}),
   z.strictObject({...common,kind:z.literal("video"),format:z.enum(["landscape","short"]),
@@ -22,7 +23,7 @@ export type MediaSlot = z.infer<typeof mediaSlot>;
 export const mediaChange = z.strictObject({requestId:z.uuid(),action:z.enum(["save","preview"]),
   themeId:knowledgeIdSchema,revision:knowledgeRevisionSchema,expectedGeneration:z.number().int().min(0),
   slots:z.array(mediaSlot).max(48).refine(slots=>new Set(slots.map(s=>s.id)).size===slots.length),
-  scheduledVideos:z.array(scheduledVideo).max(96).optional()});
+  scheduledVideos:z.array(scheduledVideo).max(96).optional(), privateVideos:z.array(privateVideo).max(96).optional()});
 export type MediaChange = z.infer<typeof mediaChange>;
 export type VideoEdition = {videoId:string;title:string;duration:number;privacy:"public"|"unlisted";thumbnail?:string};
 export type MediaSlide = {id:string;positions:MediaPosition[]} & (

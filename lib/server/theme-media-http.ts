@@ -89,7 +89,7 @@ export async function operateThemeMedia(request:Request){
       }):[]));
       return json({themeId,revision,title:read?.theme.content.title??latest?.theme.content.title??themeId,
         latestRevision:latest?.theme.revision??null,previousPlacements:await placementHistory(pool,themeId),...before,imageCandidates,targets,videoStatus,
-        supportsScheduledVideos:actor.startsWith("studio:")});
+        supportsScheduledVideos:actor.startsWith("studio:"),supportsPrivateVideos:actor.startsWith("studio:")});
     }
     if(before.generation!==change.expectedGeneration)throw new MediaProblem(409,"PLACEMENT_CHANGED","ほかの変更が保存されています。掲載設定を読み直してください。");
     const removing=removalOnly(change.slots,before.slots);
@@ -97,11 +97,16 @@ export async function operateThemeMedia(request:Request){
     // Removing every association needs no YouTube connection. Old unplayable associations
     // can be retained; a new edition or a newly assigned position must pass a fresh check.
     const videos=change.action==="save"&&removing?new Map():await checkedVideos(change.slots,true);
-    // The studio checks the channel owner's schedule via OAuth. The public reader
-    // still obtains every playable edition independently through checkedVideos.
-    const scheduled=new Set(actor.startsWith("studio:") ? (change.scheduledVideos??[])
-      .filter(video=>Date.parse(video.publishAt)>Date.now()).map(video=>video.lang+":"+video.videoId) : []);
-    if(!removing)validatePlacement(change.slots,targets,imageCandidates,videos,before.slots,scheduled);
+    // The studio checks private videos with the channel owner's OAuth credentials.
+    // The public reader independently verifies playback before projecting a slide.
+    const staged=new Set<string>();
+    if(actor.startsWith("studio:")){
+      for(const video of change.privateVideos??[])staged.add(video.lang+":"+video.videoId);
+      for(const video of change.scheduledVideos??[]){
+        if(Date.parse(video.publishAt)>Date.now())staged.add(video.lang+":"+video.videoId);
+      }
+    }
+    if(!removing)validatePlacement(change.slots,targets,imageCandidates,videos,before.slots,staged);
     if(change.action==="preview")return json({slides:{
       ja:projectSlides(change.slots,"ja",targets,imageCandidates,videos),en:projectSlides(change.slots,"en",targets,imageCandidates,videos),
     }});

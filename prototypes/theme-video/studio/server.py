@@ -295,9 +295,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, ledger.update_case_library(match[1], data))
             if path == "/api/youtube/settings":
                 return self.respond(200, self.server.youtube.configure(data))
-            match = re.fullmatch(r"/api/youtube/schedule/(ja|en)/(plan|apply)", path)
+            match = re.fullmatch(r"/api/youtube/schedule/(ja|en)/(plan|apply|refresh)", path)
             if match:
-                operation = self.server.youtube_schedule.plan if match[2] == "plan" else self.server.youtube_schedule.apply
+                operation = {"plan": self.server.youtube_schedule.plan, "apply": self.server.youtube_schedule.apply,
+                             "refresh": self.server.youtube_schedule.refresh}[match[2]]
                 return self.respond(200, operation(match[1], data))
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/upload-captions", path)
             if match:
@@ -323,11 +324,16 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/placement/theme":
                 env = required(data, "environment", 30)
                 command = {key: value for key, value in data.items()
-                           if key not in ("environment", "checkScheduledVideos", "scheduledVideos")}
-                if data.get("checkScheduledVideos") is True and command.get("action") in ("save", "preview"):
-                    schedules = self.server.youtube.check_placement_schedules(command.get("slots"))
+                           if key not in ("environment", "checkScheduledVideos", "scheduledVideos", "checkPrivateVideos", "privateVideos")}
+                allow_private = data.get("checkPrivateVideos") is True
+                if (allow_private or data.get("checkScheduledVideos") is True) and command.get("action") in ("save", "preview"):
+                    verified = self.server.youtube.check_placement_videos(command.get("slots"))
+                    schedules = [video for video in verified if video["publishAt"]]
                     if schedules:
                         command["scheduledVideos"] = schedules
+                    private = [{"lang": video["lang"], "videoId": video["videoId"]} for video in verified if not video["publishAt"]]
+                    if allow_private and private:
+                        command["privateVideos"] = private
                 return self.respond(200, self.server.placements.change(env, command))
             if path == "/api/reading-preview":
                 from media import preview_reading

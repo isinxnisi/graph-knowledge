@@ -3,7 +3,7 @@
 const scheduleFormats = {all:"すべて", landscape:"長尺", short:"ショート"};
 const scheduleStatuses = {scheduled:"公開予定", private:"非公開・未予約", public:"公開済み", unlisted:"限定公開",
   unposted:"未投稿", pending:"確認・処理中", missing:"YouTubeで確認できない"};
-const scheduleDesk = {lang:"ja", format:"all", filter:"all", timer:null, channels:{}};
+const scheduleDesk = {lang:"ja", format:"all", filter:"all", timer:null, refreshing:false, channels:{}};
 
 for (const lang of ["ja", "en"]) {
   let saved = {};
@@ -54,10 +54,11 @@ function readScheduleResult(lang) {
   }
   saveScheduleDraft(lang);
 }
-async function loadYoutubeSchedule(lang, version) {
+async function loadYoutubeSchedule(lang, version, refresh = false) {
   const local = scheduleDesk.channels[lang];
   const request = ++local.request;
-  const data = await api("/api/youtube/schedule/" + lang);
+  const path = "/api/youtube/schedule/" + lang;
+  const data = refresh ? await api(path + "/refresh", {}) : await api(path);
   if (version !== state.routeVersion || request !== local.request) return;
   local.data = data;
   readScheduleResult(lang);
@@ -67,6 +68,21 @@ async function loadYoutubeSchedule(lang, version) {
   } else {
     const tab = $("youtube-schedule-desk").querySelector('[data-schedule-lang="' + lang + '"]');
     if (tab) tab.textContent = scheduleChannelLabel(lang, local);
+  }
+  return data;
+}
+async function refreshYoutubeChannels(version) {
+  scheduleDesk.refreshing = true;
+  try {
+    const results = await Promise.allSettled(["ja", "en"].map(lang => loadYoutubeSchedule(lang, version, true)));
+    if (version !== state.routeVersion) return;
+    const queued = results.reduce((count, result) => count + (result.value?.queuedMissing || 0), 0);
+    const failed = results.some(result => result.status === "rejected" || result.value?.readError);
+    if (failed) notify("一部のチャンネルを更新できませんでした。各タブの接続状況を確認してください。", true);
+    else notify(queued ? "YouTubeで見つからなかった" + queued + "件の照合を受け付けました。" : "日英チャンネルの公開状態を更新しました。");
+  } finally {
+    scheduleDesk.refreshing = false;
+    if (version === state.routeVersion) drawYoutubeSchedule(version);
   }
 }
 function watchYoutubeSchedule(lang, version) {
@@ -125,7 +141,9 @@ function drawYoutubeSchedule(version) {
     tab.dataset.scheduleLang = language;
     tabs.append(tab);
   }
-  const reload = publishingButton("YouTubeから更新", () => loadYoutubeSchedule(lang, version), "quiet small");
+  const reload = publishingButton(scheduleDesk.refreshing ? "YouTubeから更新中…" : "日英をYouTubeから更新",
+    () => refreshYoutubeChannels(version), "quiet small");
+  reload.disabled = scheduleDesk.refreshing;
   const toolbar = node("div", null, "schedule-toolbar");
   toolbar.append(tabs, reload);
   desk.replaceChildren(toolbar);

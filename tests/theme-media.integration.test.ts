@@ -5,7 +5,7 @@ import {migrateMemberDatabase} from "../lib/server/member/migrate";
 import {operateThemeMedia,publicThemeMedia} from "../lib/server/theme-media-http";
 import {withPublishedThemeMedia} from "../lib/server/published-theme-media";
 import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
-import type {MediaSlot} from "../lib/domain/theme-media";
+import type {MediaChange,MediaSlot} from "../lib/domain/theme-media";
 const fixture=vi.hoisted(()=>({reader:vi.fn(),videos:vi.fn(),operator:vi.fn(),runtime:vi.fn()}));
 vi.mock("server-only",()=>({}));
 vi.mock("../lib/server/member/runtime",()=>({memberRuntime:fixture.runtime}));
@@ -17,9 +17,9 @@ const origin="https://graph-beta.isinxnisi.com";
 const endpoint=origin+"/api/site-operations/theme-media";
 let pool:Pool,latest=2;
 const slot:MediaSlot={id:"film",kind:"video",format:"landscape",positions:[{kind:"theme"},{kind:"record",id:"record",revision:1}],editions:{ja:{videoId:"oneVideo001"},en:{videoId:"twoVideo002"}}};
-const payload=(generation:number,slots:MediaSlot[],revision=2)=>({action:"save",requestId:randomUUID(),themeId:"theme",revision,expectedGeneration:generation,slots});
+const payload=(generation:number,slots:MediaSlot[],revision=2):MediaChange=>({action:"save",requestId:randomUUID(),themeId:"theme",revision,expectedGeneration:generation,slots});
 const readSettings=()=>operateThemeMedia(new Request(endpoint+"?themeId=theme&revision=2",{headers:{origin}}));
-const post=(value:ReturnType<typeof payload>&{scheduledVideos?:{lang:"ja"|"en";videoId:string;publishAt:string}[]}, scoped=false)=>
+const post=(value:MediaChange, scoped=false)=>
   operateThemeMedia(new Request(endpoint,{method:"POST",headers:{origin,"content-type":"application/json",...(scoped ? {
     authorization:"Bearer "+"s".repeat(32),"x-plunode-media-environment":"beta",
   } : {})},body:JSON.stringify(value)}));
@@ -47,6 +47,25 @@ it("serves localized media and its poster on a public revision with untranslated
     expect(fetchPoster).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledTimes(2);
   }finally{vi.unstubAllGlobals();}
+});
+it("only accepts private placements from the authenticated studio and keeps them out of public slides",async()=>{
+  const query=vi.fn().mockResolvedValue({rows:[]});
+  fixture.runtime.mockReturnValue({pool:{query},config:{origin}});
+  fixture.reader.mockResolvedValue(publication(2));
+  fixture.operator.mockResolvedValue("user");
+  fixture.videos.mockResolvedValue(new Map());
+  vi.stubEnv("SITE_OPERATIONS_ENABLED","1");
+  vi.stubEnv("PLUNODE_THEME_MEDIA_TOKEN","s".repeat(32));
+  vi.stubEnv("PLUNODE_THEME_MEDIA_ENVIRONMENT","beta");
+  try{
+    const privateSlot:MediaSlot={...slot,editions:{ja:{videoId:"oneVideo001"}}};
+    const preview:MediaChange={...payload(0,[privateSlot]),action:"preview",privateVideos:[{lang:"ja",videoId:"oneVideo001"}]};
+    expect((await post(preview)).status).toBe(409);
+    expect((await post({...preview,privateVideos:[{lang:"en",videoId:"oneVideo001"}]},true)).status).toBe(409);
+    const scoped=await post(preview,true);
+    expect(scoped.status).toBe(200);
+    expect((await scoped.json()).slides).toEqual({ja:[],en:[]});
+  }finally{vi.unstubAllEnvs();}
 });
 // Only run against a disposable localhost database explicitly named for this suite.
 const testUrl=process.env.THEME_MEDIA_TEST_DATABASE;
@@ -79,7 +98,8 @@ it.skipIf(!testUrl)("persists exactly once, protects competing operators, serves
   vi.stubEnv("PLUNODE_THEME_MEDIA_TOKEN","s".repeat(32));
   vi.stubEnv("PLUNODE_THEME_MEDIA_ENVIRONMENT","beta");
   const pending:MediaSlot={...slot,id:"scheduled",editions:{ja:{videoId:"newVideo003"}}};
-  const reservation={...payload(1,[slot,pending]),scheduledVideos:[
+  const privateSlot:MediaSlot={...slot,id:"private",editions:{ja:{videoId:"privVideo04"}}};
+  const reservation={...payload(1,[slot,pending,privateSlot]),privateVideos:[{lang:"ja" as const,videoId:"privVideo04"}],scheduledVideos:[
     {lang:"ja" as const,videoId:"newVideo003",publishAt:new Date(Date.now()+3600_000).toISOString()},
   ]};
   expect((await post(reservation)).status).toBe(409);
@@ -90,18 +110,23 @@ it.skipIf(!testUrl)("persists exactly once, protects competing operators, serves
   expect(previewReservation.status).toBe(200);
   expect((await previewReservation.json()).slides.ja.map((item:{id:string})=>item.id)).toEqual(["film"]);
   expect((await post(reservation,true)).status).toBe(200);
-  expect((await (await readSettings()).json()).slots).toEqual([slot,pending]);
+  expect((await (await readSettings()).json()).slots).toEqual([slot,pending,privateSlot]);
   expect((await (await getPublic()).json()).slides.map((item:{id:string})=>item.id)).toEqual(["film"]);
   const checked=await fixture.videos();
   fixture.videos.mockResolvedValue(new Map([...checked,[
     "ja:newVideo003",{title:"Now playing",videoId:"newVideo003",privacy:"public",duration:54},
   ]]));
-  expect((await (await post({...reservation,scheduledVideos:undefined},true)).json()).replayed).toBe(true);
+  expect((await (await post({...reservation,scheduledVideos:undefined,privateVideos:undefined},true)).json()).replayed).toBe(true);
   expect((await (await getPublic()).json()).slides).toMatchObject([{id:"film"},
     {id:"scheduled",editions:{ja:{title:"Now playing"}}}]);
+  fixture.videos.mockResolvedValue(new Map([...(await fixture.videos()),[
+    "ja:privVideo04",{title:"Made public later",videoId:"privVideo04",privacy:"public",duration:30},
+  ]]));
+  expect((await (await getPublic()).json()).slides).toMatchObject([{id:"film"},{id:"scheduled"},
+    {id:"private",editions:{ja:{title:"Made public later"}}}]);
   latest=3;
-  expect((await (await readSettings()).json())).toMatchObject({latestRevision:3,previousPlacements:[{revision:2,slotCount:2}]});
-  expect((await (await getPublic()).json()).slides).toHaveLength(2);
+  expect((await (await readSettings()).json())).toMatchObject({latestRevision:3,previousPlacements:[{revision:2,slotCount:3}]});
+  expect((await (await getPublic()).json()).slides).toHaveLength(3);
   expect((await post(payload(2,[slot,{...slot,id:"second"}]))).status).toBe(409);
   fixture.videos.mockRejectedValue(Error("Offline"));
   expect((await (await getPublic()).json()).slides).toEqual([]);

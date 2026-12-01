@@ -742,7 +742,8 @@ function placementVideoInfo(item) {
   const context = [...new Set([item.themeTitle, item.caseTitle].filter((value) => value && value !== title))];
   const note = [item.format === "short" ? "ショート" : item.format === "landscape" ? "横長" : "",
     item.attempt ? "試行 " + item.attempt : "",
-    item.publishAt ? "公開予約 ・ " + when(item.publishAt) : youtubeLabels[libraryVideoState(item)] || youtubeLabels[item.privacy],
+    (item.publishAt ? "公開予約 ・ " + when(item.publishAt) : item.privatePlacement ? "非公開・未予約"
+      : youtubeLabels[libraryVideoState(item)] || youtubeLabels[item.privacy]),
     item.source === "existing" ? "YouTubeから登録" : ""].filter(Boolean);
   const copy = node("span", null, "placement-video-copy");
   copy.append(node("strong", title || "登録済みの動画"));
@@ -802,19 +803,24 @@ function openVideoPicker(trigger, {title, hint, candidates, currentVideo, empty,
   dialog.showModal();
   query.focus();
 }
+function pendingPlacement(placement, item) {
+  return Boolean(placement.supportsPrivateVideos && item?.privatePlacement || placement.supportsScheduledVideos && item?.publishAt);
+}
 function placementVideoField(parent, placement, lang, slot, entries, editable, changed) {
   const box = node("section", null, "placement-video-field");
   const header = node("div", null, "inline");
   const selected = node("div", null, "placement-video-selected");
   const select = publishingButton("作品を選ぶ", () => {
     const candidates = entries.filter((entry) => entry.lang === lang && entry.videoId
-      && (entry.canEmbed || placement.supportsScheduledVideos && entry.publishAt))
+      && (entry.canEmbed || pendingPlacement(placement, entry)))
       .sort((left, right) => Number(right.themeId === placement.themeId) - Number(left.themeId === placement.themeId));
     openVideoPicker(select, {
       title: languageName[lang] + "の掲載作品を選ぶ",
-      hint: placement.supportsScheduledVideos
-        ? "公開・限定公開と公開予約中の作品を選べます。予約中の作品はYouTubeで再生可能になってから表示されます。"
-        : "YouTubeに投稿・登録済みで、埋め込みできる公開・限定公開の作品が表示されます。",
+      hint: placement.supportsPrivateVideos
+        ? "公開・限定公開と非公開の作品を選べます。非公開の作品は、YouTubeで再生可能になってから表示されます。"
+        : placement.supportsScheduledVideos
+          ? "公開・限定公開と公開予約中の作品を選べます。予約中の作品はYouTubeで再生可能になってから表示されます。"
+          : "YouTubeに投稿・登録済みで、埋め込みできる公開・限定公開の作品が表示されます。",
       candidates, currentVideo: slot.editions[lang]?.videoId,
       empty: "この言語で掲載できる作品はありません。案件の「YouTube投稿」で投稿・登録状況を確認できます。",
       choose: (item) => {
@@ -849,7 +855,7 @@ function placementVideoField(parent, placement, lang, slot, entries, editable, c
     }
     const item = placementVideoEdition(placement, entries, lang, current);
     selected.replaceChildren(placementVideoInfo(item));
-    if (item.publishAt && placement.videoStatus?.[lang + ":" + current]?.state !== "ready") {
+    if ((item.privatePlacement || item.publishAt) && placement.videoStatus?.[lang + ":" + current]?.state !== "ready") {
       selected.append(node("p", "YouTubeで公開と再生可否を確認できると、このテーマに表示されます。", "subtle"));
     }
     if (/^[A-Za-z0-9_-]{11}$/.test(current)) {
@@ -971,12 +977,16 @@ function buildPlacementEditor(editor, placement, environment, entries) {
         + (skipped ? " 新しい版で照合できなかった画像・位置 " + skipped + "件は候補に含めていません。" : ""));
     }, "quiet small"));
   }
-  const scheduledEditions = () => slots.flatMap((slot) => slot.kind === "video" ? Object.entries(slot.editions)
-    .filter(([lang, edition]) => entries.some((entry) => entry.lang === lang && entry.videoId === edition.videoId && entry.publishAt))
-    .map(([lang, edition]) => ({slotId:slot.id, lang, videoId:edition.videoId})) : []);
+  const pendingEditions = () => slots.flatMap((slot) => slot.kind === "video" ? Object.entries(slot.editions)
+    .flatMap(([lang, edition]) => {
+      const entry = entries.find((item) => item.lang === lang && item.videoId === edition.videoId);
+      if (!pendingPlacement(placement, entry)) return [];
+      return [{slotId:slot.id, lang, videoId:edition.videoId, publishAt:entry.publishAt}];
+    }) : []);
   const changePayload = (action, requestId) => ({environment: environment.id, action, requestId,
     themeId: placement.themeId, revision: placement.revision, expectedGeneration: placement.generation, slots,
-    checkScheduledVideos: placement.supportsScheduledVideos && scheduledEditions().length > 0});
+    checkScheduledVideos: placement.supportsScheduledVideos && pendingEditions().some((entry) => entry.publishAt),
+    checkPrivateVideos: placement.supportsPrivateVideos && pendingEditions().length > 0});
   const check = () => {
     if (slots.some((slot) => !slot.positions.length || (slot.kind === "video" && !Object.keys(slot.editions).length))) {
       throw new Error("すべての掲載枠に表示場所と画像または動画を選んでください。");
@@ -1068,7 +1078,7 @@ function buildPlacementEditor(editor, placement, environment, entries) {
       const result = await api("/api/placement/theme", changePayload("preview", placementId()));
       if (version === draftVersion && preview.isConnected) {
         describePlacementPreview(preview, result, environment);
-        if (scheduledEditions().length) preview.append(node("p", "予約中の動画は、YouTubeで再生可能になると表示されます。", "subtle"));
+        if (pendingEditions().length) preview.append(node("p", "非公開の動画は、YouTubeで再生可能になると表示されます。", "subtle"));
       }
     } catch (error) {
       if (error.code !== "VIDEO_VERIFICATION_UNAVAILABLE" && error.status !== 503) throw error;
@@ -1082,10 +1092,10 @@ function buildPlacementEditor(editor, placement, environment, entries) {
     check();
     let message = placementEnvironmentLabel(environment.id) + "の「" + placement.title + "」第" + placement.revision
       + "版にこの配置を反映しますか？ 限定公開の動画もテーマの訪問者が視聴できます。";
-    const scheduled = scheduledEditions();
-    if (scheduled.length) {
-      message += "\n予約中の動画は、YouTubeで再生可能になると表示されます。";
-      if (scheduled.some(({slotId, lang, videoId}) => {
+    const pending = pendingEditions();
+    if (pending.length) {
+      message += "\n非公開の動画は、YouTubeで再生可能になると表示されます。";
+      if (pending.some(({slotId, lang, videoId}) => {
         const old = placement.slots.find((slot) => slot.id === slotId)?.editions?.[lang]?.videoId;
         return old && old !== videoId;
       })) message += "\n差し替え元の動画は、この保存で掲載から外れます。";
@@ -1095,7 +1105,7 @@ function buildPlacementEditor(editor, placement, environment, entries) {
     if (lastRequest.key !== stateKey) lastRequest = {key: stateKey, id: placementId()};
     const updated = await api("/api/placement/theme", changePayload("save", lastRequest.id));
     buildPlacementEditor(editor, updated, environment, entries);
-    notify(scheduled.length ? "掲載設定を保存しました。予約中の動画はYouTubeで再生可能になると表示されます。"
+    notify(pending.length ? "掲載設定を保存しました。非公開の動画はYouTubeで再生可能になると表示されます。"
       : "公開テーマの掲載内容を更新しました。");
   }, "primary small");
   footer.append(saveButton);
@@ -1132,7 +1142,7 @@ async function openPlacementDesk(version = state.routeVersion) {
   const results = node("div", null, "placement-results"), editor = node("div");
   desk.replaceChildren(lookup, results, editor);
   if (videos.scheduleCheckFailed) {
-    desk.append(node("p", "一部の公開予約をYouTubeで確認できませんでした。対象チャンネルの接続を確認してください。", "subtle"));
+    desk.append(node("p", "一部の非公開動画をYouTubeで確認できませんでした。対象チャンネルの接続を確認してください。", "subtle"));
   }
   const environment = publishSelect(lookup, "掲載先", "environment",
     settings.environments.map((item) => [item.id, placementEnvironmentLabel(item.id) + " ・ " + new URL(item.origin).hostname]), "production");
@@ -1154,8 +1164,10 @@ async function openPlacementDesk(version = state.routeVersion) {
         const data = await api("/api/placement/theme?" + new URLSearchParams({environment:targetEnv.id, themeId:theme.id, revision:theme.revision}));
         if (version === state.routeVersion && read === placementVersion) {
           buildPlacementEditor(editor, data, targetEnv, works);
-          if (!data.supportsScheduledVideos && works.some((item) => item.publishAt)) {
-            editor.append(node("p", "この掲載先では、公開予約中の動画は公開後に選べます。", "subtle"));
+          if (!data.supportsPrivateVideos && works.some((item) => item.privatePlacement && !item.publishAt)) {
+            editor.append(node("p", data.supportsScheduledVideos
+              ? "この掲載先では、公開予約を設定すると非公開の動画を選べます。"
+              : "この掲載先では、非公開の動画は公開後に選べます。", "subtle"));
           }
         }
       }));

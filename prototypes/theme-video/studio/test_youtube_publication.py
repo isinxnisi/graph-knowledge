@@ -318,6 +318,23 @@ class PublicationTest(unittest.TestCase):
             self.assertTrue(all(call.args == ("access", video) for call in lookup.call_args_list))
         self.assertEqual(self.google.created, 0)
 
+    def test_refresh_queues_missing_videos_without_changing_existing_publications(self):
+        video = "abcDEF-1234"
+        original = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        desk = YouTubeSchedule(self.yt)
+        self.assertEqual(desk.refresh("ja", {})["queuedMissing"], 0)
+        with patch.object(self.google, "placement_videos", side_effect=RemoteError(503)):
+            self.assertTrue(desk.refresh("ja", {})["readError"])
+        self.assertIsNone(self.row()["action"])
+        with patch.object(self.google, "video", return_value=None):
+            queued = desk.refresh("ja", {})
+            self.assertEqual(queued["queuedMissing"], 1)
+            self.assertEqual((self.row()["id"], self.row()["action"]), (original["id"], "sync"))
+            self.assertEqual(desk.refresh("ja", {})["queuedMissing"], 0)
+            self.now()
+            self.assertEqual(self.row()["status"], "missing")
+            self.assertEqual(desk.refresh("ja", {})["queuedMissing"], 0)
+
     def test_deleted_video_and_permission_failure_are_distinct(self):
         video = "abcDEF-1234"
         job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
@@ -353,7 +370,7 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"ゴミ箱"):
             self.submit()
 
-    def test_placement_checks_the_owners_future_schedule_without_writing_to_youtube(self):
+    def test_placement_checks_private_videos_with_and_without_schedules(self):
         video = "abcDEF-1234"
         self.google.privacy = "private"
         self.yt.register(self.case_id, self.run, "ja", {
@@ -368,15 +385,22 @@ class PublicationTest(unittest.TestCase):
             self.assertEqual(item["publishAt"], publish_at)
             self.assertFalse(item["canEmbed"])
             lookup.assert_called_once_with("access", [video])
-            self.assertEqual(self.yt.check_placement_schedules(slots), [
+            self.assertEqual(self.yt.check_placement_videos(slots), [
                 {"lang": "ja", "videoId": video, "publishAt": publish_at},
             ])
-            for overrides in ({"publishAt": None}, {"publishAt": "2020-01-01T00:00:00Z"}, {"embeddable": False},
-                              {"privacyStatus": "public"}, {"uploadStatus": "uploaded"}):
+            for value in (None, "2020-01-01T00:00:00Z"):
+                lookup.return_value = [dict(resource, status={**resource["status"], "publishAt": value})]
+                item, = self.yt.placement_candidates()["items"]
+                self.assertTrue(item["privatePlacement"])
+                self.assertIsNone(item["publishAt"])
+                self.assertEqual(self.yt.check_placement_videos(slots), [
+                    {"lang": "ja", "videoId": video, "publishAt": None},
+                ])
+            for overrides in ({"embeddable": False}, {"privacyStatus": "public"}, {"uploadStatus": "uploaded"}):
                 lookup.return_value = [dict(resource, status={**resource["status"], **overrides})]
-                self.assertEqual(self.yt.check_placement_schedules(slots), [])
+                self.assertEqual(self.yt.check_placement_videos(slots), [])
             lookup.return_value = [dict(resource, snippet={**resource["snippet"], "channelId": "wrong-channel"})]
-            self.assertEqual(self.yt.check_placement_schedules(slots), [])
+            self.assertEqual(self.yt.check_placement_videos(slots), [])
             lookup.side_effect = RemoteError(401)
             self.assertTrue(self.yt.placement_candidates()["scheduleCheckFailed"])
         self.assertEqual(self.row()["privacy"], "private")
