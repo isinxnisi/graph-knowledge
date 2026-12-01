@@ -423,8 +423,8 @@ class PublicationTest(unittest.TestCase):
         publish_at = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(second=0, microsecond=0).isoformat()
         prompt = "テーマの初回公開が古い順に、毎日19:00に2本。"
         models = [
-            {"modelId": "gpt-6.2-sol", "effort": "low", "available": True},
-            {"modelId": "gpt-6.2-sol", "effort": "high", "available": True},
+            {"modelId": "gpt-6-astra", "family": "Astra", "effort": "high", "available": True},
+            {"modelId": "gpt-6-astra", "family": "Astra", "effort": "xhigh", "available": True},
         ]
         response = {"message": "同じ時刻に2本", "changes": [
             {"id": job["id"], "publishAt": publish_at, "reason": "初回公開順"} for job in jobs]}
@@ -433,7 +433,7 @@ class PublicationTest(unittest.TestCase):
              patch("youtube_schedule._call_writer", return_value=(response, None)) as writer:
             result = desk.plan("ja", {"prompt": prompt, "format": "landscape"})
             request = writer.call_args.args[0]
-            self.assertEqual((request["model"], request["effort"]), ("gpt-6.2-sol", "high"))
+            self.assertEqual((request["model"], request["effort"]), ("gpt-6-astra", "xhigh"))
             sent = json.loads(request["prompt"].split("\n\n")[-1])
             self.assertEqual(sent["request"], prompt)
             self.assertEqual([item["firstPublishedAt"] for item in sent["videos"]], ["2026-11-01"] * 2)

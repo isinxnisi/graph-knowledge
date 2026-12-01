@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import sqlite3
 
-from editor import PREFERRED_SOL, _call_writer, _object, _writer_request, list_models, search_themes
+from editor import _call_writer, _object, _writer_request, list_models, search_themes
 from youtube_publication import check_video, remote_state
 from youtube_wire import remote_schedule, schedule_time
 
@@ -167,7 +167,7 @@ class YouTubeSchedule:
         models = [item for item in list_models() if item["available"]]
         if not models:
             raise ValueError("制作室からCodexを利用できません。CLIのログイン状態を確認してください。")
-        model = next((item for item in models if item["modelId"] == PREFERRED_SOL and item["effort"] == "high"), models[0])
+        model = next((item for item in models if item["family"] == "Astra" and item["effort"] == "xhigh"), models[0])
         payload = {"request": instruction.strip(), "channel": lang, "defaultFormat": kind,
                    "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items}
         request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v2", INSTRUCTIONS, payload, SCHEMA)
