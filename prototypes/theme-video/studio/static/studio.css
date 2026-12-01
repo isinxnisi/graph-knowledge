@@ -475,6 +475,9 @@ button.library-thumb { cursor: zoom-in; }
 .library-filters .theme-video-stage-choices label:first-child { flex: none; }
 .theme-video-stage-choices label:hover, .theme-video-stage-choices label:has(input:checked) { background: var(--active); }
 .theme-video-stage-choices input[type="radio"] { display: inline-block; width: 13px; min-width: 0; height: 13px; min-height: 0; margin: 0; accent-color: var(--teal); }
+.theme-video-stage-exclude { align-self: end; justify-self: start; color: var(--ink); }
+.theme-video-stage-exclude input[type="checkbox"] { min-width: 0; }
+.theme-video-stage-exclude:has(input:checked) { background: var(--active); }
 .theme-video-list-actions { gap: 4px; }
 .theme-video-works { margin: 0 0 0 19px; padding: 0; list-style: none; border-left: 1px solid var(--line); }
 .theme-video-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(75px, 90px) minmax(85px, 106px) minmax(85px, 106px) max-content; align-items: center; gap: 3px 10px; min-height: 38px; padding: 3px 7px; border-bottom: 1px solid var(--line); }

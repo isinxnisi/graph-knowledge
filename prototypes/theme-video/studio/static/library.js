@@ -543,8 +543,15 @@ function themeStageFilter(stage) {
   return $("theme-video-stage-" + stage).querySelector("input:checked");
 }
 
-function themeStageMatches(next, stages) {
-  return next.every((choice, index) => !choice || stages.includes(themeStages[index]) === (choice === "done"));
+function themeStageCriteria() {
+  const choices = themeStages.map((stage) => themeStageFilter(stage).value);
+  return {choices, active: choices.some(Boolean), exclude: $("theme-video-stage-exclude").checked};
+}
+
+function themeStageFilterAllows({choices, active, exclude}, stages) {
+  if (!active) return true;
+  const matches = choices.every((choice, index) => !choice || stages.includes(themeStages[index]) === (choice === "done"));
+  return exclude ? !matches : matches;
 }
 
 function themeStageChecks(group, stages) {
@@ -580,7 +587,7 @@ function themeStageChecks(group, stages) {
           .find((control) => control.dataset.checkKey === key);
         if (mounted && !$("themes-view").hidden) {
           const savedStages = themeVideoList.checks?.[group.id] || [];
-          if (!themeStageMatches(themeStages.map((step) => themeStageFilter(step).value), savedStages)) {
+          if (!themeStageFilterAllows(themeStageCriteria(), savedStages)) {
             drawThemeVideoList();
             themeStageFilter(stage).focus({preventScroll: true});
           } else {
@@ -600,14 +607,14 @@ function drawThemeVideoList() {
   const results = $("theme-video-groups");
   const q = themeText($("theme-video-query").value.trim());
   const filter = $("theme-video-state").value;
-  const stageFilters = themeVideoList.checks ? themeStages.map((stage) => themeStageFilter(stage).value) : [];
-  $("theme-video-clear").disabled = !q && !filter && !themeStages.some((stage) => themeStageFilter(stage).value);
+  const stageCriteria = themeStageCriteria();
+  $("theme-video-clear").disabled = !q && !filter && !stageCriteria.active && stageCriteria.exclude;
   const groups = themeVideoGroups(themeVideoList.themes, themeVideoList.cases);
   results.replaceChildren();
   let count = 0;
   for (const group of groups) {
     const checks = themeVideoList.checks?.[group.id] || [];
-    if (!themeStageMatches(stageFilters, checks)) continue;
+    if (themeVideoList.checks && !themeStageFilterAllows(stageCriteria, checks)) continue;
     const hasVideo = group.works.some(themeHasVideo);
     const generating = group.works.some(themeGenerating);
     if ((filter === "unstarted" && group.works.length) || (filter === "none" && hasVideo)
