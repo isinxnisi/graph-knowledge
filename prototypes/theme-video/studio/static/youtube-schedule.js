@@ -27,6 +27,9 @@ function scheduleStatus(item) {
   if (item.privacy === "private" && item.publishAt) return "scheduled";
   return scheduleStatuses[item.privacy] ? item.privacy : "pending";
 }
+function isRecordedMissing(item) {
+  return item.status === "missing" && item.recordedStatus === "missing";
+}
 function availableScheduleChanges(local) {
   return Object.values(local.changes).filter(change => !local.pending[change.id]);
 }
@@ -42,6 +45,12 @@ function readScheduleResult(lang) {
       local.errors[id] = item?.error || "YouTubeの公開予定を確認できませんでした。最新の状態を読み直してください。";
     }
     delete local.pending[id];
+  }
+  for (const item of local.data.items) {
+    if (isRecordedMissing(item) && item.observed && !local.pending[item.id]) {
+      delete local.changes[item.id];
+      delete local.errors[item.id];
+    }
   }
   saveScheduleDraft(lang);
 }
@@ -141,7 +150,7 @@ function drawYoutubeSchedule(version) {
     formats.append(button);
   }
   filters.append(formats);
-  const status = publishSelect(filters, "状態", "scheduleStatus", [["all","すべて"], ...Object.entries(scheduleStatuses)], scheduleDesk.filter);
+  const status = publishSelect(filters, "状態", "scheduleStatus", [["all","通常一覧"], ...Object.entries(scheduleStatuses)], scheduleDesk.filter);
   status.onchange = () => { scheduleDesk.filter = status.value; drawYoutubeSchedule(version); };
   desk.append(filters);
 
@@ -204,7 +213,7 @@ function drawYoutubeSchedule(version) {
   list.setAttribute("role", "list");
   const planned = item => local.changes[item.id]?.publishAt || item.publishAt || "";
   const visible = items.filter(item => scheduleDesk.format === "all" || scheduleDesk.format === item.format)
-    .filter(item => scheduleDesk.filter === "all" || scheduleStatus(item) === scheduleDesk.filter);
+    .filter(item => scheduleDesk.filter === "all" ? !isRecordedMissing(item) : scheduleStatus(item) === scheduleDesk.filter);
   const chronological = item => planned(item) ? Date.parse(planned(item)) : Number.MAX_SAFE_INTEGER;
   visible.sort((a, b) => chronological(a) - chronological(b));
   desk.append(list);
