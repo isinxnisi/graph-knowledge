@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plan, stage and apply an approved release to the existing Plunode topology."""
 import argparse
+from contextlib import contextmanager
 import copy
 import datetime as dt
 import json
@@ -9,6 +10,8 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import tarfile
 import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -411,6 +414,54 @@ def verify_public(build=None):
     emit('https-verified', generation=generation, build=actual)
 
 
+@contextmanager
+def activation_lock():
+    import fcntl
+
+    with (ROOT / '.member-activation.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def delivery_files(plan):
+    return [SEAL, *stage_files(plan)]
+
+
+def receive_approved(args):
+    from production_release_flow import receive
+
+    operator = os.environ.get('SUDO_UID', '')
+    require(os.geteuid() == 0 and operator.isdecimal() and int(operator) > 0,
+            'Start the approved receiver once through VPS sudo')
+    runner = Path(__file__).resolve()
+    require(runner.is_relative_to('/root') and all(
+        path.stat().st_uid == 0 and not path.stat().st_mode & 0o022
+        for path in (runner, *runner.parents) if path.is_relative_to('/root')),
+        'The VPS must use its installed root-owned release runner')
+    os.umask(0o077)
+
+    def preflight(plan):
+        with activation_lock():
+            require(Production(ROOT, None).audit() == plan['baseline'], 'Production changed since approval')
+
+    def activate(stage, seal):
+        log = stage / 'activation.log'
+        # Once accepted, a lost SSH terminal cannot interrupt the cutover or its recovery.
+        with log.open('xb') as output:
+            result = subprocess.run([sys.executable, '-Es', str(runner), 'apply', '--stage', str(stage),
+                                     '--seal-sha256', seal], stdin=subprocess.DEVNULL, stdout=output,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
+        require(result.returncode == 0, f'VPS cutover failed. Check {log}')
+        try:
+            with activation_lock():
+                return Production(ROOT, None).audit()
+        except (ValueError, RuntimeError, OSError, KeyError, subprocess.SubprocessError):
+            emit('next-baseline-unavailable', stage=str(stage))
+
+    receive(args.session, args.plan_sha256, args.wait_seconds, int(operator), home=Path('/root'),
+            preflight=preflight, stage_names=delivery_files, verify=verify_stage, activate=activate)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -432,6 +483,18 @@ def main():
     application.add_argument('--seal-sha256', required=True)
     public = commands.add_parser('verify-https')
     public.add_argument('--build')
+    workflow = commands.add_parser('run', help='Deliver an already approved plan in one session')
+    workflow.add_argument('--plan', required=True, type=Path)
+    workflow.add_argument('--work-dir', required=True, type=Path)
+    workflow.add_argument('--ssh-host', required=True)
+    workflow.add_argument('--ssh-config', type=Path)
+    workflow.add_argument('--remote-runner', default='/root/plunode-release-tools/production_release.py')
+    workflow.add_argument('--wait-seconds', type=int, default=3600)
+    workflow.add_argument('--prepared-stage', type=Path)
+    receiver = commands.add_parser('receive', help='Accept exactly one authorized delivery on the VPS')
+    receiver.add_argument('--session', required=True)
+    receiver.add_argument('--plan-sha256', required=True)
+    receiver.add_argument('--wait-seconds', required=True, type=int)
     args = parser.parse_args()
     source_root = Path(__file__).resolve().parent.parent
     if args.command == 'plan':
@@ -445,13 +508,21 @@ def main():
         prepare(source_root, args.stage.resolve(), validate_plan(load_json(args.plan)))
     elif args.command == 'verify-https':
         verify_public(args.build)
-    else:
-        import fcntl
+    elif args.command == 'run':
+        from production_release_flow import Connection, run_release
 
+        require(sys.stdin.isatty(), 'Use an interactive terminal for the initial VPS sudo prompt')
+        plan = validate_plan(load_json(args.plan))
+        run_release(plan, args.work_dir.resolve(), Connection(args.ssh_host, args.ssh_config),
+                    args.remote_runner, args.wait_seconds, prepare=lambda stage, plan: prepare(source_root, stage, plan),
+                    stage_names=delivery_files, verify=verify_stage, verify_https=verify_public,
+                    prepared=args.prepared_stage.resolve() if args.prepared_stage else None)
+    elif args.command == 'receive':
+        receive_approved(args)
+    else:
         require(os.geteuid() == 0, 'Production audit and activation require administrator privileges')
         os.umask(0o077)
-        with (ROOT / '.member-activation.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with activation_lock():
             if args.command == 'audit':
                 print(json.dumps(Production(ROOT, None).audit(), indent=2))
             else:
@@ -465,5 +536,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, RuntimeError, OSError, KeyError, subprocess.SubprocessError) as error:
+    except (ValueError, RuntimeError, OSError, KeyError, subprocess.SubprocessError, tarfile.TarError) as error:
         raise SystemExit(str(error)) from None

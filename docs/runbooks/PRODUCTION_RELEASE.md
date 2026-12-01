@@ -12,25 +12,41 @@
 
 構成・接続先・環境設定、権限変更や本番データの個別修復、履歴の自動整理はそれぞれ専用手順を使う。現行のComposeでimage参照の更新ができる変更と、同一トランザクションで完了するSQLがこの手順の対象となる。運用上の変更には受付停止時間や旧版の互換性などの計画を添える。
 
-## 1. 切替範囲を確定する
+## 1. 開始前に切替範囲を承認する
 
 1. 共有の開発ロックを保持する。mainの候補SHAを固定し、変更に応じた隔離試験を通し、日常確認先 `https://graph-beta.isinxnisi.com/` で代表経路とbuild IDを確認する。
-2. VPSの管理者が信頼済みの `production_release.py`、`production_release_plan.py`、`production_release_bundle.py`、`production_image_verification.py` を同じ管理者用ディレクトリに置き、`sudo python3 -Es …/production_release.py audit` を実行する。JSON標準出力を準備側に `baseline.json` として渡す。監査は稼働中のbuild、image IDとsource、Compose／envのハッシュ、両DBのmigration台帳を取得する。envの値や業務データを持ち出さない。
-3. 開発側でβの受入記録にある完全なSHAとbuild IDを指定し、計画を作る。コマンドはローカル3200のbuild IDとβの両DB台帳を読み取る。計画を確認し、変更内容・適用するSQL・確認する経路・復旧方針について正式切替の承認を取る。
+2. 前回の `baseline-after.json` を使う。初回など監査結果がない場合は、VPSの管理者が信頼済みの `production_release.py`、`production_release_plan.py`、`production_release_bundle.py`、`production_image_verification.py` を同じ管理者用ディレクトリに置き、`sudo python3 -Es …/production_release.py audit` を実行する。JSON標準出力を準備側に `baseline.json` として渡す。監査は稼働中のbuild、image IDとsource、Compose／envのハッシュ、両DBのmigration台帳を取得する。envの値や業務データを持ち出さない。
+3. 開発側でβの受入記録にある完全なSHAとbuild IDを指定し、計画を作る。コマンドはローカル3200のbuild IDとβの両DB台帳を読み取る。変更内容・適用するSQL・確認する経路・復旧方針を示して、正式切替の承認を開始前に得る。公開時刻や停止時間に条件がある場合も、この時点で確認する。通常の公開は、承認済みの計画で開始すると準備ができ次第切り替える。
 
 ```bash
 python3 scripts/production_release.py beta-evidence --source "$accepted_source" --build "$beta_build" --output beta-evidence.json
 python3 scripts/production_release.py plan --source "$accepted_source" --baseline baseline.json --beta-evidence beta-evidence.json --output plan.json
-python3 scripts/production_release.py prepare --plan plan.json --stage "$new_stage"
 ```
 
 既存の未適用SQLを今回初めて使う場合は、依存関係を確認して `plan --migration knowledge/NNN-name.sql` または `plan --migration member/NNN-name.sql` を指定する。βの適用証拠が必要。正式とβで持つ既存台帳が異なる場合でも、別用途のSQLを一括追加しない。既に正式に適用されたSQLのチェックサムが固定ソースと違う場合は計画を作れない。
 
 Webだけの変更は切替前のimageに戻せる扱いを既定とする。DB・Workerを伴う変更の既定は、最初に互換性境界を越えた後は新版で前進復旧。旧版の読み書きが新しいschema・データ書式で動くことを隔離検証した場合に限り `--rollback-compatible` を選べる。復旧境界は下記のとおり。
 
-## 2. 承認した資材を配置する
+## 2. 承認済みの計画を一度の操作で反映する
 
-`prepare` は固定Gitソースから必要なimageだけを開発側でbuildする。sourceラベル、image構成、layers、Web build ID、SQLとスクリプトのSHA-256を資材に結び付ける。表示された `sealSha256` を承認した候補の記録に控える。
+初回のみ、VPS管理者が信頼済みの `production_release.py`、`production_release_flow.py`、`production_release_plan.py`、`production_release_bundle.py`、`production_image_verification.py` を root 所有で `/root/plunode-release-tools/` に配置する。ディレクトリは0700にする。接続先は、鍵で接続できる通常のSSH設定を使う。
+
+共有の開発ロックを保持した状態で、承認済みの `plan.json` と新規の作業ディレクトリを指定する。VPSのsudo認証が必要なら、開始時に端末で一度行う。
+
+```bash
+python3 scripts/production_release.py run --plan plan.json --work-dir "$new_stage" --ssh-host "$vps_host"
+```
+
+VPSは承認した計画の指紋と稼働状態を最初に照合する。その後、開発側で固定ソースをビルドし、封印した資材を転送する。VPSは受け付けた1件の資材を検査し、既存の本番公開ロックの中で稼働状態を再照合して切り替える。開発側から正式HTTPSを確認して完了する。途中で承認済みの状態や資材が変わった場合は、切り替え前に停止する。
+
+通常の受け付け時間は1時間。長いビルドや配送を見込む場合は開始時に `--wait-seconds` で2時間以内に指定できる。認証済みの処理は1件の計画を受け付ける。切り替え開始後はVPS側の処理が端末から独立する。通信が切れた場合は通知されたルートステージの `activation.log` と既存の復旧記録で結果を確認する。`baseline-after.json` は、監査結果が取得できた正常公開の次回計画に使える。
+
+ビルド済みで切り替え前に停止した場合は、計画が一致する封印済みステージを `--prepared-stage` で再利用できる。切り替えが始まった後の再試行は、以下の既存の復旧手順に従う。
+
+### 復旧や既存資材を扱う手動工程
+
+
+手動で資材を準備する場合は `python3 scripts/production_release.py prepare --plan plan.json --stage "$new_stage"` を使う。固定Gitソースから必要なimageだけを開発側でbuildする。sourceラベル、image構成、layers、Web build ID、SQLとスクリプトのSHA-256を資材に結び付ける。表示された `sealSha256` を承認した候補の記録に控える。
 
 資材一式をVPSへ転送し、root所有の0700ディレクトリ `/root/plunode-release-…` に配置する。tarで運ぶ場合は `tar -C "$new_stage" -cf "$archive" .` でまとめ、管理者がrootのステージへ `tar --no-same-owner --no-same-permissions -xf "$archive" -C "$root_stage"` で展開する。準備側で控えたSHA-256と照合してから実行する。
 

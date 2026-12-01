@@ -16,7 +16,7 @@ ChatGPT運営テーマの作成・更新・訳文登録はシステム投入経�
 
 画面・機能を変更した手動作業と自動開発の受け入れでは、完了報告までに検証済みmainの変更をローカル3200へ反映し、日常確認先 `https://graph-beta.isinxnisi.com/` でも代表経路を確認する。ユーザーから更新を指示されるのを待たない。VPSの正式originは `https://plunode.net`（旧 `https://graph.isinxnisi.net` はpreview維持）。VPSは[確認環境の更新契約](docs/design/PRODUCTION_DEPLOYMENT.md#確認環境の更新契約)の区切りで必ず更新する。文書だけの変更は不要な再buildをせず、両環境の反映状態と未反映・失敗があれば報告する。自動worktreeの未受入変更を3200やVPSへ直接配置しない。
 
-既存VPSの通常の正式公開には[共通本番公開手順](docs/runbooks/PRODUCTION_RELEASE.md)を使う。固定ソースと正式・βの台帳で変更範囲を決め、承認後に切替・代表経路確認・必要な復旧を行う。
+既存VPSの通常の正式公開には[共通本番公開手順](docs/runbooks/PRODUCTION_RELEASE.md)を使う。固定ソースと正式・βの台帳で変更範囲を決め、公開時刻に条件がある場合は開始前に確認する。承認済みの計画は通常の `run` でビルドから切替・代表経路確認まで進め、稼働状態や承認範囲に変更が生じた場合に判断を求める。
 
 main側などの手動作業では、最初に `make autopilot-review` と必要に応じて `make autopilot-status` を実行し、未反映commit・開発失敗・dirty・実行中を確認する。詳細は [docs/AUTOPILOT_COLLABORATION.md](docs/AUTOPILOT_COLLABORATION.md)。
 

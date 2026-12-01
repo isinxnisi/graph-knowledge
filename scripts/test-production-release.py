@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Regression and optional isolated Docker release tests."""
 import copy
+import io
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from production_image_verification import digest
-from production_release import Production, must_recover_forward, prepare, release, verify_stage
+from production_release import Production, delivery_files, must_recover_forward, prepare, release, verify_stage
 from production_release_bundle import pack_images
+from production_release_flow import Connection, operator_file, package, plan_hash, receive, run_release, spool_path, unpack_delivery
 from production_release_plan import (
     DATABASES, SERVICES, WORKERS, checksum, expected_ledgers, ledger_index, make_plan, migration_path, release_tags, validate_migration_sql,
 )
@@ -280,6 +285,179 @@ CMD ["node","fixture.cjs"]
         self.assertEqual(self.runtime.sql('knowledge', "SELECT to_regclass('knowledge75.release_test')"), 'knowledge75.release_test')
         self.assertEqual(len(list((self.root / 'backups').rglob('*.dump'))), 2)
         self.assertTrue(all(self.runtime.inspect(name)['State']['Running'] for name in SERVICES))
+
+
+class LocalSSH:
+    """Use the real inbox protocol and a fake production runtime in the test process."""
+    def __init__(self, home, preflight, activate):
+        self.home, self.preflight, self.activate = home, preflight, activate
+        self.authorizations = 0
+        self.exit_code, self.error = None, None
+
+    def out(self, command, *, data=None, stdin=None, timeout=30, check=True):
+        return subprocess.run(['/bin/sh', '-c', command], input=data, stdin=stdin, timeout=timeout,
+                              check=check, stdout=subprocess.PIPE)
+
+    def authorize(self, command):
+        self.authorizations += 1
+        if command[0] != 'sudo':
+            raise AssertionError('A release must enter the privileged receiver through sudo')
+        session, approved, timeout = (command[command.index(name) + 1]
+                                      for name in ('--session', '--plan-sha256', '--wait-seconds'))
+
+        def run():
+            try:
+                receive(session, approved, int(timeout), os.getuid(), home=self.home, preflight=self.preflight,
+                        stage_names=delivery_files, verify=verify_stage, activate=self.activate)
+            except Exception as error:
+                self.error, self.exit_code = error, 1
+            else:
+                self.exit_code = 0
+
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+        return self
+
+    def poll(self):
+        return self.exit_code
+
+    def wait(self, timeout=None):
+        self.thread.join(timeout)
+        if self.thread.is_alive():
+            raise subprocess.TimeoutExpired('isolated receiver', timeout)
+        return self.exit_code
+
+
+class FlowTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.home, self.spool, self.work = (self.root / name for name in ('root', 'spool', 'work'))
+        self.home.mkdir()
+        self.spool.mkdir()
+        patcher = patch('production_release_flow.SPOOL', self.spool)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.events = []
+        self.plan = {'version': 1, 'sourceCommit': SOURCE, 'baseline': fixture_baseline('e' * 40),
+                     'web': True, 'workers': False, 'recovery': 'rollback-compatible',
+                     'rebuildPublication': False, 'migrations': []}
+
+    def build(self, stage, plan):
+        self.events.append('build')
+
+        def images(_source_root, target, selected):
+            self.assertEqual(selected, plan)
+            image = target / 'images.tar.gz'
+            image.write_bytes(b'isolated image archive')
+            return {'sourceCommit': plan['sourceCommit'], 'build': 'verified-build', 'archiveSha256': digest(image),
+                    'web': {'tag': release_tags(plan)['web'], 'imageId': 'sha256:' + '3' * 64}}
+
+        with patch('production_release.build_images', side_effect=images):
+            prepare(self.root, stage, plan)
+
+    def preflight(self, plan):
+        self.assertEqual(plan, self.plan)
+        self.events.append('preflight')
+
+    def activate(self, stage, seal):
+        self.assertTrue((stage / 'images.tar.gz').is_file())
+        self.assertEqual(seal, digest(stage / 'RELEASE-SHA256SUMS'))
+        self.events.append('activate')
+        return fixture_baseline(SOURCE)
+
+    def verify_https(self, build):
+        self.assertEqual(build, 'verified-build')
+        self.events.append('https')
+
+    def run_flow(self, connection, build=None):
+        run_release(self.plan, self.work, connection, '/root/plunode-release-tools/production_release.py',
+                    30, prepare=build or self.build, stage_names=delivery_files, verify=verify_stage,
+                    verify_https=self.verify_https)
+
+    def test_approved_flow_continues_after_one_authorization(self):
+        connection = LocalSSH(self.home, self.preflight, self.activate)
+        self.run_flow(connection)
+        self.assertEqual(connection.authorizations, 1)
+        self.assertIsNone(connection.error)
+        self.assertEqual(self.events, ['preflight', 'build', 'activate', 'https'])
+        self.assertEqual(list(self.spool.iterdir()), [])
+        self.assertFalse((self.work / 'release.tar').exists())
+        self.assertTrue((self.work / 'sealed' / 'RELEASE-SHA256SUMS').exists())
+        self.assertEqual(json.loads((self.work / 'baseline-after.json').read_text()), fixture_baseline(SOURCE))
+
+    def test_stale_live_state_stops_before_build(self):
+        def drift(_):
+            raise ValueError('Production changed since approval')
+
+        connection = LocalSSH(self.home, drift, self.activate)
+        with self.assertRaisesRegex(ValueError, 'before authorizing the build'):
+            self.run_flow(connection)
+        self.assertEqual(connection.authorizations, 1)
+        self.assertRegex(str(connection.error), 'changed since approval')
+        self.assertEqual(self.events, [])
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_build_failure_cancels_the_single_receiver(self):
+        def fail(*_):
+            raise ValueError('Compilation failed')
+
+        connection = LocalSSH(self.home, self.preflight, self.activate)
+        with self.assertRaisesRegex(ValueError, 'Compilation failed'):
+            self.run_flow(connection, fail)
+        self.assertEqual(self.events, ['preflight'])
+        self.assertRegex(str(connection.error), 'cancelled before delivery')
+        self.assertFalse(any(self.home.iterdir()))
+
+    def test_client_rejects_a_different_plan_even_with_a_valid_seal(self):
+        connection = LocalSSH(self.home, self.preflight, self.activate)
+        with self.assertRaisesRegex(ValueError, 'Prepared stage differs'):
+            self.run_flow(connection, lambda stage, plan: self.build(stage, {**plan, 'sourceCommit': 'd' * 40}))
+        self.assertEqual(self.events, ['preflight', 'build'])
+        self.assertFalse(any(self.home.iterdir()))
+
+    def test_receiver_independently_rejects_a_different_sealed_plan(self):
+        session = '9' * 32
+        inbox = spool_path(session)
+        inbox.mkdir(mode=0o700)
+        wrong = {**self.plan, 'sourceCommit': 'd' * 40}
+        sealed = self.root / 'sealed-substitute'
+        self.build(sealed, wrong)
+        package(sealed, inbox / 'release.tar', delivery_files(wrong))
+        for name, item in [('plan.json', self.plan), ('delivery.json', {
+                'seal': digest(sealed / 'RELEASE-SHA256SUMS'), 'archive': digest(inbox / 'release.tar')})]:
+            path = inbox / name
+            path.write_text(json.dumps(item))
+            path.chmod(0o600)
+        (inbox / 'release.tar').chmod(0o600)
+        with self.assertRaisesRegex(ValueError, 'sealed release differs from the authorized plan'):
+            receive(session, plan_hash(self.plan), 15, os.getuid(), home=self.home, preflight=self.preflight,
+                    stage_names=delivery_files, verify=verify_stage, activate=self.activate)
+        self.assertEqual(self.events, ['build', 'preflight'])
+        self.assertFalse(any(self.home.iterdir()))
+
+    def test_unexpected_archive_entries_and_inbox_symlink_are_rejected(self):
+        archive = self.root / 'invalid.tar'
+        with tarfile.open(archive, 'x') as tar:
+            info = tarfile.TarInfo('../outside')
+            info.size = 9
+            tar.addfile(info, io.BytesIO(b'untrusted'))
+        with archive.open('rb') as stream, self.assertRaisesRegex(ValueError, 'Unexpected file'):
+            unpack_delivery(stream, self.home, ['plan.json'])
+        self.assertFalse((self.root / 'outside').exists())
+        (self.spool / 'plan.json').symlink_to(archive)
+        descriptor = os.open(self.spool, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with self.assertRaises(OSError), operator_file(descriptor, 'plan.json', os.getuid()):
+                self.fail('The receiver followed an inbox symlink')
+        finally:
+            os.close(descriptor)
+
+    def test_polling_ssh_never_reads_the_authentication_terminal(self):
+        with patch('production_release_flow.subprocess.run') as command:
+            Connection('fixture', None).out('test -f ready', check=False)
+            self.assertEqual(command.call_args.kwargs['stdin'], subprocess.DEVNULL)
 
 
 if __name__ == '__main__':
