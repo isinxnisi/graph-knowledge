@@ -422,21 +422,29 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual([item["status"] for item in desk.read("en")["items"]], ["unposted"])
         publish_at = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(second=0, microsecond=0).isoformat()
         prompt = "テーマの初回公開が古い順に、毎日19:00に2本。"
-        models = [
-            {"modelId": "gpt-6-astra", "family": "Astra", "effort": "high", "available": True},
-            {"modelId": "gpt-6-astra", "family": "Astra", "effort": "xhigh", "available": True},
-        ]
+        astra = {"id": "gpt-6-astra@xhigh", "modelId": "gpt-6-astra", "family": "Astra",
+                 "effort": "xhigh", "available": True}
+        sol = {"id": "gpt-6.2-sol", "modelId": "gpt-6.2-sol", "family": "Sol", "effort": "high", "available": True}
+        local_models = [astra, dict(sol, effort=None, available=False)]
         response = {"message": "同じ時刻に2本", "changes": [
             {"id": job["id"], "publishAt": publish_at, "reason": "初回公開順"} for job in jobs]}
-        with patch("youtube_schedule.list_models", return_value=models), \
+        with patch("youtube_schedule.list_models", side_effect=lambda *, author=False: [sol] if author else local_models), \
              patch("youtube_schedule.search_themes", return_value=[{"id": "theme:1", "firstPublishedAt": "2026-11-01"}]), \
              patch("youtube_schedule._call_writer", return_value=(response, None)) as writer:
             result = desk.plan("ja", {"prompt": prompt, "format": "landscape"})
             request = writer.call_args.args[0]
-            self.assertEqual((request["model"], request["effort"]), ("gpt-6-astra", "xhigh"))
+            self.assertEqual((request["model"], request["effort"]), ("gpt-6.2-sol", "high"))
+            self.assertTrue(writer.call_args.kwargs["author_cli"])
             sent = json.loads(request["prompt"].split("\n\n")[-1])
             self.assertEqual(sent["request"], prompt)
             self.assertEqual([item["firstPublishedAt"] for item in sent["videos"]], ["2026-11-01"] * 2)
+            desk.plan("ja", {"prompt": prompt, "format": "landscape", "model": astra["id"]})
+            request = writer.call_args.args[0]
+            self.assertEqual((request["model"], request["effort"]), ("gpt-6-astra", "xhigh"))
+            self.assertFalse(writer.call_args.kwargs["author_cli"])
+            with self.assertRaisesRegex(ValueError, "選択したモデルを利用できません"):
+                desk.plan("ja", {"prompt": prompt, "model": "gpt-6.2-sol@unsupported"})
+            self.assertEqual(writer.call_count, 2)
         self.assertEqual(self.google.schedule_writes, [])
         submitted = desk.apply("ja", {"channelId": self.google.channel_id, **result})
         self.assertTrue(all(item["queued"] for item in submitted["items"]))

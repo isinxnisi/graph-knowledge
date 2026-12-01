@@ -232,7 +232,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, self.server.publication_thumbnails.list(case, run, lang))
             if path == "/api/models":
                 from editor import list_models
-                return self.respond(200, {"items": list_models(), "authorItems": list_models(author=True)})
+                from youtube_schedule import schedule_model_options
+
+                models, author_models = list_models(), list_models(author=True)
+                return self.respond(200, {"items": models, "authorItems": author_models,
+                                          "schedule": schedule_model_options(models, author_models)})
             if path == "/api/health":
                 return self.respond(200, {"service": "plunode-video-studio", "data": str(ledger.folder)})
             if path == "/api/theme-video/checks":

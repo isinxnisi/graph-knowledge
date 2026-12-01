@@ -9,7 +9,7 @@ const authorMode = "codex-film-v1";
 const jobName = { queued: "待機中", running: "生成中", done: "完了", failed: "失敗", interrupted: "中断", needs_revision: "要改稿", needs_material: "資料待ち", script_ready: "台本確認" };
 const pending = (run) => ["queued", "running"].includes(run.status);
 const state = {
-  models: [], authorModels: [], cases: [], detail: null, lang: "ja", chosen: null, results: [],
+  models: [], authorModels: [], scheduleModels: null, cases: [], detail: null, lang: "ja", chosen: null, results: [],
   selected: { ja: "", en: "" }, sceneId: "", compare: false, compareKey: "",
   poll: null, routeVersion: 0, searchVersion: 0, resumeAfter: null, editTarget: null, reviewTarget: null,
   readingRequest: null, readingUrl: null, adaptTarget: null, awaitingEnglishFor: "",
@@ -1597,10 +1597,14 @@ async function loadModels() {
     const data = await api("/api/models");
     state.models = data.items || [];
     state.authorModels = data.authorItems || state.models;
+    state.scheduleModels = data.schedule;
     renderModels();
   } catch (err) {
-    state.models = []; state.authorModels = []; renderModels(err.message);
+    state.models = []; state.authorModels = []; state.scheduleModels = {items: [], default: null};
+    renderModels(err.message);
     notify("モデル設定を取得できませんでした。 " + err.message, true, loadModels);
+  } finally {
+    if (!$("youtube-schedule-view").hidden) drawYoutubeSchedule(state.routeVersion);
   }
 }
 window.addEventListener("hashchange", route);

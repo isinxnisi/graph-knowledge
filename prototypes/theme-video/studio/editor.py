@@ -877,17 +877,25 @@ def _writer_events(events, research):
     return json.loads(messages[-1])
 
 
-def _call_writer(request, *, research=False, image_path=None):
+def _call_writer(request, *, research=False, image_path=None, author_cli=False):
     model_id, effort = request["model"], request["effort"]
     schema, prompt = request["outputSchema"], request["prompt"]
     with tempfile.TemporaryDirectory(prefix="plunode-editor-") as fresh:
         folder = Path(fresh)
         (folder / "shape.json").write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
-        args = [shutil.which("codex"), "--no-daemon", "-a", "never", "exec", "--ignore-user-config",
+        command = [shutil.which("codex")]
+        schema_path = "shape.json"
+        if author_cli:
+            from direct_runtime import author_catalog_command, linux_path
+
+            work_dir = linux_path(folder)
+            command = [*author_catalog_command(), "--cd", work_dir]
+            schema_path = work_dir + "/shape.json"
+        args = [*command, "--no-daemon", "-a", "never", "exec", "--ignore-user-config",
                 "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
                 "-m", model_id, "-c", f"model_reasoning_effort={json.dumps(effort)}",
                 "-c", 'web_search="live"' if research else 'web_search="disabled"',
-                "-c", "project_doc_max_bytes=0", "--output-schema", "shape.json", "--json"]
+                "-c", "project_doc_max_bytes=0", "--output-schema", schema_path, "--json"]
         for feature in ("shell_tool", "unified_exec", "code_mode", "multi_agent", "multi_agent_v2", "plugins",
                         "apps", "hooks", "image_generation", "view_image", "shell_snapshot"):
             args.extend(["--disable", feature])

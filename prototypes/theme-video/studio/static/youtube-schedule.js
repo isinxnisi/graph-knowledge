@@ -4,6 +4,10 @@ const scheduleFormats = {all:"すべて", landscape:"長尺", short:"ショー�
 const scheduleStatuses = {scheduled:"公開予定", private:"非公開・未予約", public:"公開済み", unlisted:"限定公開",
   unposted:"未投稿", pending:"確認・処理中", missing:"YouTubeで確認できない"};
 const scheduleDesk = {lang:"ja", format:"all", filter:"all", timer:null, refreshing:false, channels:{}};
+const scheduleModelKey = "youtube-schedule:model";
+let scheduleModelChoice = "";
+try { scheduleModelChoice = localStorage.getItem(scheduleModelKey) || ""; }
+catch {}
 
 for (const lang of ["ja", "en"]) {
   let saved = {};
@@ -178,6 +182,25 @@ function drawYoutubeSchedule(version) {
   prompt.placeholder = "いい感じの案でスケジュールして";
   prompt.value = local.prompt;
   prompt.oninput = () => {local.prompt = prompt.value;};
+  const settings = node("div", null, "schedule-toolbar");
+  const model = publishField(settings, "予定案のモデル・推論の強さ", "scheduleModel", node("select"));
+  const catalog = state.scheduleModels;
+  const models = catalog?.items || [];
+  for (const entry of models) {
+    const choice = option(entry.id, entry.label + (entry.available ? "" : "（利用不可）"));
+    choice.disabled = !entry.available;
+    model.append(choice);
+  }
+  if (!catalog?.default) model.prepend(option("", catalog ? "利用できるモデルがありません" : "モデルを読み込み中"));
+  model.value = models.some(entry => entry.id === scheduleModelChoice && entry.available)
+    ? scheduleModelChoice : catalog?.default || "";
+  model.disabled = !model.value || local.planning;
+  model.onchange = () => {
+    scheduleModelChoice = model.value;
+    try { localStorage.setItem(scheduleModelKey, scheduleModelChoice); }
+    catch {}
+  };
+  planner.append(settings);
   const planButtons = node("div", null, "schedule-toolbar");
   const examples = node("div", null, "inline");
   for (const [label, value] of [
@@ -193,7 +216,7 @@ function drawYoutubeSchedule(version) {
     local.planning = true;
     drawYoutubeSchedule(version);
     try {
-      const result = await api("/api/youtube/schedule/" + lang + "/plan", {prompt:local.prompt, format:scheduleDesk.format,
+      const result = await api("/api/youtube/schedule/" + lang + "/plan", {prompt:local.prompt, format:scheduleDesk.format, model:model.value,
         drafts:availableScheduleChanges(local).map(({id, publishAt}) => ({id, publishAt}))});
       for (const change of result.changes) {
         if (!local.pending[change.id]) local.changes[change.id] = change;
@@ -213,7 +236,7 @@ function drawYoutubeSchedule(version) {
       }
     }
   }, "primary small");
-  plan.disabled = local.planning || local.busy || Boolean(readError);
+  plan.disabled = !model.value || local.planning || local.busy || Boolean(readError);
   planner.onsubmit = event => {event.preventDefault(); plan.click();};
   planButtons.append(examples, plan);
   planner.append(planButtons);

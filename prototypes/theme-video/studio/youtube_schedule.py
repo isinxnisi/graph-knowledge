@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import sqlite3
 
-from editor import _call_writer, _object, _writer_request, list_models, search_themes
+from editor import PREFERRED_SOL, _call_writer, _object, _writer_request, list_models, search_themes
 from youtube_publication import check_video, remote_state
 from youtube_wire import remote_schedule, schedule_time
 
@@ -35,6 +35,21 @@ SCHEMA = _object({
         "id": {"type": "string"}, "publishAt": {"type": "string"}, "reason": {"type": "string"},
     })},
 })
+
+
+def schedule_model_options(local, author):
+    models = {item["id"]: dict(item, authorCli=False) for item in local}
+    for item in author:
+        if not item["available"] or item["family"] not in ("Astra", "Sol"):
+            continue
+        if not models.get(item["id"], {}).get("available"):
+            models[item["id"]] = dict(item, authorCli=True)
+    available = [item for item in models.values() if item["available"]]
+    active_names = {item["modelId"] for item in available}
+    items = [item for item in models.values() if item["available"] or item["modelId"] not in active_names]
+    default = min(available, key=lambda item: (item["effort"] != "high", item["family"] != "Sol",
+                                               item["modelId"] != PREFERRED_SOL), default=None)
+    return {"items": items, "default": default["id"] if default else None}
 
 
 class YouTubeSchedule:
@@ -164,15 +179,18 @@ class YouTubeSchedule:
         for item in items:
             if item["id"] in draft_dates:
                 item["draftPublishAt"] = draft_dates[item["id"]]
-        models = [item for item in list_models() if item["available"]]
-        if not models:
+        options = schedule_model_options(list_models(), list_models(author=True))
+        if options["default"] is None:
             raise ValueError("制作室からCodexを利用できません。CLIのログイン状態を確認してください。")
-        model = next((item for item in models if item["family"] == "Astra" and item["effort"] == "xhigh"), models[0])
+        selection = data.get("model", options["default"])
+        model = next((item for item in options["items"] if item["id"] == selection and item["available"]), None)
+        if not model:
+            raise ValueError("選択したモデルを利用できません。モデル一覧を読み直してください。")
         payload = {"request": instruction.strip(), "channel": lang, "defaultFormat": kind,
                    "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items}
         request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v2", INSTRUCTIONS, payload, SCHEMA)
         try:
-            result, _ = _call_writer(request)
+            result, _ = _call_writer(request, author_cli=model["authorCli"])
         except RuntimeError as exc:
             raise RuntimeError(str(exc).replace("脚本生成", "予定案の作成")) from exc
         changes = []
