@@ -297,6 +297,47 @@ class PublicationTest(unittest.TestCase):
         self.now()
         self.assertEqual((self.row()["status"],self.row()["canEmbed"]),("missing",False))
 
+    def test_sync_keeps_publication_history_when_local_edition_is_gone(self):
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        (self.ledger.folder / "cases" / self.case_id / self.run / "ja" / "video.mp4").unlink()
+        with self.ledger.db() as db:
+            db.execute("UPDATE runs SET editions='{}' WHERE id=?", (self.run,))
+        with patch.object(self.google, "video", return_value=None) as lookup:
+            item, = YouTubeSchedule(self.yt).read("ja")["items"]
+            self.assertEqual((item["status"], item["recordedStatus"], item["thumbnail"]), ("missing", "ready", None))
+            self.assertEqual(self.row()["status"], "ready")
+            with self.ledger.db() as db:
+                db.execute("UPDATE cases SET trashed_at='today' WHERE id=?", (self.case_id,))
+            with self.assertRaisesRegex(ValueError, "ゴミ箱"):
+                self.yt.action(job["id"], "privacy", {"privacy":"public"})
+            self.yt.action(job["id"], "sync", {})
+            self.now()
+            self.assertEqual(self.row()["videoId"], video)
+            self.assertEqual((self.row()["status"], self.row()["action"], self.row()["canEmbed"]), ("missing", None, False))
+            self.assertTrue(all(call.args == ("access", video) for call in lookup.call_args_list))
+        self.assertEqual(self.google.created, 0)
+
+    def test_deleted_video_and_permission_failure_are_distinct(self):
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        self.yt.action(job["id"], "sync", {})
+        with patch.object(self.google, "video", side_effect=RemoteError(403, "forbidden")):
+            self.now()
+        self.assertEqual(self.row()["status"], "ready")
+        self.google.processing = "deleted"
+        self.yt.action(job["id"], "sync", {})
+        self.now()
+        self.assertEqual((self.row()["status"], self.row()["error"]), ("missing", "YouTubeで削除済みです。"))
+
+    def test_single_video_lookup_handles_only_the_documented_not_found(self):
+        api = YouTubeAPI()
+        with patch.object(api, "listing", side_effect=RemoteError(404, "videoNotFound")):
+            self.assertIsNone(api.video("access", "abcDEF-1234"))
+        with patch.object(api, "listing", side_effect=RemoteError(404)):
+            with self.assertRaises(RemoteError):
+                api.video("access", "abcDEF-1234")
+
     def test_draft_and_letter_limits_and_trash(self):
         draft = self.yt.draft(self.case_id,self.run,"en")
         self.assertIn("/en/t/theme%3A1?",draft["description"])

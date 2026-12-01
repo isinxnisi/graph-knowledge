@@ -91,7 +91,7 @@ class YouTubeSchedule:
             except (ValueError, OSError) as exc:
                 error = str(exc)
         for job in jobs:
-            job.update(observed=False, canSchedule=False, publishAt=None)
+            job.update(observed=False, canSchedule=False, publishAt=None, recordedStatus=job["status"])
             ident = job["videoId"]
             if not ident or ident not in verified:
                 continue
@@ -102,7 +102,7 @@ class YouTubeSchedule:
             try:
                 check_video(resource, ident, channel["id"], lang)
                 facts = remote_state(resource)
-                publish_at = remote_schedule(resource)
+                publish_at = None if facts["status"] == "missing" else remote_schedule(resource)
             except ValueError as exc:
                 job.update(error=str(exc))
                 continue

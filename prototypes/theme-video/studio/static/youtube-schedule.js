@@ -63,15 +63,15 @@ async function loadYoutubeSchedule(lang, version) {
 function watchYoutubeSchedule(lang, version) {
   clearTimeout(scheduleDesk.timer);
   const local = scheduleDesk.channels[lang];
-  if (local.data?.readError) return;
-  const scheduled = local.data?.items.filter(item => item.action === "schedule" || local.pending[item.id]) || [];
-  if (!scheduled.length) return;
+  const pending = local.data?.items.filter(item => item.action === "sync" || !local.data.readError &&
+    (item.action === "schedule" || local.pending[item.id])) || [];
+  if (!pending.length) return;
   scheduleDesk.timer = setTimeout(async () => {
     if (version !== state.routeVersion || lang !== scheduleDesk.lang) return;
     try {
       const result = await api("/api/youtube/schedule/" + lang + "?progress=1");
       if (version !== state.routeVersion || lang !== scheduleDesk.lang) return;
-      if (scheduled.some(item => result.items.find(job => job.id === item.id)?.action !== "schedule")) {
+      if (pending.some(item => result.items.find(job => job.id === item.id)?.action !== (item.action || "schedule"))) {
         await loadYoutubeSchedule(lang, version);
       } else watchYoutubeSchedule(lang, version);
     } catch (error) {
@@ -269,6 +269,9 @@ function drawYoutubeSchedule(version) {
       if (before) note.append(node("small", "変更前 " + before.replace("T", " "), "subtle"));
       if (change?.reason) note.append(node("small", change.reason, "subtle"));
       if (same > 1) note.append(node("small", "同時刻に" + same + "本", "subtle"));
+      if (item.observed && item.status === "missing" && item.recordedStatus !== "missing" && item.action !== "sync") {
+        note.append(node("small", "制作室の投稿記録は未反映", "subtle"));
+      }
       const error = local.errors[item.id] || item.error;
       if (error) note.append(node("small", error, "schedule-error"));
     }
@@ -279,9 +282,18 @@ function drawYoutubeSchedule(version) {
     const work = node("div");
     const name = node("a", item.title, "text-link");
     name.href = caseHash(item.caseId) + "/" + item.runId + "/" + lang;
-    work.append(name, node("small", [scheduleFormats[item.format], item.themeTitle].filter(Boolean).join(" ・ "), "subtle"));
+    work.append(name, node("small", [scheduleFormats[item.format], item.attempt && "試行 " + item.attempt,
+      item.themeTitle].filter(Boolean).join(" ・ "), "subtle"));
     if (item.videoId) work.append(externalLink("https://studio.youtube.com/video/" + item.videoId + "/edit", "YouTube Studio ↗"));
-    line.append(work, node("div", item.action === "schedule" || local.pending[item.id] ? "反映中" : scheduleStatuses[scheduleStatus(item)], "schedule-status"));
+    const scheduling = item.action === "schedule" || local.pending[item.id];
+    const status = node("div", null, "schedule-status");
+    status.append(node("div", scheduling ? "反映中" : scheduleStatuses[scheduleStatus(item)]));
+    if (item.videoId && item.channelId === channel?.id) {
+      const sync = youtubeSyncButton(item, channel, () => loadYoutubeSchedule(lang, version), "制作室に状態を反映");
+      sync.disabled ||= Boolean(scheduling || local.busy);
+      status.append(sync);
+    }
+    line.append(work, status);
     const time = node("div");
     const change = local.changes[item.id];
     if (item.canSchedule || change) {

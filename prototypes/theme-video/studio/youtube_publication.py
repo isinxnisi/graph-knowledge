@@ -161,7 +161,9 @@ def remote_state(resource):
     status = resource.get("status", {})
     processing = resource.get("processingDetails", {}).get("processingStatus")
     uploaded = status.get("uploadStatus")
-    if uploaded in ("failed", "rejected", "deleted") or processing in ("failed","terminated"):
+    if uploaded == "deleted":
+        return dict(status="missing", privacy=None, embeddable=None, checked_at=time.time(), error="YouTubeで削除済みです。")
+    if uploaded in ("failed", "rejected") or processing in ("failed","terminated"):
         state = "rejected"
     elif uploaded == "processed" or processing == "succeeded":
         state = "ready"
@@ -471,7 +473,7 @@ class YouTubePublication(ChannelAccounts):
             row = db.execute("SELECT * FROM youtube_jobs WHERE id=?", (job_id,)).fetchone()
             if not row:
                 raise KeyError(job_id)
-            require_active(db, row["case_id"])
+            require_active(db, row["case_id"], allow_trashed=action == "sync")
             if row["lease_until"] > now:
                 raise ValueError("現在の送信または照合の完了後に操作してください。")
             if action == "cancel":
@@ -679,6 +681,10 @@ class YouTubePublication(ChannelAccounts):
             return
         check_video(resource,ident,row["channel_id"],row["lang"],
                     confirm_language=action != "reconcile" or payload.get("confirmLanguage") is True)
+        facts = remote_state(resource)
+        if facts["status"] == "missing":
+            self._update(row, **facts, due=None, action_kind=None, action_data=None)
+            return
         updates = {}
         activity = "youtube_linked" if action == "reconcile" else None
         if action == "privacy" and resource["status"].get("privacyStatus") != payload["privacy"]:
@@ -689,7 +695,6 @@ class YouTubePublication(ChannelAccounts):
                 raise ValueError("YouTubeで公開範囲の変更を確認できません。状態を再取得してください。")
             activity = "youtube_privacy"
         if action == "schedule":
-            facts = remote_state(resource)
             if facts["status"] != "ready" or facts["privacy"] != "private":
                 raise ValueError("YouTubeで処理済みの非公開動画を選んでください。")
             current = remote_schedule(resource)

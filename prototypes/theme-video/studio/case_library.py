@@ -45,13 +45,13 @@ def state(db, case_id):
     return dict(row)
 
 
-def require_active(db, case_id):
+def require_active(db, case_id, *, allow_trashed=False):
     item = state(db, case_id)
     if item["purgeState"] == "purged":
         raise KeyError(case_id)
     if item["purgeState"] == "purging":
         raise ValueError("完全削除が進行中です。ゴミ箱で削除の完了を確認してください。")
-    if item["trashedAt"]:
+    if item["trashedAt"] and not allow_trashed:
         raise ValueError("ゴミ箱の案件では制作・投稿を開始できません。復元してから操作してください。")
 
 

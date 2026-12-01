@@ -133,7 +133,12 @@ class YouTubeAPI:
                     intermediate={"allowed": True, "disallowed": False, "eligible": False}.get(eligibility))
 
     def video(self, token, video):
-        items = self.listing(token, "videos", id=video, part="snippet,status,processingDetails,contentDetails")
+        try:
+            items = self.listing(token, "videos", id=video, part="snippet,status,processingDetails,contentDetails")
+        except RemoteError as exc:
+            if exc.status != 404 or exc.reason != "videoNotFound":
+                raise
+            return None
         return next((item for item in items if item.get("id") == video), None)
 
     def placement_videos(self, token, ids):
