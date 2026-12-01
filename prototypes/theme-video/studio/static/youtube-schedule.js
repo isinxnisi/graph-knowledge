@@ -37,6 +37,9 @@ function isRecordedMissing(item) {
 function availableScheduleChanges(local) {
   return Object.values(local.changes).filter(change => !local.pending[change.id]);
 }
+function scheduleDraftDates(local) {
+  return availableScheduleChanges(local).map(({id, publishAt}) => ({id, publishAt}));
+}
 function readScheduleResult(lang) {
   const local = scheduleDesk.channels[lang];
   for (const [id, change] of Object.entries(local.pending)) {
@@ -216,8 +219,9 @@ function drawYoutubeSchedule(version) {
     local.planning = true;
     drawYoutubeSchedule(version);
     try {
+      const reference = scheduleDesk.channels[lang === "ja" ? "en" : "ja"];
       const result = await api("/api/youtube/schedule/" + lang + "/plan", {prompt:local.prompt, format:scheduleDesk.format, model:model.value,
-        drafts:availableScheduleChanges(local).map(({id, publishAt}) => ({id, publishAt}))});
+        drafts:scheduleDraftDates(local), referenceDrafts:scheduleDraftDates(reference)});
       for (const change of result.changes) {
         if (!local.pending[change.id]) local.changes[change.id] = change;
       }

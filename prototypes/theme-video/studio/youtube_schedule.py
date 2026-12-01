@@ -11,13 +11,21 @@ JST = timezone(timedelta(hours=9))
 FORMATS = ("all", "landscape", "short")
 INSTRUCTIONS = """You plan YouTube reservations for the operator of a video studio.
 Interpret the operator's free-form request. The current channel is the scope of this plan.
-If the request is solely for another channel, ask the operator to switch to that channel.
+The other channel in referenceChannel is read-only context. Ask the operator to switch only if
+they want to change the other channel's schedule.
 The selected format is the default scope. An explicit request about video formats can override it.
 For an open-ended request (e.g. いい感じの案でスケジュールして), choose a sensible future schedule using
 the videos, the channel's existing slots and the current time. Explain your choice briefly in Japanese.
 draftPublishAt is a local proposal, not a reservation. Consider it if revising an earlier plan.
-Use only the supplied IDs with canSchedule=true. Leave existing reservations alone unless the operator
-asks to move them. A request for multiple videos at one time intentionally means the same time.
+When asked to follow the other channel's order, use its timeline directly. For a requested draft
+or overall order, use draftPublishAt where available, then publishAt or publishedAt. For confirmed
+reservations or actual publications, use the corresponding YouTube timestamp. Match formats and
+prefer a shared runId or a japaneseMasterRunId matching the other runId, then match caseId or themeId.
+Keep the reference order within each requested format and within each theme. Adapt the dates and
+times to the current channel's request. Ask only if the supplied reference leaves essential order
+or video matches unresolved. A disconnected or incomplete reference may still leave enough data to answer.
+Use only IDs in the current channel's videos with canSchedule=true. Leave existing reservations
+alone unless the operator asks to move them. Multiple videos at one time means the same time.
 Use firstPublishedAt for theme publication order. For Shorts tied to a long-form video, use
 shortCaseId and shortRunId, and the corresponding long video's actual or reserved publication time.
 An absent date isn't evidence of publication. If essential information is missing and the operator
@@ -35,6 +43,24 @@ SCHEMA = _object({
         "id": {"type": "string"}, "publishAt": {"type": "string"}, "reason": {"type": "string"},
     })},
 })
+
+
+def _planning_videos(view, first_published, drafts):
+    if not isinstance(drafts, list) or any(not isinstance(draft, dict) for draft in drafts):
+        raise ValueError("現在の予定案を読み直してください。")
+    draft_dates = {draft["id"]: draft.get("publishAt") for draft in drafts if isinstance(draft.get("id"), str)}
+    fields = ("id", "format", "title", "themeId", "themeTitle", "caseId", "runId", "japaneseMasterRunId",
+              "shortCaseId", "shortRunId", "privacy", "publishAt", "publishedAt", "canSchedule")
+    items = []
+    for job in view["items"]:
+        if not job["observed"] or job["status"] == "missing":
+            continue
+        item = {key: job.get(key) for key in fields}
+        item["firstPublishedAt"] = first_published.get(job["themeId"])
+        if job["canSchedule"] and job["id"] in draft_dates:
+            item["draftPublishAt"] = schedule_time(draft_dates[job["id"]])
+        items.append(item)
+    return items
 
 
 def schedule_model_options(local, author):
@@ -167,18 +193,13 @@ class YouTubeSchedule:
             first = {theme["id"]: theme.get("firstPublishedAt") for theme in search_themes("")}
         except (ValueError, RuntimeError):
             first = {}
-        fields = ("id", "format", "title", "themeTitle", "caseId", "runId", "shortCaseId", "shortRunId",
-                  "privacy", "publishAt", "publishedAt", "canSchedule")
-        items = [{**{key: job.get(key) for key in fields}, "firstPublishedAt": first.get(job["themeId"])}
-                 for job in view["items"] if job["observed"]]
-        drafts = data.get("drafts", [])
-        if not isinstance(drafts, list) or any(not isinstance(draft, dict) for draft in drafts):
-            raise ValueError("現在の予定案を読み直してください。")
-        draft_dates = {draft["id"]: schedule_time(draft.get("publishAt")) for draft in drafts
-                       if isinstance(draft.get("id"), str) and draft["id"] in candidates}
-        for item in items:
-            if item["id"] in draft_dates:
-                item["draftPublishAt"] = draft_dates[item["id"]]
+        items = _planning_videos(view, first, data.get("drafts", []))
+        reference_lang = "en" if lang == "ja" else "ja"
+        reference = self.read(reference_lang, include_unposted=False)
+        reference_items = [dict(item, canSchedule=False)
+                           for item in _planning_videos(reference, first, data.get("referenceDrafts", []))
+                           if item.get("draftPublishAt") or item["publishAt"] or item["publishedAt"]]
+        reference_status = "not-connected" if not reference["channel"] else "incomplete" if reference["readError"] else "read"
         options = schedule_model_options(list_models(), list_models(author=True))
         if options["default"] is None:
             raise ValueError("制作室からCodexを利用できません。CLIのログイン状態を確認してください。")
@@ -187,8 +208,9 @@ class YouTubeSchedule:
         if not model:
             raise ValueError("選択したモデルを利用できません。モデル一覧を読み直してください。")
         payload = {"request": instruction.strip(), "channel": lang, "defaultFormat": kind,
-                   "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items}
-        request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v2", INSTRUCTIONS, payload, SCHEMA)
+                   "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items,
+                   "referenceChannel": {"lang": reference_lang, "status": reference_status, "videos": reference_items}}
+        request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v3", INSTRUCTIONS, payload, SCHEMA)
         try:
             result, _ = _call_writer(request, author_cli=model["authorCli"])
         except RuntimeError as exc:

@@ -454,6 +454,56 @@ class PublicationTest(unittest.TestCase):
         self.assertCountEqual(self.google.schedule_writes, [(ident, publish_at) for ident in videos])
         self.assertEqual([item["publishAt"] for item in desk.read("ja")["items"]], [publish_at] * 2)
 
+    def test_plan_references_both_channels_without_changing_the_other(self):
+        desk = YouTubeSchedule(self.yt)
+        when = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        draft = (datetime.fromisoformat(when) + timedelta(hours=1)).isoformat()
+        published = (datetime.fromisoformat(when) - timedelta(days=2)).isoformat()
+
+        def video(ident, **values):
+            return dict({"id": ident, "videoId": ident, "format": "landscape", "themeId": "theme:1",
+                         "caseId": self.case_id, "runId": ident, "observed": True, "status": "ready",
+                         "canSchedule": True, "publishAt": None, "publishedAt": None}, **values)
+
+        target = {"channel": {"id": "target"}, "readError": None,
+                  "items": [video("target", japaneseMasterRunId="reference-draft")]}
+        reference = {"channel": {"id": "reference"}, "readError": "partial read",
+                     "items": [video("reference-draft"),
+                               video("reference-short", format="short", shortRunId="reference-draft", publishAt=when),
+                               video("reference-public", canSchedule=False, publishedAt=published),
+                               video("reference-missing", status="missing", canSchedule=False)]}
+        model = {"id": "gpt-6.2-sol", "modelId": "gpt-6.2-sol", "family": "Sol", "effort": "high", "available": True}
+        data = {"prompt": "別言語と同じ順で", "referenceDrafts": [{"id": "reference-draft", "publishAt": draft},
+                                                               {"id": "target", "publishAt": draft}]}
+
+        for lang, other in (("en", "ja"), ("ja", "en")):
+            with (
+                self.subTest(lang=lang),
+                patch.object(desk, "read", side_effect=lambda channel, **_: target if channel == lang else reference),
+                patch("youtube_schedule.list_models", return_value=[model]),
+                patch("youtube_schedule.search_themes", return_value=[]),
+                patch("youtube_schedule._call_writer") as writer,
+            ):
+                writer.return_value = ({"message": "", "changes": [
+                    {"id": "target", "publishAt": when, "reason": "別言語の順番"}]}, None)
+                result = desk.plan(lang, data)
+                payload = json.loads(writer.call_args.args[0]["prompt"].split("\n\n")[-1])
+                self.assertEqual([change["id"] for change in result["changes"]], ["target"])
+                self.assertNotIn("draftPublishAt", payload["videos"][0])
+                self.assertEqual(payload["videos"][0]["japaneseMasterRunId"], "reference-draft")
+                context = payload["referenceChannel"]
+                self.assertEqual((context["lang"], context["status"]), (other, "incomplete"))
+                items = {item["id"]: item for item in context["videos"]}
+                self.assertEqual(set(items), {"reference-draft", "reference-short", "reference-public"})
+                self.assertFalse(any(item["canSchedule"] for item in items.values()))
+                self.assertEqual(items["reference-draft"]["draftPublishAt"], draft)
+                self.assertEqual(items["reference-short"]["publishAt"], when)
+                self.assertEqual(items["reference-public"]["publishedAt"], published)
+                writer.return_value[0]["changes"][0]["id"] = "reference-draft"
+                with self.assertRaisesRegex(ValueError, "対象動画と日時を照合できませんでした"):
+                    desk.plan(lang, data)
+        self.assertEqual(self.google.schedule_writes, [])
+
     def test_schedule_rechecks_external_changes_and_keeps_idempotency(self):
         self.google.privacy = "private"
         video = "abcDEF-1234"

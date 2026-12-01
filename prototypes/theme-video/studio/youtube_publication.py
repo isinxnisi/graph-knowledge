@@ -217,6 +217,7 @@ class YouTubePublication(ChannelAccounts):
                 json_extract(c.snapshot,'$.shortSource') IS NOT NULL AS is_short,
                 json_extract(c.snapshot,'$.shortSource.caseId') AS short_case,
                 json_extract(c.snapshot,'$.shortSource.runId') AS short_run,
+                json_extract(r.plan,'$.japaneseMasterRunId') AS japanese_master_run,
                 (SELECT count(*) FROM runs older WHERE older.case_id=j.case_id AND
                     (older.created<r.created OR (older.created=r.created AND older.rowid<=r.rowid))) AS attempt
                 FROM youtube_jobs j LEFT JOIN cases c ON c.id=j.case_id
@@ -234,6 +235,8 @@ class YouTubePublication(ChannelAccounts):
                         if row["video_id"] and row["attempt"] and local_edition.is_file() else None)
             if active_only and row["short_case"]:
                 item.update(shortCaseId=row["short_case"], shortRunId=row["short_run"])
+            if active_only and row["japanese_master_run"]:
+                item["japaneseMasterRunId"] = row["japanese_master_run"]
             items.append(item)
         return {"items": items}
 
