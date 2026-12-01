@@ -1,4 +1,5 @@
 """Bounded HTTPS requests to Google's OAuth and YouTube endpoints."""
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import socket
@@ -16,6 +17,26 @@ UPLOAD = SCOPES + "youtube.upload"
 READ = SCOPES + "youtube.readonly"
 MANAGE = SCOPES + "youtube.force-ssl"
 PRIVACY = ("private", "unlisted", "public")
+
+
+def schedule_time(value, *, future=False):
+    try:
+        if not isinstance(value, str) or len(value) > 40 or "T" not in value:
+            raise ValueError
+        instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if instant.utcoffset() is None:
+            raise ValueError
+        instant = instant.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        raise ValueError("公開予約の日時とタイムゾーンを確認してください。") from None
+    if future and instant <= datetime.now(timezone.utc):
+        raise ValueError("YouTubeの公開予約には未来の日時を指定してください。")
+    return instant.isoformat()
+
+
+def remote_schedule(resource):
+    value = resource.get("status", {}).get("publishAt")
+    return schedule_time(value) if value else None
 
 
 class RemoteError(ValueError):
@@ -117,7 +138,7 @@ class YouTubeAPI:
 
     def placement_videos(self, token, ids):
         return self.listing(token, "videos", id=",".join(ids), part="snippet,status,contentDetails",
-                            fields="items(id,snippet(channelId,defaultAudioLanguage,defaultLanguage),"
+                            fields="items(id,snippet(channelId,title,publishedAt,defaultAudioLanguage,defaultLanguage),"
                                    "status(privacyStatus,publishAt,uploadStatus,embeddable),contentDetails(contentRating/ytRating))")
 
     def initiate(self, token, meta, size):
@@ -150,10 +171,21 @@ class YouTubeAPI:
         return int(match[1]) + 1, None
 
     def change_privacy(self, token, resource, privacy):
+        self._change_status(token, resource, privacy)
+
+    def schedule(self, token, resource, publish_at):
+        self._change_status(token, resource, "private", schedule_time(publish_at, future=True))
+
+    def _change_status(self, token, resource, privacy, publish_at=None):
         # Updating the status part replaces writable fields it contains.
         mutable = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
         status = {k: resource["status"][k] for k in mutable if k in resource["status"]}
         status["privacyStatus"] = privacy
+        if publish_at:
+            # Keep the time in the future through the HTTP request's 30 second timeout.
+            if datetime.fromisoformat(publish_at) <= datetime.now(timezone.utc) + timedelta(seconds=30):
+                raise ValueError("送信中に予約時刻を過ぎないよう、30秒より先の時刻を指定してください。")
+            status["publishAt"] = publish_at
         self.request("PUT", API + "videos?part=status", token=token, body={"id": resource["id"], "status": status})
 
     def change_description(self, token, resource, description):

@@ -17,13 +17,13 @@ from case_library import require_active
 from publication_description import clean_description_links, reference_links, theme_link
 from publication_thumbnails import candidate_path
 from youtube_account import ChannelAccounts, WindowsSecrets, language
-from youtube_wire import MANAGE, PRIVACY, RemoteError, YouTubeAPI
+from youtube_wire import MANAGE, PRIVACY, RemoteError, YouTubeAPI, remote_schedule, schedule_time
 
 DAY = 86400
 CHUNK = 4 * 1024 * 1024
 STORED_LIMIT = 28 * DAY
 EDUCATION_CATEGORY = "27"
-MANAGED_ACTIONS = ("privacy", "captions", "description")
+MANAGED_ACTIONS = ("privacy", "captions", "description", "schedule")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS youtube_drafts(
  case_id TEXT, run_id TEXT, lang TEXT, metadata TEXT NOT NULL, PRIMARY KEY(case_id,run_id,lang));
@@ -209,7 +209,7 @@ class YouTubePublication(ChannelAccounts):
             return {"items": [public_job(r) for r in db.execute(
                 "SELECT * FROM youtube_jobs WHERE case_id=? ORDER BY updated DESC,rowid DESC", (case_id,))]}
 
-    def summary(self):
+    def summary(self, *, active_only=False):
         with self.ledger.db() as db:
             rows = db.execute("""SELECT j.*,
                 coalesce(nullif(trim(json_extract(j.metadata,'$.title')),''),
@@ -217,11 +217,14 @@ class YouTubePublication(ChannelAccounts):
                 json_extract(c.snapshot,'$.themeId') AS theme_id,
                 json_extract(c.snapshot,'$.title') AS theme_title,
                 json_extract(c.snapshot,'$.shortSource') IS NOT NULL AS is_short,
+                json_extract(c.snapshot,'$.shortSource.caseId') AS short_case,
+                json_extract(c.snapshot,'$.shortSource.runId') AS short_run,
                 (SELECT count(*) FROM runs older WHERE older.case_id=j.case_id AND
                     (older.created<r.created OR (older.created=r.created AND older.rowid<=r.rowid))) AS attempt
                 FROM youtube_jobs j LEFT JOIN cases c ON c.id=j.case_id
                 LEFT JOIN runs r ON r.id=j.run_id AND r.case_id=j.case_id
-                ORDER BY j.updated DESC,j.rowid DESC""").fetchall()
+                WHERE NOT ? OR (c.id IS NOT NULL AND c.trashed_at IS NULL)
+                ORDER BY j.updated DESC,j.rowid DESC""",(active_only,)).fetchall()
         items = []
         for row in rows:
             item = public_job(row, False)
@@ -231,6 +234,8 @@ class YouTubePublication(ChannelAccounts):
                         format="short" if row["is_short"] else "landscape", attempt=row["attempt"] or None,
                         thumbnail=f"/api/cases/{case}/runs/{run}/{lang}/thumbnail"
                         if row["video_id"] and row["attempt"] and local_edition.is_file() else None)
+            if active_only and row["short_case"]:
+                item.update(shortCaseId=row["short_case"], shortRunId=row["short_run"])
             items.append(item)
         return {"items": items}
 
@@ -502,6 +507,15 @@ class YouTubePublication(ChannelAccounts):
                     if data.get("privacy") not in PRIVACY:
                         raise ValueError("公開範囲を選んでください。")
                     payload["privacy"] = data["privacy"]
+                if action == "schedule":
+                    if (data.get("lang"), data.get("channelId"), data.get("videoId")) != (
+                            row["lang"], row["channel_id"], row["video_id"]):
+                        raise ValueError("公開予約を更新する動画とチャンネルを確認してください。")
+                    if "expectedPublishAt" not in data:
+                        raise ValueError("現在の公開予定を読み直してください。")
+                    expected = data["expectedPublishAt"]
+                    payload = {"publishAt": schedule_time(data.get("publishAt"), future=True),
+                               "expectedPublishAt": schedule_time(expected) if expected is not None else None}
                 if action == "description":
                     if data.get("videoId") != row["video_id"]:
                         raise ValueError("概要欄を更新する動画を確認してください。")
@@ -674,6 +688,20 @@ class YouTubePublication(ChannelAccounts):
             if resource["status"].get("privacyStatus") != payload["privacy"]:
                 raise ValueError("YouTubeで公開範囲の変更を確認できません。状態を再取得してください。")
             activity = "youtube_privacy"
+        if action == "schedule":
+            facts = remote_state(resource)
+            if facts["status"] != "ready" or facts["privacy"] != "private":
+                raise ValueError("YouTubeで処理済みの非公開動画を選んでください。")
+            current = remote_schedule(resource)
+            if current != payload["publishAt"]:
+                if current != payload["expectedPublishAt"]:
+                    raise ValueError("YouTube側で公開予定が変わりました。最新の予定を読み直してください。")
+                self.api.schedule(token, resource, payload["publishAt"])
+                resource = self.api.video(token, ident)
+                check_video(resource, ident, row["channel_id"], row["lang"])
+                if remote_state(resource)["privacy"] != "private" or remote_schedule(resource) != payload["publishAt"]:
+                    raise ValueError("YouTubeへの公開予約を確認できません。最新の予定を読み直してください。")
+            activity = "youtube_schedule"
         if action == "description":
             if remote_state(resource)["status"] == "rejected":
                 raise ValueError("YouTubeで利用できる動画を選んでください。")

@@ -9,6 +9,7 @@
   <script src="/ideas.js" defer></script>
   <script src="/library.js" defer></script>
   <script src="/publishing.js" defer></script>
+  <script src="/youtube-schedule.js" defer></script>
   <script src="/studio.js" defer></script>
 </head>
 <body>
@@ -25,6 +26,7 @@
         <a class="library-link" href="#themes">テーマ別動画</a>
         <a class="library-link" href="#library">制作一覧</a>
         <a class="library-link" href="#ideas">保存した動画案</a>
+        <a class="library-link" href="#youtube-schedule">YouTube公開管理</a>
         <a class="library-link" href="#publishing">YouTube設定</a>
         <a class="library-link" href="#placements">テーマ掲載</a>
       </nav>
@@ -88,6 +90,10 @@
           <thead><tr><th scope="col">作品・テーマ</th><th scope="col">モデル・生成時間・トークン</th><th scope="col">評価</th><th scope="col">YouTube</th><th scope="col">テーマ掲載</th><th scope="col" id="library-created-heading">作成日時</th><th scope="col" id="library-updated-heading">更新日時・直近の操作</th></tr></thead>
           <tbody id="library-rows"></tbody>
         </table>
+      </section>
+      <section id="youtube-schedule-view" hidden>
+        <h1>YouTube公開管理</h1>
+        <div id="youtube-schedule-desk"></div>
       </section>
       <section id="publishing-view" hidden>
         <div class="library-heading"><h1>YouTube設定</h1><a class="text-link" href="#library">制作一覧へ</a></div>

@@ -182,6 +182,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/ideas.js": ("ideas.js", "text/javascript"),
                       "/library.js": ("library.js", "text/javascript"),
                       "/publishing.js": ("publishing.js", "text/javascript"),
+                      "/youtube-schedule.js": ("youtube-schedule.js", "text/javascript"),
                       "/studio.js": ("studio.js", "text/javascript")}
             if path in static:
                 name, mime = static[path]
@@ -192,6 +193,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.youtube_return(query)
             if path == "/api/youtube/settings":
                 return self.respond(200, self.server.youtube.settings())
+            match = re.fullmatch(r"/api/youtube/schedule/(ja|en)", path)
+            if match:
+                operation = self.server.youtube_schedule.progress if query.get("progress") == ["1"] else self.server.youtube_schedule.read
+                return self.respond(200, operation(match[1]))
             match = re.fullmatch(r"/api/youtube/jobs/([a-f0-9-]+)/description", path)
             if match:
                 return self.respond(200, self.server.youtube.current_description(match[1]))
@@ -290,6 +295,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, ledger.update_case_library(match[1], data))
             if path == "/api/youtube/settings":
                 return self.respond(200, self.server.youtube.configure(data))
+            match = re.fullmatch(r"/api/youtube/schedule/(ja|en)/(plan|apply)", path)
+            if match:
+                operation = self.server.youtube_schedule.plan if match[2] == "plan" else self.server.youtube_schedule.apply
+                return self.respond(200, operation(match[1], data))
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/runs/([a-f0-9]{32})/(ja|en)/upload-captions", path)
             if match:
                 return self.respond(202, self.server.publication_captions.submit(*match.groups()))
@@ -396,12 +405,14 @@ def main():
     parser.add_argument("--data", type=Path, default=default_folder())
     args = parser.parse_args()
     from youtube_publication import YouTubePublication
+    from youtube_schedule import YouTubeSchedule
     access = CloudflareAccess.load(args.data)
     with exclusive(args.data), ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.access = access
         server.ledger = Ledger(args.data)
         server.youtube = YouTubePublication(server.ledger, origin=access.origin if access else
                                             f"http://127.0.0.1:{server.server_port}")
+        server.youtube_schedule = YouTubeSchedule(server.youtube)
         server.placements = ThemePlacement(server.ledger)
         server.publication_captions = PublicationCaptions(server.ledger)
         server.publication_thumbnails = PublicationThumbnails(server.ledger)

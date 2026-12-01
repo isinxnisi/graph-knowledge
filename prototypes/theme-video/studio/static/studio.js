@@ -214,7 +214,7 @@ async function refreshCases() {
   renderNav();
 }
 function view(id) {
-  for (const name of ["loading", "new", "case", "ideas", "themes", "library", "publishing", "placements"]) $(name + "-view").hidden = name !== id;
+  for (const name of ["loading", "new", "case", "ideas", "themes", "library", "publishing", "placements", "youtube-schedule"]) $(name + "-view").hidden = name !== id;
   for (const link of document.querySelectorAll(".library-link")) {
     if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -291,6 +291,10 @@ async function route() {
       $("new-language").value = "ja"; refreshGenerationButtons();
       view("new"); document.title = "新しい案件 | Plunode 映像制作室";
       if (!state.chosenIdea && !state.results.length) searchThemes();
+      return;
+    }
+    if (hash === "#youtube-schedule") {
+      await openYoutubeSchedule(version);
       return;
     }
     if (hash === "#publishing" || hash === "#placements") {

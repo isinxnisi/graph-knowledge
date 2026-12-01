@@ -14,6 +14,7 @@ from ledger import Ledger
 from theme_media_bridge import ThemePlacement
 from youtube_account import WindowsSecrets
 from youtube_publication import YouTubePublication, metadata
+from youtube_schedule import YouTubeSchedule
 from youtube_wire import MANAGE, READ, UPLOAD, RemoteError, YouTubeAPI, checked_session
 
 
@@ -43,6 +44,8 @@ class Google:
         self.caption = 0
         self.description = "Published description"
         self.description_writes = []
+        self.scheduled = {}
+        self.schedule_writes = []
 
     def token(self, form):
         if form["grant_type"] == "authorization_code":
@@ -80,9 +83,19 @@ class Google:
         result = {"id":ident, "snippet":{"channelId":self.channel_id, "defaultAudioLanguage":self.language,
                   "title":"Published title", "categoryId":"27", "description":self.description},
                   "status":{"privacyStatus":self.privacy, "uploadStatus":self.processing, "embeddable":True}}
+        if self.privacy == "private" and ident in self.scheduled:
+            result["status"]["publishAt"] = self.scheduled[ident]
         if self.processing_details is not None:
             result["processingDetails"] = {"processingStatus": self.processing_details}
         return result
+
+    def placement_videos(self, token, ids):
+        return [video for ident in ids if (video := self.video(token, ident)) is not None]
+
+    def schedule(self, token, resource, publish_at):
+        ident = resource["id"]
+        self.scheduled[ident] = publish_at
+        self.schedule_writes.append((ident, publish_at))
 
     def change_privacy(self, token, resource, privacy):
         self.privacy = privacy
@@ -327,6 +340,80 @@ class PublicationTest(unittest.TestCase):
             self.assertTrue(self.yt.placement_candidates()["scheduleCheckFailed"])
         self.assertEqual(self.row()["privacy"], "private")
         self.assertEqual(self.google.created, 0)
+
+    def test_free_form_same_time_plan_only_writes_on_apply(self):
+        self.google.privacy = "private"
+        videos = ("abcDEF-1234", "abcDEF-5678")
+        jobs = [self.yt.register(self.case_id, self.run, "ja",
+                                 {"videoId": videos[0], "channelId": self.google.channel_id})]
+        next_run = "d" * 32
+        with self.ledger.db() as db:
+            db.execute("""INSERT INTO runs(id,case_id,model,langs,reason,status,progress,created,plan,editions)
+                          SELECT ?,case_id,model,langs,reason,status,progress,created,plan,editions FROM runs WHERE id=?""",
+                       (next_run, self.run))
+        jobs.append(self.yt.register(self.case_id, next_run, "ja",
+                                     {"videoId": videos[1], "channelId": self.google.channel_id}))
+        desk = YouTubeSchedule(self.yt)
+        self.assertEqual([item["status"] for item in desk.read("en")["items"]], ["unposted"])
+        publish_at = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(second=0, microsecond=0).isoformat()
+        prompt = "テーマの初回公開が古い順に、毎日19:00に2本。"
+        model = {"modelId": "test-model", "effort": "low", "available": True}
+        response = {"message": "同じ時刻に2本", "changes": [
+            {"id": job["id"], "publishAt": publish_at, "reason": "初回公開順"} for job in jobs]}
+        with patch("youtube_schedule.list_models", return_value=[model]), \
+             patch("youtube_schedule.search_themes", return_value=[{"id": "theme:1", "firstPublishedAt": "2026-11-01"}]), \
+             patch("youtube_schedule._call_writer", return_value=(response, None)) as writer:
+            result = desk.plan("ja", {"prompt": prompt, "format": "landscape"})
+            sent = json.loads(writer.call_args.args[0]["prompt"].split("\n\n")[-1])
+            self.assertEqual(sent["request"], prompt)
+            self.assertEqual([item["firstPublishedAt"] for item in sent["videos"]], ["2026-11-01"] * 2)
+        self.assertEqual(self.google.schedule_writes, [])
+        submitted = desk.apply("ja", {"channelId": self.google.channel_id, **result})
+        self.assertTrue(all(item["queued"] for item in submitted["items"]))
+        self.assertEqual(self.google.schedule_writes, [])
+        for _ in jobs:
+            self.assertTrue(self.yt.work_once())
+        self.assertCountEqual(self.google.schedule_writes, [(ident, publish_at) for ident in videos])
+        self.assertEqual([item["publishAt"] for item in desk.read("ja")["items"]], [publish_at] * 2)
+
+    def test_schedule_rechecks_external_changes_and_keeps_idempotency(self):
+        self.google.privacy = "private"
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        original = datetime.now(timezone.utc) + timedelta(hours=2)
+        desired = original + timedelta(hours=1)
+        desk = YouTubeSchedule(self.yt)
+        self.google.scheduled[video] = original.isoformat()
+        command = {"channelId": self.google.channel_id, "changes": [
+            {"id": job["id"], "videoId": video, "publishAt": desired.isoformat(), "expectedPublishAt": None},
+        ]}
+        self.assertTrue(desk.apply("ja", command)["items"][0]["queued"])
+        self.now()
+        self.assertIn("YouTube側で公開予定が変わりました", desk.progress("ja")["items"][0]["error"])
+        self.assertEqual(self.google.schedule_writes, [])
+        self.google.scheduled[video] = desired.isoformat()
+        self.assertTrue(desk.apply("ja", command)["items"][0]["queued"])
+        self.now()
+        self.assertIsNone(desk.progress("ja")["items"][0]["error"])
+        self.assertEqual(self.google.schedule_writes, [])
+        command["changes"][0]["publishAt"] = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        self.assertIn("未来の日時", desk.apply("ja", command)["items"][0]["error"])
+
+    def test_schedule_updates_only_status_and_preserves_writable_flags(self):
+        api = YouTubeAPI()
+        resource = {"id": "abcDEF-1234", "status": {"privacyStatus": "private", "embeddable": True,
+                    "selfDeclaredMadeForKids": False, "uploadStatus": "processed", "publicStatsViewable": True}}
+        publish_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        with patch.object(api, "request") as request:
+            api.schedule("access", resource, publish_at)
+            self.assertTrue(request.call_args.args[1].endswith("/videos?part=status"))
+            self.assertEqual(request.call_args.kwargs["body"], {"id": resource["id"], "status": {
+                "privacyStatus": "private", "embeddable": True, "selfDeclaredMadeForKids": False,
+                "publicStatsViewable": True, "publishAt": publish_at}})
+            request.reset_mock()
+            with self.assertRaises(ValueError):
+                api.schedule("access", resource, (datetime.now(timezone.utc) - timedelta(days=1)).isoformat())
+            request.assert_not_called()
 
     def test_description_links_are_unique_in_new_and_existing_drafts(self):
         current = "https://plunode.net/en/t/theme%3A1?krev=3"
