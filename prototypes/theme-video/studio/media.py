@@ -22,6 +22,7 @@ import wave
 import numpy as np
 from PIL import Image, ImageDraw
 
+from final_scene import MIN_FINAL_SCENE_SECONDS
 from setup_media import media_home
 from exchange_board import ASSET as EXCHANGE, render as render_exchange
 from wipe_board import ASSET as WIPE_DEMO, REVEAL_START, mix_paper_swish, render as render_wipe
@@ -528,9 +529,9 @@ def render_edition(plan, lang, out_dir, progress=lambda message: None):
                     save_board(slide, min(step, frames - offset))
                 frame += frames
             timing.append({"id":scene["id"], "start":start/FPS, "end":frame/FPS})
-        save_board(_credit(plan, lang, used, voice), 7 * FPS)
-        pcm.append(np.zeros(7 * RATE, dtype="<i2"))
-        frame += 7 * FPS
+        save_board(_credit(plan, lang, used, voice), MIN_FINAL_SCENE_SECONDS * FPS)
+        pcm.append(np.zeros(MIN_FINAL_SCENE_SECONDS * RATE, dtype="<i2"))
+        frame += MIN_FINAL_SCENE_SECONDS * FPS
         mix = np.concatenate(pcm)
         if opening_lead:
             before_wipe = mix if first_wipe_sound is None else mix[:first_wipe_sound[0] * RATE // FPS]

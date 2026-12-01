@@ -122,9 +122,10 @@ class AuthoredMediaTest(unittest.TestCase):
                 self.enterContext(patch.object(style, "font", side_effect=lambda family, size:
                                                ImageFont.truetype(str(system_font), size)))
             result = media.render_edition(film(), "en", work)
-            self.assertEqual(result["duration"], 6.125)
+            self.assertEqual(result["duration"], 9.125)
             timings = json.loads((work / "timings.json").read_text(encoding="utf-8"))
             self.assertEqual(timings[1]["speech"], [])
+            self.assertEqual(result["duration"] - timings[-1]["end"], 8)
             self.assertAlmostEqual(timings[0]["soundAt"], timings[1]["start"])
             with Image.open(work / "contact-sheet.png") as sheet:
                 self.assertEqual(sheet.size, (960, 360))
@@ -132,5 +133,5 @@ class AuthoredMediaTest(unittest.TestCase):
                                              "-of", "json", str(work / "video.mp4")])
             video, audio = json.loads(probe)["streams"]
             self.assertEqual((video["codec_name"], audio["codec_name"]), ("h264", "aac"))
-            self.assertEqual(int(video["nb_frames"]), 147)
+            self.assertEqual(int(video["nb_frames"]), 219)
             self.assertIn("A spool.", (work / "subtitles.srt").read_text(encoding="utf-8"))

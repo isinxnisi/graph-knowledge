@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 
 from author_files import plain_path
+from final_scene import MIN_FINAL_SCENE_SECONDS
 from idea_store import film_commission
 
 
@@ -110,6 +111,9 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
                           + "\ninputs/request.json の仮題、導入、素材候補は企画時の案です。")
     elif not kind:
         paragraphs.append("今回は公開テーマから自由に切り口を選べます。")
+    if not original:
+        paragraphs.append(f"最後のシーンは最低{MIN_FINAL_SCENE_SECONDS}秒確保してください。"
+                          f"出典を表示する場合は、文字を読める状態になってから{MIN_FINAL_SCENE_SECONDS}秒以上見せてください。")
     if commission.get("operatorRequest", "").strip():
         paragraphs.append("運営者から今回の希望\n" + commission["operatorRequest"].strip())
     if previous:

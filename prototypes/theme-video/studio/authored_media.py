@@ -14,11 +14,12 @@ import media
 from authored_art import prepare_art
 from channel_style import FOOT, H, INK, PAPER, SERIF, STYLE, W
 from film_labels import prepare_lettering, visible_at
+from final_scene import MIN_FINAL_SCENE_SECONDS
 from media import FPS, RATE
 
 
 SAMPLES = RATE // FPS
-CREDIT_FRAMES = 5 * FPS
+CREDIT_FRAMES = MIN_FINAL_SCENE_SECONDS * FPS
 MAX_SOUND_SECONDS = 5
 WAVES = ("sine", "triangle", "noise")
 SOUND_LIMITS = {"at": (0, 1), "seconds": (.02, MAX_SOUND_SECONDS), "hzFrom": (30, 6000),

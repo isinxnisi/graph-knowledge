@@ -1,3 +1,4 @@
+import json
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,7 +87,10 @@ class OpeningSoundTest(unittest.TestCase):
                 stack.enter_context(patch("media." + name, return_value=value))
             stack.enter_context(patch("media.subprocess.run", side_effect=capture_mix))
             for lang in ("ja", "en"):
-                render_edition(plan, lang, tmp)
+                result = render_edition(plan, lang, tmp)
+                timings = json.loads((Path(tmp) / "timings.json").read_text(encoding="utf-8"))
+                self.assertEqual(result["duration"] - timings[-1]["end"], 8)
+                self.assertFalse(self.samples[-8 * RATE:].any())
                 voice_start = round(26 * RATE / FPS)
                 start, tone = next(opening_notes(RATE))
                 self.assertTrue(np.array_equal(self.samples[start:start+1000], np.rint(tone[:1000] * 32767)))

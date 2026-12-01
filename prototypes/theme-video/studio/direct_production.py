@@ -16,6 +16,7 @@ from PIL import Image
 from author_files import copy_project, plain_path, read_text
 from author_voice import voice_service
 from editor import _save_json, _selected_model
+from final_scene import FINAL_SCENE_START_FILE, MIN_FINAL_SCENE_SECONDS
 from writer_feedback import request_digest
 
 
@@ -74,6 +75,19 @@ def movie_duration(movie, *, short=False):
         if not 0 < total <= 180 or duration > 180:
             raise ValueError("ショートは音声を含む完成映像を180秒以内にしてください。")
     return duration
+
+
+def _check_final_scene(work, duration):
+    start_file = work / "output" / FINAL_SCENE_START_FILE
+    text = read_text(work, start_file, 128).strip()
+    try:
+        start = float(text)
+    except ValueError as exc:
+        raise ValueError(f"output/{FINAL_SCENE_START_FILE}には、最後の場面が見える時刻を秒で記してください。") from exc
+    # FFprobe reports video-stream durations to six decimal places.
+    if not math.isfinite(start) or start < 0 or start + MIN_FINAL_SCENE_SECONDS > duration + .000001:
+        raise ValueError(f"最後の場面を最低{MIN_FINAL_SCENE_SECONDS}秒表示してください。"
+                         f"書き出した映像に合わせてoutput/{FINAL_SCENE_START_FILE}も更新してください。")
 
 
 def _contact_sheet(movie, duration, target):
@@ -189,6 +203,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
     work = author / lang
     model, effort = _selected_model(model_selection, author=True)
     saved = work.parent / (lang + ("-draft.json" if draft else "-delivery.json"))
+    short = bool(snapshot.get("shortSource"))
     approved = (plan or {}).get("authorDraft", {}).get(lang)
     edition_work = snapshot.get("editionWork", {})
     key = request_digest([snapshot, brief, model, effort, draft, lang, approved, str(parent_folder or "")])
@@ -261,6 +276,11 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                        "出典一覧を残すにはoutput/sources.jsonに使った資料IDまたは公開URLを配列で記せます。"
                        "この作品を探す視聴者が使いそうな固有名や題材があれば、この版の言語で検索語を数個選び、"
                        "任意のoutput/youtube-tags.jsonに文字列の配列で添えられます。")
+            if not short:
+                prompt += (f"最後の場面を最低{MIN_FINAL_SCENE_SECONDS}秒表示してください。"
+                           f"最後の場面が見える時刻を、MP4の冒頭からの秒数（小数可）だけで"
+                           f"output/{FINAL_SCENE_START_FILE}に保存してください。"
+                           "出典を表示する場合は、文字を読める状態になった時刻を使ってください。")
         if mark.get("key") == key and mark.get("problem"):
             prompt += "\n前回の納品で読み取れなかった点です。作業中のファイルを開いて仕上げてください。\n" + mark["problem"]
         progress("テーマと番組見本を渡し、" + ("台本を依頼中" if draft else "一本の映像を制作中"))
@@ -273,6 +293,8 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
         with voice_service(work), source_service(work):
             usage = run_author(work, prompt, model, effort, progress)
         mark = {"key": key, "authorFinished": True, "usage": usage}
+        if not draft and not short:
+            mark["checkFinalScene"] = True
         _save_json(saved, mark)
     try:
         plain_path(work, output, directory=True)
@@ -292,7 +314,10 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             local_plan.setdefault("authorDraft", {})[lang] = script
         else:
             movie = plain_path(work, output / "video.mp4")
-            duration = movie_duration(movie, short=bool(snapshot.get("shortSource")))
+            duration = movie_duration(movie, short=short)
+            # A finished author session from before this rule can still be imported.
+            if not short and mark.get("checkFinalScene"):
+                _check_final_scene(work, duration)
             text = read_text(work, output / "subtitles.srt", 8_000_000)
             timings, lines = captions(text, duration, lang)
             try:

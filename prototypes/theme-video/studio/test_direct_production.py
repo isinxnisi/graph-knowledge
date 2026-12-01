@@ -48,11 +48,13 @@ class DirectProductionTest(unittest.TestCase):
         movie = desk.media(source["id"], origin["id"], "en", "video.mp4")
         with self.assertRaisesRegex(ValueError, "縦9:16"):
             production.movie_duration(movie, short=True)
-        def author(work, *_):
+        def author(work, prompt, *_):
+            self.assertNotIn("final-scene-start.txt", prompt)
             self.assertEqual((work / "original/video.mp4").read_bytes(), movie.read_bytes())
             self.assertTrue((work / "original/subtitles.srt").is_file())
             brief = (work / "BRIEF.md").read_text(encoding="utf-8")
             self.assertIn("180秒以内", brief)
+            self.assertNotIn("最低8秒", brief)
             self.assertIn("walkman-short.mp4", brief)
             self.assertEqual((work / "references/walkman-short.mp4").read_bytes()[4:8], b"ftyp")
             out = work / "output"
@@ -178,13 +180,17 @@ class DirectProductionTest(unittest.TestCase):
             requests.append(prompt)
             self.assertEqual((model, effort), ("fixture", "high"))
             self.assertIn("任意のoutput/youtube-tags.json", prompt)
+            self.assertIn("最低8秒", prompt)
+            self.assertIn("output/final-scene-start.txt", prompt)
+            self.assertIn("文字を読める状態", (work / "BRIEF.md").read_text(encoding="utf-8"))
             self.assertTrue((work / "references/goddard.mp4").is_file())
             self.assertTrue((work / "inputs/theme.json").is_file())
             (work / "project/animation.txt").write_text("original artwork", encoding="utf-8")
             out = work / "output"
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
                             "-i", "testsrc2=size=160x90:rate=24", "-f", "lavfi", "-i", "sine=frequency=440",
-                            "-t", "0.75", "-c:v", "libx264", "-c:a", "aac", str(out / "video.mp4")], check=True)
+                            "-t", "9", "-c:v", "libx264", "-c:a", "aac", str(out / "video.mp4")], check=True)
+            (out / "final-scene-start.txt").write_text("1\n", encoding="utf-8")
             (out / "subtitles.srt").write_text("1\n00:00:00,125 --> 00:00:00,650\n紙。\n", encoding="utf-8")
             (out / "sources.json").write_text('["ref-1"]', encoding="utf-8")
             (out / "youtube-tags.json").write_text(json.dumps([" 紙の実験 ", "紙の実験", " 紙, 折り目 ",
@@ -205,6 +211,40 @@ class DirectProductionTest(unittest.TestCase):
         self.assertEqual(run["editions"]["ja"]["timings"][0]["start"], .125)
         self.assertEqual(run["editions"]["ja"]["youtubeTags"], ["紙の実験", "紙 折り目"])
         self.assertTrue(desk.media(job["id"], job["runId"], "ja", "video.mp4").is_file())
+
+    def test_short_final_scene_is_rejected_before_import_and_can_be_fixed_in_place(self):
+        args = (self.snap, "", "fixture", self.root, "ja")
+        kwargs = dict(draft=False, plan=None, parent_folder=None, parent_plan=None, progress=lambda _: None)
+        work = self.root / "author" / "ja"
+        output = work / "output"
+        start_file = output / "final-scene-start.txt"
+
+        def author(folder, prompt, *_):
+            self.assertEqual(folder, work)
+            (output / "video.mp4").write_bytes(b"fixture")
+            (output / "subtitles.srt").write_bytes(b"")
+            return {}
+
+        def fix_ending(folder, prompt, *_):
+            self.assertIn("最低8秒", prompt)
+            self.assertIn("前回の納品", prompt)
+            start_file.write_text("4.0", encoding="utf-8")
+            return author(folder, prompt)
+
+        with patch("direct_production.movie_duration", return_value=12), patch(
+                "direct_production._contact_sheet", side_effect=lambda _movie, _duration, out: out.write_bytes(b"PNG")):
+            with patch("direct_runtime.run_author", side_effect=author), self.assertRaisesRegex(ValueError, "final-scene-start.txt"):
+                production.produce(*args, **kwargs)
+            start_file.write_text("4.125", encoding="utf-8")
+            with patch("direct_runtime.run_author", side_effect=author), self.assertRaisesRegex(ValueError, "最低8秒"):
+                production.produce(*args, **kwargs)
+            self.assertFalse((self.root / "ja" / "video.mp4").exists())
+
+            with patch("direct_runtime.run_author", side_effect=fix_ending) as ran:
+                production.produce(*args, **kwargs)
+                production.produce(*args, **kwargs)
+                self.assertEqual(ran.call_count, 1)
+            self.assertTrue((self.root / "ja" / "video.mp4").exists())
 
     def test_failed_delivery_resumes_its_workspace_and_successful_import_is_idempotent(self):
         args = (self.snap, "", "fixture", self.root, "ja")
