@@ -682,7 +682,9 @@ async function openThemeVideoList(version) {
   ]);
   if (version !== state.routeVersion) return;
   state.cases = production.items;
-  if (themeVideoList.checkRevision === beforeChecks) themeVideoList.checks = progress.checks || null;
+  if (themeVideoList.checkRevision === beforeChecks && progress.checks) {
+    themeVideoList.checks = progress.checks;
+  }
   $("theme-video-stage-filters").disabled = !themeVideoList.checks;
   Object.assign(themeVideoList, {themes: catalog.items || [], cases: production.items,
     youtube: publication.youtube, placements: publication.placements, catalogAvailable: !catalog.error});
@@ -691,7 +693,11 @@ async function openThemeVideoList(version) {
   const hasPublishedDate = themeVideoList.themes.some((theme) => millis(theme.firstPublishedAt));
   if (catalog.error) messages.push("公開テーマを取得できません。手元の制作案件を表示しています。");
   else if (!hasPublishedDate && themeVideoList.themes.length) messages.push("初回公開日時を取得できません。");
-  if (progress.error) messages.push("工程チェックを読み込めません。一覧を更新してください。");
+  if (progress.error) {
+    messages.push(themeVideoList.checks
+      ? "工程チェックを更新できません。前回の状態で絞り込んでいます。"
+      : "工程チェックを読み込めません。一覧を更新してください。");
+  }
   status.hidden = !messages.length;
   status.textContent = messages.join(" ");
   $("theme-video-order").disabled = !hasPublishedDate;
