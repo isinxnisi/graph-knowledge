@@ -9,7 +9,9 @@ export const themeClassificationSchema = z.strictObject({
 export type ThemeClassification = z.infer<typeof themeClassificationSchema>;
 
 export const classificationLocale = z.enum(["ja", "en"]);
-const shortName = z.string().trim().min(1).max(80).regex(/[\p{L}\p{N}]/u);
+// Keep the Unicode check at runtime. JSON Schema pattern cannot carry the RegExp flags.
+const shortName = z.string().trim().min(1).max(80)
+  .refine(value => /[\p{L}\p{N}]/u.test(value), "Include at least one letter or number.");
 const localText = (text: z.ZodString) => z.strictObject({ ja: text, en: text });
 export const listThemeClassificationsSchema = z.strictObject({
   query: z.string().trim().max(80).optional(),

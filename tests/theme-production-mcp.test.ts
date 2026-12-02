@@ -142,3 +142,27 @@ it('exposes bilingual classification lookup and tag creation only through compos
  const plain=createMissionMcpHandler(vi.fn()),publicListing=await(await plain.fetch(rpc('tools/list',{}))).json();
  expect(publicListing.result.tools.some((tool:{name:string})=>tool.name==='save_theme_tag')).toBe(false);
 });
+
+
+it('advertises portable tag names and still rejects names or aliases without a letter or number',async()=>{
+ const call=vi.fn().mockResolvedValue({id:'planetary-science'}),handler=createMissionMcpHandler(vi.fn(),{call});
+ const listed=await(await handler.fetch(rpc('tools/list',{}))).json();
+ const tag=listed.result.tools.find((tool:{name:string})=>tool.name==='save_theme_tag');
+ const {names,aliases}=tag.inputSchema.properties;
+ expect(names.properties.ja).toEqual({type:'string',minLength:1,maxLength:80});
+ expect(names.properties.en).toEqual(names.properties.ja);
+ expect(aliases.items).toEqual(names.properties.ja);
+ const input={names:{ja:' 惑星科学 ',en:'Planetary science'},descriptions:{ja:'惑星についての研究',en:'The study of planets'},aliases:['第21世紀']};
+ const rpcCall=async(args:unknown)=>(await handler.fetch(rpc('tools/call',{name:'save_theme_tag',arguments:args}))).json();
+ for(const changed of [
+  {...input,names:{...input.names,ja:'！✦'}},
+  {...input,names:{...input.names,en:'–?'}},
+  {...input,aliases:['🪐']},
+ ]){
+  const rejected=await rpcCall(changed);
+  expect(rejected.result?.isError||rejected.error).toBeTruthy();
+ }
+ expect(call).not.toHaveBeenCalled();
+ expect((await rpcCall(input)).result.isError).not.toBe(true);
+ expect(call).toHaveBeenCalledExactlyOnceWith({action:'save-theme-tag',...input,names:{...input.names,ja:'惑星科学'}});
+});
