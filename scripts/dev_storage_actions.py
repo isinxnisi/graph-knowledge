@@ -43,6 +43,40 @@ def wsl_args(config):
     return [wsl_executable(), "-d", config["distribution"], "--cd", config["repository"], "--exec"]
 
 
+CODEX_PROBE = """for candidate in "$1" "$HOME/.local/bin/codex" "$(type -P codex)"; do
+    if [[ "$candidate" = /* && -f "$candidate" && -x "$candidate" ]]; then
+        printf 'PLUNODE_CODEX=%s\\n' "$candidate"
+        exit 0
+    fi
+done
+exit 17"""
+
+
+def resolve_codex(config):
+    saved = config.get("codex")
+    saved = saved if isinstance(saved, str) and saved.startswith("/") else ""
+    args = [*wsl_args(config), "/bin/bash", "-lc", CODEX_PROBE, "plunode-codex", saved]
+    for attempt in range(3):
+        try:
+            result = command(args, 20)
+        except subprocess.TimeoutExpired:
+            result = None
+        if result is not None:
+            if result.returncode == 17:
+                raise ValueError("Ubuntu上で実行できるCodex CLIが見つかりませんでした")
+            if result.returncode == 0:
+                for line in reversed(result.stdout.splitlines()):
+                    path = line.removeprefix("PLUNODE_CODEX=")
+                    if line.startswith("PLUNODE_CODEX=") and path.startswith("/"):
+                        return path
+            error = (result.stderr + result.stdout).replace("\0", "").casefold()
+            if "8007274c" not in error and "utilacceptvsock" not in error:
+                break
+        if attempt < 2:
+            time.sleep(1)
+    raise ValueError("Ubuntuとの接続に失敗し、Codexの起動先を確認できませんでした。しばらくして再試行できます")
+
+
 def local_cache(path):
     if not path.is_dir() or path.resolve() != path:
         return False
@@ -108,7 +142,7 @@ def ai_command(config, review, choice):
                                           target=json.dumps(row["target"], ensure_ascii=False),
                                           conditions=json.dumps(choice["conditions"] or "指定なし", ensure_ascii=False),
                                           permission=permission)
-    return [*wsl_args(config), config["codex"], "--sandbox", "read-only", "--ask-for-approval",
+    return [*wsl_args(config), resolve_codex(config), "--sandbox", "read-only", "--ask-for-approval",
             "never" if protected else "on-request", prompt]
 
 
@@ -215,8 +249,7 @@ class StorageApp(ThreadingHTTPServer):
                 messages = {0: "容量レポートを更新しました", 75: "別の計測が進行中です。しばらくして画面を再読み込みしてください"}
                 result = [messages.get(refresh_measurement(self.folder), "計測に失敗しました。日次タスクのログを確認してください")]
             elif action in {"ai", "ai-revise"}:
-                if not self.config.get("codex"):
-                    raise ValueError("WSL で Codex CLI が見つかりませんでした。設置手順の再実行が必要です")
+                codex = resolve_codex(self.config)
                 report = latest_measurement(self.folder)
                 if report is None:
                     code = refresh_measurement(self.folder)
@@ -230,14 +263,12 @@ class StorageApp(ThreadingHTTPServer):
                     revision = {key: choice[key] for key in ("selectedCandidate", "conditions", "excludeStudio")}
                     if revision["excludeStudio"] and revision["selectedCandidate"] and studio_candidate(revision["selectedCandidate"]):
                         revision["selectedCandidate"] = None
-                run_review([*wsl_args(self.config), self.config["codex"]], self.folder, report,
+                run_review([*wsl_args(self.config), codex], self.folder, report,
                            shutil.disk_usage("C:\\").free, GOAL_BYTES, recent_deliveries, revision=revision)
                 result = ["AIの調査が終わりました。下の整理案を確認できます"]
             elif action == "ai-continue":
                 if not choice or choice["selectedCandidate"] is None:
                     raise ValueError("対象から相談したい項目を選んでください")
-                if not self.config.get("codex"):
-                    raise ValueError("WSLでCodex CLIが見つかりませんでした")
                 if self.ai_selection != choice or self.ai_process is None or self.ai_process.poll() is not None:
                     self.ai_process = subprocess.Popen(ai_command(self.config, self.folder / REVIEW_FILE, choice),
                                                        creationflags=subprocess.CREATE_NEW_CONSOLE)

@@ -52,8 +52,15 @@ if ($Mode -eq 'Install') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_ai.py') -Destination $folder -Force
     $launcher = Join-Path $folder 'launcher.wsf'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'work-status-launcher.wsf') -Destination $launcher -Force
-    $codex = & wsl.exe -d $Distribution --cd $Repository --exec /bin/bash -lc 'command -v codex' | Where-Object { $_ -match '^/[A-Za-z0-9_./-]+$' } | Select-Object -Last 1
-    @{python=$python; distribution=$Distribution; repository=$Repository; codex=$codex} | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+    $location = @{python=$python; distribution=$Distribution; repository=$Repository}
+    if (Test-Path -LiteralPath $configPath) {
+        $previous = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
+        if ($previous.distribution -eq $Distribution -and $previous.repository -eq $Repository -and
+            $previous.codex -is [string] -and $previous.codex.StartsWith('/')) {
+            $location.codex = $previous.codex
+        }
+    }
+    $location | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
     $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument ('//B //NoLogo "' + $launcher + '"') -WorkingDirectory $folder
     $trigger = New-ScheduledTaskTrigger -Daily -At '12:45'
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name

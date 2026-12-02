@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from dev_storage_ai import REVIEW_FILE, load_review, render_review, run_review
-from dev_storage_actions import StorageApp, ai_command, clean_caches, review_choice
+from dev_storage_actions import StorageApp, ai_command, clean_caches, resolve_codex, review_choice
 
 
 ANSWER = {"summary": "配備用tarを優先", "candidates": [{"target": "/fixture/<old>.tar", "size": "Ubuntu内で1 GiB",
@@ -79,7 +79,8 @@ class StorageActionTest(unittest.TestCase):
     def test_ai_continuation_is_interactive_read_only_and_names_the_review(self):
         config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": "/home/test/bin/codex"}
         choice = {"selectedCandidate": ANSWER["candidates"][0], "index": 2, "conditions": "この項目だけ照合"}
-        with patch.dict(os.environ, {"SystemRoot": "/windows"}):
+        with patch.dict(os.environ, {"SystemRoot": "/windows"}), \
+             patch("dev_storage_actions.resolve_codex", return_value=config["codex"]):
             path = PureWindowsPath(r"C:\Users\Operator\Report\last-ai-review.json")
             args = ai_command(config, path, choice)
             protected = ai_command(config, path, {**choice, "selectedCandidate": STUDIO})
@@ -121,6 +122,7 @@ class StorageActionTest(unittest.TestCase):
             with StorageApp(("127.0.0.1", 0), config, folder) as app:
                 with patch.dict(os.environ, {"SystemRoot": "/windows"}), \
                      patch("dev_storage_actions.shutil.disk_usage", return_value=SimpleNamespace(free=2)), \
+                     patch("dev_storage_actions.resolve_codex", return_value="/home/test/bin/codex"), \
                      patch("dev_storage_actions.run_review") as review, patch("dev_storage_actions.subprocess.Popen") as launch:
                     app.run_action("ai")
                     self.assertEqual(review.call_args.args[2:], (report, 2, 100_000_000_000, []))
@@ -162,6 +164,26 @@ class StorageActionTest(unittest.TestCase):
         self.assertEqual(choice["conditions"], "動画は保持")
         with self.assertRaises(ValueError):
             review_choice({"plan": ["current"], "candidate": ["1"]}, review)
+
+    def test_recovers_missing_codex_setting_after_transient_wsl_failure(self):
+        config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": {}}
+        results = [CompletedProcess([], 1, "", "W\0s\0l/Service/0x8007274c"),
+                   CompletedProcess([], 0, "profile output\nPLUNODE_CODEX=/home/test/.local/bin/codex\n", "")]
+        with patch.dict(os.environ, {"SystemRoot": "/windows"}), \
+             patch("dev_storage_actions.time.sleep"), patch("dev_storage_actions.command", side_effect=results) as probe:
+            self.assertEqual(resolve_codex(config), "/home/test/.local/bin/codex")
+            self.assertEqual(probe.call_count, 2)
+            self.assertEqual(probe.call_args.args[0][-1], "")
+
+    def test_missing_cli_and_wsl_failure_have_different_errors(self):
+        config = {"distribution": "Ubuntu", "repository": "/home/test/plunode"}
+        with patch.dict(os.environ, {"SystemRoot": "/windows"}):
+            with patch("dev_storage_actions.command", return_value=CompletedProcess([], 17, "", "")):
+                with self.assertRaisesRegex(ValueError, "実行できるCodex CLIが見つかりません"):
+                    resolve_codex(config)
+            with patch("dev_storage_actions.command", return_value=CompletedProcess([], 1, "", "unknown distribution")):
+                with self.assertRaisesRegex(ValueError, "Ubuntuとの接続に失敗"):
+                    resolve_codex(config)
 
 
 if __name__ == "__main__":
