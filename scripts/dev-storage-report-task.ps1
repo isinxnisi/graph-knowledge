@@ -49,6 +49,7 @@ if ($Mode -eq 'Install') {
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $folder 'runner.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_report.py') -Destination $folder -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_actions.py') -Destination $folder -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_ai.py') -Destination $folder -Force
     $launcher = Join-Path $folder 'launcher.wsf'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'work-status-launcher.wsf') -Destination $launcher -Force
     $codex = & wsl.exe -d $Distribution --cd $Repository --exec /bin/bash -lc 'command -v codex' | Where-Object { $_ -match '^/[A-Za-z0-9_./-]+$' } | Select-Object -Last 1
