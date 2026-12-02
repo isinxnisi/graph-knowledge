@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from ledger import Ledger
 from theme_media_bridge import ThemePlacement
 from youtube_account import WindowsSecrets
-from youtube_publication import YouTubePublication, metadata
+from youtube_publication import LEGACY_SCHEDULE_ERROR, SCHEDULE_UNCONFIRMED, YouTubePublication, metadata
 from youtube_schedule import YouTubeSchedule
 from youtube_wire import MANAGE, READ, UPLOAD, RemoteError, YouTubeAPI, checked_session
 
@@ -457,6 +457,8 @@ class PublicationTest(unittest.TestCase):
         for _ in jobs:
             self.assertTrue(self.yt.work_once())
         self.assertCountEqual(self.google.schedule_writes, [(ident, publish_at) for ident in videos])
+        for _ in jobs:
+            self.now()
         self.assertEqual([item["publishAt"] for item in desk.read("ja")["items"]], [publish_at] * 2)
 
     def test_schedule_history_keeps_channel_order_and_interrupted_prompt(self):
@@ -553,6 +555,57 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(self.google.schedule_writes, [])
         command["changes"][0]["publishAt"] = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
         self.assertIn("未来の日時", desk.apply("ja", command)["items"][0]["error"])
+
+    def test_schedule_verification_resumes_with_reads_only_after_a_lost_response(self):
+        self.google.privacy = "private"
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        desired = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        self.yt.action(job["id"], "schedule", {"lang": "ja", "channelId": self.google.channel_id,
+                       "videoId": video, "publishAt": desired, "expectedPublishAt": None})
+        with patch.object(self.google, "schedule", side_effect=RemoteError(0)) as send:
+            self.now()
+            self.start()
+            self.now()
+            self.assertEqual((self.row()["action"], self.row()["error"]), ("schedule", None))
+            self.google.scheduled[video] = desired
+            self.now()
+            send.assert_called_once()
+        self.assertEqual((self.row()["action"], self.row()["error"]), (None, None))
+
+    def test_refresh_keeps_real_schedule_mismatches_and_clears_confirmed_warnings(self):
+        self.google.privacy = "private"
+        video = "abcDEF-1234"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        desk = YouTubeSchedule(self.yt)
+        instant = datetime.now(timezone.utc) + timedelta(hours=2)
+        desired, different = instant.isoformat(), (instant + timedelta(hours=1)).isoformat()
+        self.yt.action(job["id"], "schedule", {"lang": "ja", "channelId": self.google.channel_id,
+                       "videoId": video, "publishAt": desired, "expectedPublishAt": None})
+        with patch.object(self.google, "schedule") as send:
+            self.now()
+            self.google.scheduled[video] = different
+            with self.ledger.db() as db:
+                db.execute("UPDATE youtube_jobs SET action_data=json_set(action_data,'$.verifyUntil',0)")
+            self.now()
+            self.assertEqual(self.row()["error"], SCHEDULE_UNCONFIRMED)
+            self.assertEqual(desk.refresh("ja", {})["items"][0]["error"], SCHEDULE_UNCONFIRMED)
+            with patch.object(self.google, "placement_videos", side_effect=RemoteError(503)):
+                self.assertTrue(desk.refresh("ja", {})["readError"])
+            self.assertEqual(self.row()["error"], SCHEDULE_UNCONFIRMED)
+            self.google.scheduled[video] = desired
+            self.assertIsNone(desk.read("ja")["items"][0]["error"])
+            self.assertEqual(self.row()["error"], SCHEDULE_UNCONFIRMED)
+            self.assertIsNone(desk.refresh("ja", {})["items"][0]["error"])
+            self.assertIsNone(self.row()["error"])
+            send.assert_called_once()
+        with self.ledger.db() as db:
+            db.execute("UPDATE youtube_jobs SET error=?", (LEGACY_SCHEDULE_ERROR,))
+        del self.google.scheduled[video]
+        self.assertEqual(desk.refresh("ja", {})["items"][0]["error"], LEGACY_SCHEDULE_ERROR)
+        self.google.privacy = "public"
+        self.assertIsNone(desk.refresh("ja", {})["items"][0]["error"])
+        self.assertIsNone(self.row()["error"])
 
     def test_schedule_updates_only_status_and_preserves_writable_flags(self):
         api = YouTubeAPI()

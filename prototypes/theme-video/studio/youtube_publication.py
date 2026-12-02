@@ -24,6 +24,10 @@ CHUNK = 4 * 1024 * 1024
 STORED_LIMIT = 28 * DAY
 EDUCATION_CATEGORY = "27"
 MANAGED_ACTIONS = ("privacy", "captions", "description", "schedule")
+LEGACY_SCHEDULE_ERROR = "YouTubeへの公開予約を確認できません。最新の予定を読み直してください。"
+SCHEDULE_UNCONFIRMED = "YouTubeで指定日時の予約を確認できませんでした。現在の公開状態と日時を確認してください。"
+SCHEDULE_CHECK_INTERVAL = 5
+SCHEDULE_CHECK_TIMEOUT = 60
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS youtube_drafts(
  case_id TEXT, run_id TEXT, lang TEXT, metadata TEXT NOT NULL, PRIMARY KEY(case_id,run_id,lang));
@@ -210,6 +214,7 @@ class YouTubePublication(ChannelAccounts):
     def summary(self, *, active_only=False):
         with self.ledger.db() as db:
             rows = db.execute("""SELECT j.*,
+                CASE WHEN ? AND j.error=? THEN json_extract(j.action_data,'$.publishAt') END AS schedule_check_at,
                 coalesce(nullif(trim(json_extract(j.metadata,'$.title')),''),
                          nullif(trim(json_extract(r.plan,'$.titles.'||j.lang)),''),c.title) AS work_title,
                 json_extract(c.snapshot,'$.themeId') AS theme_id,
@@ -223,7 +228,7 @@ class YouTubePublication(ChannelAccounts):
                 FROM youtube_jobs j LEFT JOIN cases c ON c.id=j.case_id
                 LEFT JOIN runs r ON r.id=j.run_id AND r.case_id=j.case_id
                 WHERE NOT ? OR (c.id IS NOT NULL AND c.trashed_at IS NULL)
-                ORDER BY j.updated DESC,j.rowid DESC""",(active_only,)).fetchall()
+                ORDER BY j.updated DESC,j.rowid DESC""",(active_only,SCHEDULE_UNCONFIRMED,active_only)).fetchall()
         items = []
         for row in rows:
             item = public_job(row, False)
@@ -237,6 +242,8 @@ class YouTubePublication(ChannelAccounts):
                 item.update(shortCaseId=row["short_case"], shortRunId=row["short_run"])
             if active_only and row["japanese_master_run"]:
                 item["japaneseMasterRunId"] = row["japanese_master_run"]
+            if row["schedule_check_at"]:
+                item["scheduleCheckAt"] = row["schedule_check_at"]
             items.append(item)
         return {"items": items}
 
@@ -697,18 +704,14 @@ class YouTubePublication(ChannelAccounts):
             if resource["status"].get("privacyStatus") != payload["privacy"]:
                 raise ValueError("YouTubeで公開範囲の変更を確認できません。状態を再取得してください。")
             activity = "youtube_privacy"
-        if action == "schedule":
+        # A video can go public while the reservation is being checked.
+        if action == "schedule" and not (payload.get("verifyUntil") and facts["privacy"] == "public"):
             if facts["status"] != "ready" or facts["privacy"] != "private":
                 raise ValueError("YouTubeで処理済みの非公開動画を選んでください。")
             current = remote_schedule(resource)
             if current != payload["publishAt"]:
-                if current != payload["expectedPublishAt"]:
-                    raise ValueError("YouTube側で公開予定が変わりました。最新の予定を読み直してください。")
-                self.api.schedule(token, resource, payload["publishAt"])
-                resource = self.api.video(token, ident)
-                check_video(resource, ident, row["channel_id"], row["lang"])
-                if remote_state(resource)["privacy"] != "private" or remote_schedule(resource) != payload["publishAt"]:
-                    raise ValueError("YouTubeへの公開予約を確認できません。最新の予定を読み直してください。")
+                self._check_schedule_later(row, token, resource, payload, facts, current)
+                return
             activity = "youtube_schedule"
         if action == "description":
             if remote_state(resource)["status"] == "rejected":
@@ -754,6 +757,22 @@ class YouTubePublication(ChannelAccounts):
             activity = "youtube_thumbnail"
         self._update(row,**updates,**facts,video_id=ident,session=None,action_kind=None,action_data=None,
                      failures=0,due=time.time()+(30 if facts["status"] == "processing" else DAY),activity=activity)
+
+    def _check_schedule_later(self, row, token, resource, payload, facts, current):
+        now = time.time()
+        deadline = payload.get("verifyUntil")
+        if deadline is None:
+            if current != payload["expectedPublishAt"]:
+                raise ValueError("YouTube側で公開予定が変わりました。最新の予定を読み直してください。")
+            # Persist the read-only phase before sending so a lost response cannot cause another write.
+            deadline = now + SCHEDULE_CHECK_TIMEOUT
+            self._update(row, release=False, action_data=json.dumps({**payload, "verifyUntil": deadline}))
+            self.api.schedule(token, resource, payload["publishAt"])
+        elif now >= deadline:
+            self._update(row, **{**facts, "error": SCHEDULE_UNCONFIRMED}, due=None, action_kind=None,
+                         action_data=json.dumps({"publishAt": payload["publishAt"]}), failures=0)
+            return
+        self._update(row, **facts, due=min(time.time() + SCHEDULE_CHECK_INTERVAL, deadline), failures=0)
 
     def run_worker(self):
         while True:

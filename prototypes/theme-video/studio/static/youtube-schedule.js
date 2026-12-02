@@ -120,16 +120,19 @@ function readScheduleResult(lang) {
   for (const [id, change] of Object.entries(local.pending)) {
     const item = local.data.items.find(entry => entry.id === id);
     if (item?.action === "schedule" || (local.data.readError && !item?.observed && !item?.error)) continue;
-    if (item?.observed && item.publishAt === change.publishAt) {
+    if (item?.observed && (item.publishAt === change.publishAt || (item.status === "ready" && item.privacy === "public"))) {
       if (local.changes[id]?.publishAt === change.publishAt) delete local.changes[id];
       delete local.errors[id];
+    } else if (item?.error) {
+      delete local.errors[id];
     } else {
-      local.errors[id] = item?.error || "YouTubeの公開予定を確認できませんでした。最新の状態を読み直してください。";
+      local.errors[id] = "YouTubeの公開予定を確認できませんでした。最新の状態を読み直してください。";
     }
     delete local.pending[id];
   }
   for (const item of local.data.items) {
-    if (isRecordedMissing(item) && item.observed && !local.pending[item.id]) {
+    if (item.observed && !local.pending[item.id] && (isRecordedMissing(item) ||
+        item.publishAt && local.changes[item.id]?.publishAt === item.publishAt)) {
       delete local.changes[item.id];
       delete local.errors[item.id];
     }

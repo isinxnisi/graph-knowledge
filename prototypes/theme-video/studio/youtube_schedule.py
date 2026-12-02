@@ -4,7 +4,7 @@ import sqlite3
 
 from editor import PREFERRED_SOL, _call_writer, _object, _writer_request, list_models, search_themes
 from ledger import clock
-from youtube_publication import check_video, remote_state
+from youtube_publication import LEGACY_SCHEDULE_ERROR, SCHEDULE_UNCONFIRMED, check_video, remote_state
 from youtube_wire import remote_schedule, schedule_time
 
 
@@ -144,7 +144,7 @@ class YouTubeSchedule:
                               status="unposted", lang=lang, canSchedule=False))
         return items
 
-    def read(self, lang, *, include_unposted=True):
+    def read(self, lang, *, include_unposted=True, reconcile_warnings=False):
         jobs = self._jobs(lang)
         channel = self.youtube.settings()["channels"][lang]
         linked = [job for job in jobs if channel and job["videoId"] and job["channelId"] == channel["id"]]
@@ -163,7 +163,9 @@ class YouTubeSchedule:
                     verified.update({ident: by_id.get(ident) for ident in ids})
             except (ValueError, OSError) as exc:
                 error = str(exc)
+        resolved = []
         for job in jobs:
+            requested = job.pop("scheduleCheckAt", None)
             job.update(observed=False, canSchedule=False, publishAt=None, recordedStatus=job["status"])
             ident = job["videoId"]
             if not ident or ident not in verified:
@@ -179,18 +181,30 @@ class YouTubeSchedule:
             except ValueError as exc:
                 job.update(error=str(exc))
                 continue
+            warning = job["error"]
+            if (not job["action"] and warning in (LEGACY_SCHEDULE_ERROR, SCHEDULE_UNCONFIRMED)
+                    and facts["status"] == "ready" and (facts["privacy"] == "public"
+                    or facts["privacy"] == "private" and publish_at
+                    and (warning == LEGACY_SCHEDULE_ERROR or publish_at == requested))):
+                resolved.append((job["id"], warning, requested))
+                job["error"] = None
             snippet = resource["snippet"]
             job.update(status=facts["status"], privacy=facts["privacy"], observed=True,
                        title=snippet.get("title") or job["title"], publishAt=publish_at,
                        publishedAt=snippet.get("publishedAt") if facts["privacy"] == "public" else None,
                        error=facts["error"] or job["error"],
                        canSchedule=facts["status"] == "ready" and facts["privacy"] == "private" and not job["action"])
+        if reconcile_warnings and resolved:
+            with self.youtube.ledger.db() as db:
+                db.executemany("""UPDATE youtube_jobs SET error=NULL,action_data=NULL
+                    WHERE id=? AND error=? AND action_kind IS NULL AND lease IS NULL
+                    AND json_extract(action_data,'$.publishAt') IS ?""", resolved)
         if include_unposted:
             jobs.extend(self._unposted(lang, jobs))
         return {"channel": channel, "items": jobs, "readError": error}
 
     def refresh(self, lang, _data):
-        result = self.read(lang)
+        result = self.read(lang, reconcile_warnings=True)
         queued = 0
         for job in result["items"]:
             if (job["status"] != "missing" or not job["observed"] or job["recordedStatus"] == "missing" or job["action"]):
