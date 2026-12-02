@@ -197,6 +197,9 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 operation = self.server.youtube_schedule.progress if query.get("progress") == ["1"] else self.server.youtube_schedule.read
                 return self.respond(200, operation(match[1]))
+            match = re.fullmatch(r"/api/youtube/schedule/(ja|en)/history", path)
+            if match:
+                return self.respond(200, self.server.youtube_schedule.history(match[1], query.get("before", [None])[0]))
             match = re.fullmatch(r"/api/youtube/jobs/([a-f0-9-]+)/description", path)
             if match:
                 return self.respond(200, self.server.youtube.current_description(match[1]))

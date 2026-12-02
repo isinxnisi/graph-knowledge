@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import sqlite3
 
 from editor import PREFERRED_SOL, _call_writer, _object, _writer_request, list_models, search_themes
+from ledger import clock
 from youtube_publication import check_video, remote_state
 from youtube_wire import remote_schedule, schedule_time
 
@@ -81,6 +82,34 @@ def schedule_model_options(local, author):
 class YouTubeSchedule:
     def __init__(self, publication):
         self.youtube = publication
+        with self.youtube.ledger.db() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS youtube_schedule_runs(
+                    id INTEGER PRIMARY KEY, lang TEXT NOT NULL, format TEXT NOT NULL,
+                    prompt TEXT NOT NULL, created TEXT NOT NULL, status TEXT NOT NULL,
+                    message TEXT, change_count INTEGER);
+                CREATE INDEX IF NOT EXISTS youtube_schedule_runs_by_channel ON youtube_schedule_runs(lang,id DESC);
+                UPDATE youtube_schedule_runs SET status='interrupted' WHERE status='running';
+            """)
+
+    def history(self, lang, before=None):
+        limit = 10
+        max_id = 2**63 - 1
+        upper = max_id
+        if before is not None:
+            try:
+                cursor = int(before)
+            except ValueError:
+                cursor = 0
+            if not 1 <= cursor <= max_id:
+                raise ValueError("実行履歴を読み直してください。")
+            upper = cursor - 1
+        with self.youtube.ledger.db() as db:
+            rows = db.execute("""SELECT id,format,prompt,created,status,message,change_count AS changeCount
+                FROM youtube_schedule_runs WHERE lang=? AND id<=? ORDER BY id DESC LIMIT ?""",
+                (lang, upper, limit + 1)).fetchall()
+        return {"items": [dict(row) for row in rows[:limit]],
+                "nextBefore": rows[limit - 1]["id"] if len(rows) > limit else None}
 
     def _jobs(self, lang):
         return [job for job in self.youtube.summary(active_only=True)["items"] if job["lang"] == lang]
@@ -183,6 +212,22 @@ class YouTubeSchedule:
         kind = data.get("format", "all")
         if kind not in FORMATS:
             raise ValueError("動画の形式を確認してください。")
+        with self.youtube.ledger.db() as db:
+            run_id = db.execute("""INSERT INTO youtube_schedule_runs(lang,format,prompt,created,status)
+                VALUES (?,?,?,?,'running')""", (lang, kind, instruction, clock())).lastrowid
+        try:
+            result = self._plan(lang, instruction.strip(), kind, data)
+        except Exception:
+            with self.youtube.ledger.db() as db:
+                db.execute("UPDATE youtube_schedule_runs SET status='failed' WHERE id=?", (run_id,))
+            raise
+        count = len(result["changes"])
+        with self.youtube.ledger.db() as db:
+            db.execute("UPDATE youtube_schedule_runs SET status=?,message=?,change_count=? WHERE id=?",
+                       ("planned" if count else "no_changes", result["message"], count, run_id))
+        return result
+
+    def _plan(self, lang, instruction, kind, data):
         view = self.read(lang, include_unposted=False)
         if view["readError"]:
             raise ValueError(view["readError"])
@@ -207,7 +252,7 @@ class YouTubeSchedule:
         model = next((item for item in options["items"] if item["id"] == selection and item["available"]), None)
         if not model:
             raise ValueError("選択したモデルを利用できません。モデル一覧を読み直してください。")
-        payload = {"request": instruction.strip(), "channel": lang, "defaultFormat": kind,
+        payload = {"request": instruction, "channel": lang, "defaultFormat": kind,
                    "timezone": "Asia/Tokyo", "now": datetime.now(JST).isoformat(), "videos": items,
                    "referenceChannel": {"lang": reference_lang, "status": reference_status, "videos": reference_items}}
         request = _writer_request(model["modelId"], model["effort"], "youtube-schedule-v3", INSTRUCTIONS, payload, SCHEMA)

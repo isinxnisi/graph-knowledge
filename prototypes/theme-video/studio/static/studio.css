@@ -529,6 +529,10 @@ button.library-thumb { cursor: zoom-in; }
 .schedule-planner { display: grid; gap: 8px; }
 .schedule-planner textarea { width: 100%; }
 .schedule-planner p { margin: 0; }
+.schedule-planner .inline { flex-wrap: wrap; }
+.schedule-history-run { padding: 8px 0; border-top: 1px solid var(--line); }
+.schedule-history-run summary { cursor: pointer; }
+.schedule-history-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .schedule-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(84px, .45fr) minmax(0, 1fr); gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .schedule-row:last-child { border-bottom: 0; }
 .schedule-row small, .schedule-row div > a { display: block; overflow-wrap: anywhere; }

@@ -445,6 +445,11 @@ class PublicationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "選択したモデルを利用できません"):
                 desk.plan("ja", {"prompt": prompt, "model": "gpt-6.2-sol@unsupported"})
             self.assertEqual(writer.call_count, 2)
+        history = YouTubeSchedule(self.yt).history("ja")["items"]
+        self.assertEqual([item["status"] for item in history], ["failed", "planned", "planned"])
+        self.assertEqual([item["prompt"] for item in history], [prompt] * 3)
+        self.assertEqual((history[1]["format"], history[1]["message"], history[1]["changeCount"]),
+                         ("landscape", "同じ時刻に2本", 2))
         self.assertEqual(self.google.schedule_writes, [])
         submitted = desk.apply("ja", {"channelId": self.google.channel_id, **result})
         self.assertTrue(all(item["queued"] for item in submitted["items"]))
@@ -453,6 +458,28 @@ class PublicationTest(unittest.TestCase):
             self.assertTrue(self.yt.work_once())
         self.assertCountEqual(self.google.schedule_writes, [(ident, publish_at) for ident in videos])
         self.assertEqual([item["publishAt"] for item in desk.read("ja")["items"]], [publish_at] * 2)
+
+    def test_schedule_history_keeps_channel_order_and_interrupted_prompt(self):
+        desk = YouTubeSchedule(self.yt)
+        prompts = [f"{number}日後から\n1日2本" for number in range(12)]
+        for prompt in prompts:
+            desk.plan("ja", {"prompt": prompt, "format": "short"})
+        with self.assertRaises(ValueError):
+            desk.plan("en", {"prompt": " "})
+        with patch.object(desk, "read", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            desk.plan("en", {"prompt": "  Every Tuesday\nAt noon  "})
+        self.assertEqual(desk.history("en")["items"][0]["status"], "running")
+        desk = YouTubeSchedule(self.yt)
+        interrupted, = desk.history("en")["items"]
+        self.assertEqual((interrupted["prompt"], interrupted["status"]), ("  Every Tuesday\nAt noon  ", "interrupted"))
+        first = desk.history("ja")
+        second = desk.history("ja", first["nextBefore"])
+        self.assertIsNone(second["nextBefore"])
+        items = first["items"] + second["items"]
+        self.assertEqual([item["prompt"] for item in items], prompts[::-1])
+        self.assertTrue(all(item["status"] == "no_changes" and item["changeCount"] == 0 for item in items))
+        with self.assertRaisesRegex(ValueError, "実行履歴を読み直してください"):
+            desk.history("ja", "bad")
 
     def test_plan_references_both_channels_without_changing_the_other(self):
         desk = YouTubeSchedule(self.yt)

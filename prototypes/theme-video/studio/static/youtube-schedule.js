@@ -3,6 +3,7 @@
 const scheduleFormats = {all:"すべて", landscape:"長尺", short:"ショート"};
 const scheduleStatuses = {scheduled:"公開予定", private:"非公開・未予約", public:"公開済み", unlisted:"限定公開",
   unposted:"未投稿", pending:"確認・処理中", missing:"YouTubeで確認できない"};
+const scheduleRunStatuses = {running:"作成中", planned:"予定案を作成", no_changes:"変更なし", failed:"失敗", interrupted:"中断"};
 const scheduleDesk = {lang:"ja", format:"all", filter:"all", timer:null, refreshing:false, channels:{}};
 const scheduleModelKey = "youtube-schedule:model";
 let scheduleModelChoice = "";
@@ -14,7 +15,8 @@ for (const lang of ["ja", "en"]) {
   try { saved = JSON.parse(sessionStorage.getItem("youtube-schedule:" + lang) || "{}"); }
   catch {}
   scheduleDesk.channels[lang] = {data:null, changes:saved.changes || {}, pending:saved.pending || {},
-    errors:{}, prompt:"", message:"", busy:false, planning:false, request:0};
+    errors:{}, prompt:"", message:"", busy:false, planning:false, request:0,
+    history:{items:null, nextBefore:null, open:false, error:false, request:0}};
 }
 function saveScheduleDraft(lang) {
   const {changes, pending} = scheduleDesk.channels[lang];
@@ -24,6 +26,79 @@ function saveScheduleDraft(lang) {
 function scheduleWhen(value) {
   const stamp = Date.parse(value || "");
   return Number.isFinite(stamp) ? new Date(stamp + 9 * 3600_000).toISOString().slice(0,16) : "";
+}
+async function loadYoutubeScheduleHistory(lang, version, before = null) {
+  const history = scheduleDesk.channels[lang].history;
+  const request = ++history.request;
+  const path = "/api/youtube/schedule/" + lang + "/history";
+  try {
+    const result = await api(before === null ? path : path + "?before=" + before);
+    if (request !== history.request) return;
+    history.items = before === null ? result.items : history.items.concat(result.items);
+    history.nextBefore = result.nextBefore;
+    history.error = false;
+  } catch {
+    if (request !== history.request) return;
+    history.error = true;
+  }
+  if (version === state.routeVersion && lang === scheduleDesk.lang && !$("youtube-schedule-view").hidden) {
+    drawYoutubeScheduleHistory(lang, version);
+  }
+}
+function reuseSchedulePrompt(item, lang, version) {
+  scheduleDesk.channels[lang].prompt = item.prompt;
+  scheduleDesk.format = item.format;
+  drawYoutubeSchedule(version);
+  $("youtube-schedule-desk").querySelector('[name="schedulePrompt"]')?.focus();
+}
+function drawYoutubeScheduleHistory(lang, version) {
+  const local = scheduleDesk.channels[lang];
+  const history = local.history;
+  const body = $("youtube-schedule-history");
+  const latest = history.items?.[0];
+  const reuse = $("youtube-schedule-reuse");
+  if (reuse) {
+    reuse.hidden = !latest;
+    reuse.disabled = local.planning;
+  }
+  const expanded = new Set(Array.from(body.querySelectorAll("details[open]"), run => run.dataset.runId));
+  body.replaceChildren();
+  if (!history.items?.length && !history.error) {
+    body.append(node("p", history.items ? "実行履歴はまだありません。" : "実行履歴を読み込み中…", "subtle"));
+  }
+  for (const item of history.items || []) {
+    const run = node("details", null, "schedule-history-run");
+    run.dataset.runId = item.id;
+    run.open = expanded.has(run.dataset.runId);
+    const date = node("time", scheduleWhen(item.created).replace("T", " ") + " JST");
+    date.dateTime = item.created;
+    const summary = node("summary");
+    const count = item.changeCount > 0 ? " " + item.changeCount + "件" : "";
+    summary.append(date, " ・ " + scheduleFormats[item.format] + " ・ " + scheduleRunStatuses[item.status] + count);
+    run.append(summary, node("p", item.prompt, "schedule-history-prompt"));
+    if (item.message) run.append(node("p", item.message, "subtle"));
+    const restore = publishingButton("入力欄に戻す", () => reuseSchedulePrompt(item, lang, version), "quiet small");
+    restore.disabled = !local.data || local.planning;
+    run.append(restore);
+    body.append(run);
+  }
+  if (history.error) {
+    body.append(node("p", "実行履歴を読み込めませんでした。", "subtle"),
+      publishingButton("履歴を再読み込み", () => loadYoutubeScheduleHistory(lang, version), "quiet small"));
+  } else if (history.nextBefore !== null) {
+    body.append(publishingButton("前の履歴を表示", () => loadYoutubeScheduleHistory(lang, version, history.nextBefore), "quiet small"));
+  }
+}
+function appendYoutubeScheduleHistory(desk, lang, version) {
+  const history = scheduleDesk.channels[lang].history;
+  const panel = node("details", null, "panel");
+  panel.open = history.open;
+  panel.ontoggle = () => { if (panel.isConnected) history.open = panel.open; };
+  const body = node("div", null, "panel-body");
+  body.id = "youtube-schedule-history";
+  panel.append(node("summary", "プロンプトの実行履歴"), body);
+  desk.append(panel);
+  drawYoutubeScheduleHistory(lang, version);
 }
 function scheduleStatus(item) {
   if (item.status === "unposted" || item.status === "missing") return item.status;
@@ -117,6 +192,7 @@ async function openYoutubeSchedule(version) {
   drawYoutubeSchedule(version);
   const lang = scheduleDesk.lang;
   const other = lang === "ja" ? "en" : "ja";
+  loadYoutubeScheduleHistory(lang, version);
   const primary = loadYoutubeSchedule(lang, version);
   if (!scheduleDesk.channels[other].data) {
     loadYoutubeSchedule(other, version).catch(() => {});
@@ -142,6 +218,7 @@ function drawYoutubeSchedule(version) {
       scheduleDesk.lang = language;
       clearTimeout(scheduleDesk.timer);
       drawYoutubeSchedule(version);
+      loadYoutubeScheduleHistory(language, version);
       await loadYoutubeSchedule(language, version);
     }, "quiet small");
     tab.setAttribute("aria-pressed", String(lang === language));
@@ -156,6 +233,7 @@ function drawYoutubeSchedule(version) {
   desk.replaceChildren(toolbar);
   if (!local.data) {
     desk.append(node("p", "YouTubeの公開状態を読み込み中", "subtle"));
+    appendYoutubeScheduleHistory(desk, lang, version);
     return;
   }
   const {items, channel, readError} = local.data;
@@ -215,6 +293,9 @@ function drawYoutubeSchedule(version) {
       prompt.focus();
     }, "quiet small"));
   }
+  const reuse = publishingButton("前回の指示を戻す", () => reuseSchedulePrompt(local.history.items[0], lang, version), "quiet small");
+  reuse.id = "youtube-schedule-reuse";
+  examples.append(reuse);
   const plan = publishingButton(local.planning ? "予定案を作成中…" : "予定案を表示", async () => {
     local.planning = true;
     drawYoutubeSchedule(version);
@@ -238,6 +319,7 @@ function drawYoutubeSchedule(version) {
       if (version === state.routeVersion && lang === scheduleDesk.lang) {
         drawYoutubeSchedule(version);
       }
+      loadYoutubeScheduleHistory(lang, state.routeVersion);
     }
   }, "primary small");
   plan.disabled = !model.value || local.planning || local.busy || Boolean(readError);
@@ -250,6 +332,7 @@ function drawYoutubeSchedule(version) {
     planner.append(message);
   }
   desk.append(planner);
+  appendYoutubeScheduleHistory(desk, lang, version);
 
   const heading = node("div", null, "schedule-toolbar");
   heading.append(node("h2", "動画の公開状態"), node("span", "日本時間（JST）", "subtle"));
