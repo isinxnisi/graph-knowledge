@@ -18,6 +18,7 @@ ANSWER = {"summary": "配備用tarを優先", "candidates": [{"target": "/fixtur
                                                        "evidence": "復元先あり", "next": "配送用tarの照合を開く"}]}
 STUDIO = {"target": r"C:\Users\Operator\Plunode\video-studio\cases", "size": "15.58 GB回収", "evidence": "案件の使用量",
           "next": "採用済みだけを残す"}
+TEMP = {"target": "/tmp/fixture", "size": "2 GiB", "evidence": "照合が必要", "next": "使用状況を確認"}
 
 
 class StorageActionTest(unittest.TestCase):
@@ -78,17 +79,19 @@ class StorageActionTest(unittest.TestCase):
 
     def test_ai_continuation_is_interactive_read_only_and_names_the_review(self):
         config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": "/home/test/bin/codex"}
-        choice = {"selectedCandidate": ANSWER["candidates"][0], "index": 2, "conditions": "この項目だけ照合"}
+        choice = {"selectedCandidates": {2: ANSWER["candidates"][0]}, "reviewId": "current",
+                  "conditions": "この項目だけ照合", "readOnly": False}
         with patch.dict(os.environ, {"SystemRoot": "/windows"}), \
              patch("dev_storage_actions.resolve_codex", return_value=config["codex"]):
             path = PureWindowsPath(r"C:\Users\Operator\Report\last-ai-review.json")
             args = ai_command(config, path, choice)
-            protected = ai_command(config, path, {**choice, "selectedCandidate": STUDIO})
+            protected = ai_command(config, path, {**choice, "selectedCandidates": {0: STUDIO}})
         self.assertEqual(args[-6:-1], ["/home/test/bin/codex", "--sandbox", "read-only", "--ask-for-approval", "on-request"])
         self.assertIn("/mnt/c/Users/Operator/Report/last-ai-review.json", args[-1])
-        self.assertIn("候補 3 番", args[-1])
+        self.assertIn('"number": 3', args[-1])
+        self.assertIn("id が current", args[-1])
         self.assertIn("この項目だけ照合", args[-1])
-        self.assertIn("具体的な削除対象を承認してから", args[-1])
+        self.assertIn("承認された対象だけ", args[-1])
         self.assertEqual(protected[-2], "never")
         self.assertIn("読み取りに限定", protected[-1])
         self.assertIn("未採用・過去版", protected[-1])
@@ -100,7 +103,8 @@ class StorageActionTest(unittest.TestCase):
             self.addCleanup(app.server_close)
             (folder / REVIEW_FILE).write_text(json.dumps({"id": "fixture", "at": "now", "measuredAt": "sample",
                                                           "answer": ANSWER}), encoding="utf-8")
-            choice = {"selectedCandidate": ANSWER["candidates"][0], "index": 0, "conditions": ""}
+            choice = {"selectedCandidates": {0: ANSWER["candidates"][0]}, "reviewId": "fixture",
+                      "conditions": "", "readOnly": False}
             with patch("dev_storage_actions.ai_command", return_value=["fixture"]), \
                  patch("dev_storage_actions.subprocess.CREATE_NEW_CONSOLE", 16, create=True), \
                  patch("dev_storage_actions.subprocess.Popen") as launch:
@@ -108,10 +112,54 @@ class StorageActionTest(unittest.TestCase):
                 app.run_action("ai-continue", choice)
                 app.run_action("ai-continue", choice)
                 launch.assert_called_once_with(["fixture"], creationflags=16)
-                app.run_action("ai-continue", {**choice, "conditions": "条件を変更"})
+                app.run_action("ai-continue", {**choice, "selectedCandidates": {**choice["selectedCandidates"], 3: TEMP}})
                 self.assertEqual(launch.call_count, 2)
             result = json.loads((folder / "last-action.json").read_text(encoding="utf-8"))
-            self.assertIn("選んだ項目を渡しました", result["result"][0])
+            self.assertIn("2件を1つのターミナル", result["result"][0])
+
+    def test_mixed_selection_can_open_all_read_only_or_only_eligible_for_approval(self):
+        with TemporaryDirectory() as directory, StorageApp(("127.0.0.1", 0), {}, Path(directory)) as app:
+            review = {"id": "current", "answer": {"candidates": [ANSWER["candidates"][0], STUDIO, TEMP]}}
+            choice = review_choice({"plan": ["current"], "candidate": ["2", "0", "1", "2"]}, review)
+            with patch("dev_storage_actions.wsl_args", return_value=[]), \
+                 patch("dev_storage_actions.wsl_file", side_effect=str), \
+                 patch("dev_storage_actions.resolve_codex", return_value="fixture-codex"), \
+                 patch("dev_storage_actions.subprocess.CREATE_NEW_CONSOLE", 16, create=True), \
+                 patch("dev_storage_actions.subprocess.Popen") as launch:
+                app.run_action("ai-continue", choice)
+                normal_args = launch.call_args.args[0]
+                self.assertEqual(normal_args[-2], "on-request")
+                self.assertIn(ANSWER["candidates"][0]["target"], normal_args[-1])
+                self.assertIn(TEMP["target"], normal_args[-1])
+                self.assertNotIn(json.dumps(STUDIO["target"]), normal_args[-1])
+                result = json.loads((Path(directory) / "last-action.json").read_text(encoding="utf-8"))["result"]
+                self.assertIn("2件を1つのターミナル", result[0])
+                self.assertIn("読み取りで相談", result[1])
+
+                app.run_action("ai-continue", {**choice, "readOnly": True})
+                read_only_args = launch.call_args.args[0]
+                self.assertEqual(read_only_args[-2], "never")
+                self.assertIn(TEMP["target"], read_only_args[-1])
+                self.assertIn(json.dumps(STUDIO["target"]), read_only_args[-1])
+                self.assertEqual(launch.call_count, 2)
+
+    def test_replan_accepts_multiple_candidates_and_honors_studio_exclusion(self):
+        with TemporaryDirectory() as directory, StorageApp(("127.0.0.1", 0), {}, Path(directory)) as app:
+            review = {"id": "current", "answer": {"candidates": [ANSWER["candidates"][0], STUDIO, TEMP]}}
+            body = {"plan": ["current"], "candidate": ["2", "1", "0"], "conditions": ["復元先を確認"],
+                    "exclude-studio": ["1"]}
+            choice = review_choice(body, review)
+            with patch("dev_storage_actions.wsl_args", return_value=[]), \
+                 patch("dev_storage_actions.resolve_codex", return_value="fixture-codex"), \
+                 patch("dev_storage_actions.shutil.disk_usage", return_value=SimpleNamespace(free=2)), \
+                 patch("dev_storage_actions.latest_measurement", return_value={"at": "sample"}), \
+                 patch("dev_storage_actions.run_review") as run:
+                app.run_action("ai-revise", choice)
+                revision = run.call_args.kwargs["revision"]
+                self.assertEqual(revision, {"conditions": "復元先を確認", "excludeStudio": True,
+                                            "selectedCandidates": [ANSWER["candidates"][0], TEMP]})
+                app.run_action("ai-revise", review_choice({"plan": ["current"]}, review))
+                self.assertEqual(run.call_args.kwargs["revision"]["selectedCandidates"], [])
 
     def test_first_click_uses_last_measurement_without_opening_a_console(self):
         with TemporaryDirectory() as directory:
@@ -159,11 +207,11 @@ class StorageActionTest(unittest.TestCase):
         self.assertIn("3.9 GB（59件）", page)
         choice = review_choice({"plan": ["current"], "candidate": ["0"], "conditions": ["動画は保持"],
                                 "exclude-studio": ["1"]}, review)
-        self.assertEqual(choice["selectedCandidate"], STUDIO)
+        self.assertEqual(choice["selectedCandidates"], {0: STUDIO})
         self.assertTrue(choice["excludeStudio"])
         self.assertEqual(choice["conditions"], "動画は保持")
         with self.assertRaises(ValueError):
-            review_choice({"plan": ["current"], "candidate": ["1"]}, review)
+            review_choice({"plan": ["current"], "candidate": ["0", "1"]}, review)
 
     def test_recovers_missing_codex_setting_after_transient_wsl_failure(self):
         config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": {}}
