@@ -2,7 +2,7 @@
 
 [通常の本番公開手順](runbooks/PRODUCTION_RELEASE.md)。Web・Worker・migrationの計画、切替、確認と復旧。
 
-[開発PCのWSL・Docker容量管理](runbooks/DEV_STORAGE.md)。隔離ビルドの後片付け、コンパイラキャッシュの定期整理、復元可能な旧リリースのローカルコピーを扱う。
+[開発PCのWSL・Docker容量管理](runbooks/DEV_STORAGE.md)。スタートメニューの容量レポート、隔離ビルドの後片付け、コンパイラキャッシュの定期整理、復元可能な旧リリースのローカルコピーを扱う。
 
 テーマ動画の[ローカル制作室と起動方法](../prototypes/theme-video/studio/README.md)、[チャンネル戦略と視聴体験](design/THEME_VIDEO_CHANNEL.md)、[初回の企画・試作手順](design/THEME_VIDEO_FIRST_PILOT.md)、[初代ウォークマンの日英試作動画・字幕・改稿記録](../prototypes/theme-video/walkman/README.md)、[制作運用と着手順](design/THEME_VIDEO_OPERATIONS.md)。 ④は[日英YouTube投稿・テーマTOP掲載・制作一覧の設計と実装計画](design/THEME_VIDEO_PUBLICATION_PLAN_20261128.md)。 [容量管理とFへの退避設計](design/THEME_VIDEO_STORAGE.md)。
 

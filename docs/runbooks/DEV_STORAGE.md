@@ -2,6 +2,22 @@
 
 制作室のWindows自動起動と保存先は[制作室の手順](../../prototypes/theme-video/studio/README.md)にある。
 
+## 容量レポートを開く
+
+Windowsのスタートメニューで **Plunode Storage Monitor** を開く。Cドライブの空きと判定、前回より増えた主な項目、整理候補を先に表示する。下にWSL・DockerのVHDX、WindowsとUbuntu内のキャッシュ・一時領域、Dockerの内訳が続く。WindowsとUbuntuで計測した領域は上位のファイルやディレクトリを展開できる。一部を読めなかった項目には、その状態を表示する。
+
+`Plunode-DevStorageReport` がWindowsのログオン中に毎日12:45に計測する。空き30 GiB未満で「注意」、15 GiB未満で「要確認」。比較元は前日以前の直近記録で、日別JSONを30日分保存する。出力先は `%LOCALAPPDATA%\Plunode\dev-storage\monitor\latest.html`。Windows内でブラウザが直接開く。WSL停止中はCドライブなどWindows側を計測し、Ubuntuの内訳は稼働中に取得する。
+
+リポジトリを開いたWindowsのPowerShellでインストール・手動再計測ができる。手動再計測後はブラウザを再読み込みする。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-storage-report-task.ps1 -Mode Install
+Start-ScheduledTask -TaskName Plunode-DevStorageReport
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-storage-report-task.ps1 -Mode Status
+```
+
+整理をAIに依頼するときは「開発PCの容量レポートとこの手順を見て、増えた箇所と整理候補を確認して」で始められる。容量レポートは計測と記録を行う。整理に進む場合は以下の既存の手順を使う。Dockerの回収可能表示やサイズ上位のフォルダには、復旧用の資材や他のサービスが使うデータも含まれる。
+
 ## 増加を見る
 
 WindowsのCドライブの空き、Ubuntuの仮想ディスクとDocker Desktopのデータ用仮想ディスクのファイルサイズ、Ubuntu内の使用量を別々に記録する。WSLで表示される空きには、Windows側から追加で割り当てられることを前提とした容量が含まれる。[MicrosoftのWSLディスクの説明](https://learn.microsoft.com/en-us/windows/wsl/disk-space)
@@ -46,6 +62,8 @@ python3 scripts/dev_release_image_cache.py "$retired_stage" --apply --token "$to
 ## Windowsで物理容量が必要なとき
 
 Ubuntu内で整理したブロックは次のビルドに再利用できる。WindowsのCドライブに容量を戻すには、まずCの空きとVHDXの実サイズを再測定する。このPCで実績のあるオフライン圧縮は、稼働サービスとコンテナを控え、WSLを使うCodexを終了し、独立したWindows管理者端末で停止・圧縮・復帰を行う。制作中・他案件の稼働中は別途停止時間を確保する。[前回の圧縮と復帰記録](../verification/DEV_STORAGE_COMPACTION_20261110.md#手動圧縮後の復帰完了2014-jst確認)
+
+オフライン圧縮の予定が日次計測・週次整理と重なる場合は、開始前に `Plunode-DevStorageReport` と `Plunode-DevBuildCache` の稼働状態を確認する。保守のために一時停止したタスクは復帰後に戻す。
 
 ## 2026-11-26の実測
 
