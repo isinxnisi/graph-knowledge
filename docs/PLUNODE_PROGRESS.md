@@ -1,3 +1,5 @@
+2026年12月2日 テーマ分類は設計・制作と独立見直し・検索への実装、3200／HTTPS βの実データ適用とPC・スマホ確認まで完了｜残りは正式公開の承認、正式の付与試行・反映、既存Chatのツール定義と指示の確認｜全体は正式の代表確認まで。βは公開7件中5件へ付与、2件保留。再実行の書き込み0件、公開日時・本文・並び順の一致を確認。正式45件の初期案と追加014の公開候補を固定。 [受入記録](verification/THEME_CLASSIFICATION_20261202.md)
+
 2026年12月1日 非公開・未予約のYouTube動画をテーマ掲載の候補に追加し、正式反映と実画面確認まで完了。実装 `89c45dd2`、3200／HTTPS β build `ggzIwjDWe-0VAl1H-jrOy`、正式Web `97a16299`／build `tUf6uA_PRJagOHW5iahyr`。Webの掲載処理3ファイルを更新し、会員54・知識13のmigration台帳と既存Workerのイメージを切り替え前後で照合した。正式の制作室で『ゴジラ』第18版に非公開・未予約の日本語動画を選んでプレビューできた。プレビューの表示結果と保存済み掲載の世代を確認した。共通公開コマンドは開始時のVPS認証からビルド、転送、正式切替、HTTPS確認まで続けて完了。[共通本番公開手順](runbooks/PRODUCTION_RELEASE.md)
 
 2026年12月1日 テーマ内の関連アイテムに購入地域の切り替えを正式反映。実装 `cfeb2213`、3200／HTTPS β build `UIfbqNFttj_mfQsHfPXCy`。正式Web `6b7f311a`／build `filBEaKIDqstR6DBzs6Ut`。稼働版 `c741ed63` に対象のUIを重ね、Webのみを更新した。DB migration 0本。正式の英語版『PLUTO』を320px・390pxで表示し、日本・米国・英国・豪州の切り替え、購入先がない地域での表示、詳細へ移動したときの購入地域の引き継ぎを確認した。正式HTTPSのTOP・公開世代・検索2ページも確認済み。復旧記録はVPSの `/opt/graph-knowledge/backups/release-6b7f311ad261-cc3ab410358f4565`。

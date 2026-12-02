@@ -1136,6 +1136,11 @@ it('backfills exact live editions once and filters the complete public catalogue
  expect(page.classifications?.genres.map(term=>term.id)).not.toContain('subculture');
  expect(page.classifications?.tags.map(term=>term.id)).not.toContain('hip-hop');
  expect((await publication.themes({q:'Shared keyword',genreIds:['games'],tagIds:['japan']},false)).themes.map(theme=>theme.id).sort()).toEqual([ids[3],ids[9],ids[15]]);
+ await knowledge.query("UPDATE knowledge75.theme_classification_terms SET merged_into='design' WHERE id='consumer-electronics'");
+ const canonical=await publication.themes({q:'Shared keyword',tagIds:['design']},false);
+ expect((await publication.themes({q:'Shared keyword',tagIds:['consumer-electronics']},false)).themes).toEqual(canonical.themes);
+ const {findThemeClassifications}=await import('../lib/server/theme-classification');
+ expect((await findThemeClassifications(knowledge,'家電')).tags.map(term=>term.id)).toEqual(['design']);
  const wrong={origin:plan.origin,themes:[{id:'theme',editions:[{...themed[0].editions[0],fingerprint:'0'.repeat(64)}]}]};
  expect((await backfillThemeClassifications(pool,knowledge,wrong,true)).find(row=>row.id==='theme')).toMatchObject({state:'held',reason:'調査した版から変更あり'});
 },30000);

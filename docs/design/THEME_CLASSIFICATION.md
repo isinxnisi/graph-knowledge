@@ -31,12 +31,12 @@ node --import tsx scripts/theme-classification-backfill.ts \
 
 ## 通常Chatの制作・見直し
 
-既存の動的ガイドの `technical.classification` と `get_theme_authoring_guide` に手順を載せる。接続先のChatGPT Appがツール一覧を保持している場合は、当該Appのツール定義を更新して `list_theme_classifications` と `save_theme_tag` が見えることを確認する。
+既存の動的ガイドの `technical.classification` と `get_theme_authoring_guide` に手順を載せる。既存のChatGPT App「Plunodeテーマ・資料 API（本番）」と「Plunode資料収集 API（β）」がツール一覧を保持している場合は、接続先ごとにツール定義を更新して `list_theme_classifications` と `save_theme_tag` が見えることを確認する。
 
-既存の制作指示に追記する文面
+既存の制作指示（00分）に追記する文面
 
 > `list_theme_classifications` で日英共通の分類を取得する。導入と本文の中心からジャンルと少数のタグを選び、既存タグを優先する。新規は `submit_theme.classification`、更新は `update_theme.changes.classification` に指定し、従来の prepare → dispatch → 読み戻しを通す。切り口が変わった場合は独立見直しへ渡す前に分類を再確認する。
 
-既存の独立見直し指示に追記する文面
+既存の独立見直し指示（30分）に追記する文面
 
 > `read_theme` の保存済み分類を、導入と本文から確認する。修正が必要なら `list_theme_classifications` で既存IDを選び、 `update_theme.changes.classification` を従来の prepare → dispatch で反映する。対象版と分類を読んでから全体評価へ進む。分類の変更が不要なら項目を省略する。
