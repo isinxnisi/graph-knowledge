@@ -188,32 +188,46 @@ class StorageActionTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
             def report(date, size):
-                return {"at": date, "wsl": {"inventory": {"groups": [{"path": "/.worktrees", "bytes": size}]}},
+                return {"at": date, "wsl": {"inventory": {"groups": [{"path": "/.worktrees", "bytes": size},
+                                                                     {"path": "/dated", "bytes": 1}]}},
+                        "docker": [{"Type": "Build Cache", "Size": "12.18GB"}],
                         "dockerRepositories": {"example": {"uniqueBytes": size}}}
 
             def codex(args, **options):
-                self.assertEqual(args[:8], ["fixture-codex", "--ask-for-approval", "never", "exec", "--sandbox",
-                                            "read-only", "--ephemeral", "--ignore-user-config"])
+                self.assertEqual(args[:12], ["fixture-codex", "--ask-for-approval", "never", "exec", "--model",
+                                             "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"', "--sandbox",
+                                             "read-only", "--ephemeral", "--ignore-user-config"])
                 data = json.loads(options["input"])
                 self.assertEqual(data["currentCFreeBytes"], 8)
+                self.assertEqual(data["shortfallBytes"], 2)
                 self.assertNotIn("secret", data["report"])
                 growth = data["measurementComparison"][0]["growth"]
                 self.assertEqual(growth["ubuntuPaths"], [{"target": "/.worktrees", "bytes": 7, "deltaBytes": 5}])
                 self.assertEqual(growth["dockerRepositories"], [{"target": "example", "bytes": 7, "deltaBytes": 5}])
+                scope = [row["target"] for row in data["investigationAreas"]]
+                self.assertEqual(scope, [] if "revision" in data else ["/.worktrees", "/dated", "Docker / Build Cache"])
                 output = Path(args[args.index("--output-last-message") + 1])
-                output.write_text(json.dumps(ANSWER, ensure_ascii=False), encoding="utf-8")
+                result = {**ANSWER, "areaResults": []}
+                if scope and not data["previousOverview"]:
+                    result["areaResults"] = [{"target": "/.worktrees", "finding": "退避物が増加", "next": "復元先を確認"}]
+                output.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
                 return CompletedProcess(args, 0)
 
             (folder / "2026-12-02.json").write_text(json.dumps(report("2026-12-02", 2)), encoding="utf-8")
             current = {**report("2026-12-03", 7), "secret": "out of scope"}
             with patch("dev_storage_ai.wsl_file", side_effect=str), patch("dev_storage_ai.subprocess.run", side_effect=codex) as run:
                 result = run_review(["fixture-codex"], folder, current, 8, 10, [])
+                second = run_review(["fixture-codex"], folder, current, 8, 10, [])
                 narrow = run_review(["fixture-codex"], folder, current, 8, 10, [],
                                     revision={"selectedCandidates": [TEMP], "excludeStudio": False})
-            self.assertEqual(json.loads(run.call_args.kwargs["input"])["previousOverview"], result)
-            self.assertEqual(load_review(folder, OVERVIEW_FILE), result)
+            self.assertEqual(json.loads(run.call_args_list[1].kwargs["input"])["previousOverview"], result)
+            self.assertEqual(json.loads(run.call_args.kwargs["input"])["previousOverview"], second)
+            self.assertEqual(second["answer"]["areaResults"][0]["finding"], "今回未確認。前回は退避物が増加")
+            self.assertEqual(second["answer"]["areaResults"][1]["finding"], "未確認")
+            self.assertEqual(load_review(folder, OVERVIEW_FILE), second)
             self.assertEqual(load_review(folder), narrow)
             self.assertIn("/fixture/&lt;old&gt;.tar", render_review(result))
+            self.assertIn("主要箇所の調査結果と保留理由", render_review(result))
             self.assertEqual({p.name for p in folder.iterdir()}, {REVIEW_FILE, OVERVIEW_FILE, "2026-12-02.json"})
 
     def test_previous_studio_advice_is_shown_with_current_protection_and_cache_size(self):
