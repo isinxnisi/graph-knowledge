@@ -41,3 +41,26 @@ it.each(['missing','mismatched','missing-reason'])('requires existing-target met
  const accepted=await handler.fetch(rpc('tools/call',{name:'deliver_collection',arguments:{runId,package:repaired}}));
  expect(accepted.status,await accepted.clone().text()).toBe(200);expect(call).toHaveBeenCalledWith(expect.objectContaining({action:'deliver',runId,package:expect.objectContaining({items:[expect.objectContaining({about,correction:{id:'target',revision:2}})]})}));
 });
+
+it('summarizes production discovery without retaining RPC content or writing to the tool path',async()=>{
+ const {describeMcpDiscovery,inspectMcpDiscovery,mcpDiscoveryMethods}=await import('../app/api/knowledge-collection/mcp/discovery-diagnostics');
+ const handler=createMissionMcpHandler(vi.fn(),{call:vi.fn(),automationEnabled:true});
+ const result=await handler.fetch(rpc('tools/list',{}));
+ expect(result.status).toBe(200);
+ const summary=await describeMcpDiscovery(result.clone());
+ expect(summary).toMatch(/^JSON:TOOLS:\d+:11111:[a-f0-9]{64}$/);
+ expect((await result.json()).result.tools.map((tool:{name:string})=>tool.name)).toContain('save_theme_tag');
+ const sse=new Response('event: message\r\ndata: {"jsonrpc":"2.0","error":{"code":-32603,"message":"example-secret"}}\r\n\r\n',{
+  status:200,headers:{'Content-Type':'text/event-stream; charset=utf-8'},
+ });
+ expect(await describeMcpDiscovery(sse)).toBe('SSE:RPC_ERROR:-32603');
+ const record=vi.fn();
+ const rejection=inspectMcpDiscovery(new Response(null,{status:401}),new Headers({'mcp-method':'tools/list',authorization:'Bearer example-secret'}),[],record);
+ await rejection?.();
+ expect(record).toHaveBeenCalledExactlyOnceWith('mcp-auth-rejected','TOOLS_LIST:HTTP_401:AUTH_PRESENT');
+ record.mockClear();
+ const discovery=mcpDiscoveryMethods([{jsonrpc:'2.0',method:'tools/list',params:{opaque:'example-secret'}},{method:'tools/call'}]);
+ await inspectMcpDiscovery(await handler.fetch(rpc('tools/list',{})),new Headers(),discovery,record)?.();
+ expect(record).toHaveBeenCalledExactlyOnceWith('mcp-discovery-result','TOOLS_LIST:HTTP_200:'+summary);
+ expect(JSON.stringify(record.mock.calls)).not.toContain('example-secret');
+});

@@ -58,3 +58,22 @@ PC 1440pxとスマートフォン390pxの実Edgeで、HTTPS βの未分類を含
 通常Chatの既存本番App設定で、運営者のPrimary接続・OAuth・正式URLを確認した。「ツールを更新」は失敗し、Appの操作一覧に分類の2操作は未反映。次回は同じAppのPrimary接続を確認し、必要なら接続メニューの「再接続」で同じアカウント・権限を再認証してから「ツールを更新」を再試行する。更新後に2操作の表示と通常Chatでの分類一覧取得を確認する。 [既存本番Appの設定](https://chatgpt.com/settings/plugins-settings/plugin_asdk_app_6aeffba90628819181cfb1d6eb54a8d0)
 
 通常Chatの既存2予定の編集欄を読み、独立見直し（毎時30分）・制作（毎時00分）の指示に分類の追記が未反映と確認した。分類ツールの取得を確認できたら、見直し、制作の順に、それぞれ設計書にある追記文を追加して保存し、既存会話と時刻・有効状態を照合する。 [通常Chatの予定](https://chatgpt.com/schedules) · [追記文](../design/THEME_CLASSIFICATION.md#通常chatの制作見直し)
+
+## 本番Appのツール更新失敗の切り分け
+
+通常Chatの既存App（`plugin_asdk_app_6aeffba90628819181cfb1d6eb54a8d0`）でPrimaryの再接続後も更新失敗が表示された。既存の認証済み操作を実行できることと、更新時の発見・認証・一覧取得は別に確認する。
+
+比較には直前の正式ソース `97a16299` と、正式の `68c18c8a` と同じimageのSDKハンドラーを隔離起動して使った。現行のMCP一覧は49から51操作へ増加、削除は0。旧世代のSSEと新世代のJSONの両方で `tools/list` はHTTP 200で、JSON-RPCエラーはなく、分類2操作を含む51操作が返った。公開HTTPSへの匿名初期化はOAuth challenge付きのHTTP 401。隔離比較はChatGPTの更新要求の実測とは区別する。
+
+| 差分 | 対象 |
+| --- | --- |
+| 追加2操作 | `list_theme_classifications`、`save_theme_tag`。既存の `missions:collect` と `themes:compose` を使用 |
+| 既存の入力 | `submit_theme.classification`、`update_theme.changes.classification`。両項目は `prepare_theme_production_submission` の対応コマンドにも入る。入力は省略可能 |
+| 既存の出力 | prepareに加え、abandon・claim・create・dispatch・get・updateの各制作案件操作の応答に、分類を含む保存済みコマンドのスキーマ変更が入る |
+| SDKの正規表現 | `save_theme_tag` の `names.ja`、`names.en`、`aliases.items` に `[\p{L}\p{N}]`。生成された `pattern` に正規表現フラグの項目はなく、同じ表現をECMAScriptで評価するとUnicodeモードの有無で結果が異なる |
+
+ツール数、スキーマの差分、Unicodeの互換性だけでは、ChatGPT側の失敗原因を確定できない。本番の既存診断は認証済みの初期化や一覧を個別記録しない。Caddy・Web・既存診断を更新時刻で照合するとき、診断行の欠落だけで未到達とは判定しない。
+
+観測が必要な場合のため、Webだけの診断を用意した。認証済みの `initialize`・`notifications/initialized`・`tools/list` を既存の受付IDにひも付け、送信後にHTTP、JSON-RPCの整数エラーコード、一覧数、対象5操作の有無、一覧のSHA-256を記録する。認証で拒否されたときはHTTP、既知のMCPメソッド、Authorizationヘッダーの有無を記録する。認証値、ヘッダー値、要求・応答本文、エラー文面、URLを記録しない。
+
+VPSで認証できたら、まず更新時刻の既存ログを照合する。情報が足りない場合は、固定候補を[共通本番公開手順](../runbooks/PRODUCTION_RELEASE.md)でWebだけに反映して観測を開始し、その時点で既存Appの更新を1回実行する。成功の確認は、更新画面・操作一覧に2件・通常Chatでの分類取得の3点。今回の調査では制作・独立見直しの予定指示を維持する。

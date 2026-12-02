@@ -1,4 +1,6 @@
-import {themeAutomationEnabled,themeMcpDiagnostics,withThemeIngress} from '../../../../lib/server/theme-automation-diagnostics';
+import {after} from 'next/server';
+import {themeAutomationEnabled,themeDiagnostic,themeMcpDiagnostics,withThemeIngress} from '../../../../lib/server/theme-automation-diagnostics';
+import {inspectMcpDiscovery,mcpDiscoveryMethods} from './discovery-diagnostics';
 import {requireMcpAuth} from '@better-auth/mcp';
 import {windowsBetaHttpsEnabled} from '../../../../lib/server/windows-beta-https';
 import {z} from 'zod';
@@ -32,10 +34,19 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function POST(request:Request){
  let diag:ReturnType<typeof themeMcpDiagnostics>|undefined;
+ let discovery:string[]=[];
+ let recordDiscovery:((stage:string,code:string)=>Promise<void>)|undefined;
  const result=await missionHandle(async()=>{
  const {auth,config,pool}=memberRuntime();
  const current=themeMcpDiagnostics(pool,config.origin);
- if(themeAutomationEnabled()){diag=current;await diag.received();}
+ if(themeAutomationEnabled()){
+  diag=current;
+  await diag.received();
+  recordDiscovery=async(stage,code)=>{
+   try{await themeDiagnostic(pool,config.origin,{ingressId:current.ingressId,stage,code});}
+   catch{console.warn('Collection MCP discovery diagnostic unavailable');}
+  };
+ }
  if(!missionMcpEnabled()||process.env.KNOWLEDGE_MISSIONS_ENABLED!=='1'||!knowledgeCapability('missions',config.origin))throw new MemberError(404,'NOT_FOUND');
  if(request.headers.has('origin')&&request.headers.get('origin')!==config.origin)throw new MemberError(403,'INVALID_ORIGIN');
  const trace=process.env.KNOWLEDGE_RUNTIME==='beta'&&process.env.PLUNODE_WINDOWS_HTTPS_TRANSPORT==='1';
@@ -43,7 +54,10 @@ export async function POST(request:Request){
   try{await assertMissionMcpUser(pool,claims);}catch(error){if(trace)console.warn('Collection MCP operator check',{code:error instanceof MemberError?error.code:'INTERNAL'});throw error;}
   const body=await memberInput(req,z.json(),2100000);
   if(config.origin==='https://plunode.net')logImageArrival(body);
-  if(diag)await diag.authenticated(body);
+  if(diag){
+   discovery=mcpDiscoveryMethods(body);
+   await diag.authenticated(body);
+  }
   const handler=createMissionMcpHandler(async command=>{
    const client=await pool.connect();let held=false;
    try{
@@ -74,6 +88,11 @@ export async function POST(request:Request){
  if(trace&&response.status>=400)console.warn('Collection MCP access failed',{status:response.status});
  return response;
  });
- if(diag){await diag.finished(result.status);result.headers.set('X-Plunode-Ingress-Id',diag.ingressId);}
+ if(diag){
+  await diag.finished(result.status);
+  const inspect=recordDiscovery&&inspectMcpDiscovery(result,request.headers,discovery,recordDiscovery);
+  if(inspect)after(inspect);
+  result.headers.set('X-Plunode-Ingress-Id',diag.ingressId);
+ }
  return result;
 }
