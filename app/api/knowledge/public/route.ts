@@ -31,14 +31,18 @@ export async function GET(request: Request) {
     if (mode === "theme-home") result = await knowledgeThemeHome(service);
     else if (mode === "status") result = await service.status();
     else if (mode === "themes") {
+      const filter = (key: "genreIds" | "tagIds") => {
+        const ids = params.get(key);
+        return ids ? { [key]: classificationIds.parse(ids.split(",")) } : {};
+      };
       const catalogue = await service.themes({
         ...(params.has("entityId") ? {entityId: params.get("entityId")!} : {}),
         ...(params.has("q") ? {q: params.get("q")!} : {}),
         ...(params.has("kind") ? {kind: params.get("kind")!} : {}),
         ...(params.has("order") ? {order: params.get("order")!} : {}),
         ...(params.has("language") ? {language: params.get("language")!} : {}),
-        ...(params.has("genreIds") ? {genreIds: classificationIds.parse(params.get("genreIds")!.split(","))} : {}),
-        ...(params.has("tagIds") ? {tagIds: classificationIds.parse(params.get("tagIds")!.split(","))} : {}),
+        ...filter("genreIds"),
+        ...filter("tagIds"),
         ...(params.get("classificationChoices") === "1" ? {classificationChoices: true} : {}),
       }, !pagination);
       const end = pagination ? pagination.offset + pagination.limit : catalogue.themes.length;

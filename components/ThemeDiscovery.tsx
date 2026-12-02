@@ -138,7 +138,11 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
   const firstNewResult = useRef<number | null>(null);
   const resultList = useRef<HTMLUListElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const key = JSON.stringify({ ...criteria, language: locale });
+  const key = JSON.stringify({
+    ...criteria, language: locale,
+    genreIds: criteria.genreIds?.length ? criteria.genreIds : undefined,
+    tagIds: criteria.tagIds?.length ? criteria.tagIds : undefined,
+  });
   const result = response?.page;
   const failed = errorKey === key;
   const pending = !failed && (busy || response?.key !== key);
@@ -179,7 +183,7 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
     setMoreState("busy");
     try {
       const page = await readKnowledge<ThemeSearchPage>("themes", {
-        ...criteria, classificationChoices: 1, language: locale, limit: themeSearchPageSize, offset: result.nextOffset,
+        ...JSON.parse(key), classificationChoices: 1, limit: themeSearchPageSize, offset: result.nextOffset,
       });
       if (pageRequest.current !== request) return;
       if (focusNewResult) firstNewResult.current = result.themes.length;

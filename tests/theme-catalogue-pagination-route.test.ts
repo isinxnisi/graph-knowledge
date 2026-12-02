@@ -69,4 +69,6 @@ it("passes valid genre and tag selections to the whole catalogue and returns cho
   }, false);
   expect(await response.json()).toEqual({ themes: [], classifications, total: 0, nextOffset: null });
   expect((await request("&limit=2&tagIds=design,,japan")).status).toBe(400);
+  await request("&limit=2&genreIds=&tagIds=");
+  expect(mocks.themes).toHaveBeenLastCalledWith({}, false);
 });
