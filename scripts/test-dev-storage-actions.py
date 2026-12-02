@@ -11,11 +11,13 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from dev_storage_ai import REVIEW_FILE, load_review, render_review, run_review
-from dev_storage_actions import StorageApp, ai_command, clean_caches
+from dev_storage_actions import StorageApp, ai_command, clean_caches, review_choice
 
 
 ANSWER = {"summary": "配備用tarを優先", "candidates": [{"target": "/fixture/<old>.tar", "size": "Ubuntu内で1 GiB",
                                                        "evidence": "復元先あり", "next": "配送用tarの照合を開く"}]}
+STUDIO = {"target": r"C:\Users\Operator\Plunode\video-studio\cases", "size": "15.58 GB回収", "evidence": "案件の使用量",
+          "next": "採用済みだけを残す"}
 
 
 class StorageActionTest(unittest.TestCase):
@@ -76,11 +78,19 @@ class StorageActionTest(unittest.TestCase):
 
     def test_ai_continuation_is_interactive_read_only_and_names_the_review(self):
         config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": "/home/test/bin/codex"}
+        choice = {"selectedCandidate": ANSWER["candidates"][0], "index": 2, "conditions": "この項目だけ照合"}
         with patch.dict(os.environ, {"SystemRoot": "/windows"}):
-            args = ai_command(config, PureWindowsPath(r"C:\Users\Operator\Report\last-ai-review.json"))
+            path = PureWindowsPath(r"C:\Users\Operator\Report\last-ai-review.json")
+            args = ai_command(config, path, choice)
+            protected = ai_command(config, path, {**choice, "selectedCandidate": STUDIO})
         self.assertEqual(args[-6:-1], ["/home/test/bin/codex", "--sandbox", "read-only", "--ask-for-approval", "on-request"])
         self.assertIn("/mnt/c/Users/Operator/Report/last-ai-review.json", args[-1])
+        self.assertIn("候補 3 番", args[-1])
+        self.assertIn("この項目だけ照合", args[-1])
         self.assertIn("具体的な削除対象を承認してから", args[-1])
+        self.assertEqual(protected[-2], "never")
+        self.assertIn("読み取りに限定", protected[-1])
+        self.assertIn("未採用・過去版", protected[-1])
 
     def test_continuation_opens_one_console_until_the_session_exits(self):
         with TemporaryDirectory() as directory:
@@ -89,15 +99,18 @@ class StorageActionTest(unittest.TestCase):
             self.addCleanup(app.server_close)
             (folder / REVIEW_FILE).write_text(json.dumps({"id": "fixture", "at": "now", "measuredAt": "sample",
                                                           "answer": ANSWER}), encoding="utf-8")
+            choice = {"selectedCandidate": ANSWER["candidates"][0], "index": 0, "conditions": ""}
             with patch("dev_storage_actions.ai_command", return_value=["fixture"]), \
                  patch("dev_storage_actions.subprocess.CREATE_NEW_CONSOLE", 16, create=True), \
                  patch("dev_storage_actions.subprocess.Popen") as launch:
                 launch.return_value.poll.return_value = None
-                app.run_action("ai-continue")
-                app.run_action("ai-continue")
+                app.run_action("ai-continue", choice)
+                app.run_action("ai-continue", choice)
                 launch.assert_called_once_with(["fixture"], creationflags=16)
+                app.run_action("ai-continue", {**choice, "conditions": "条件を変更"})
+                self.assertEqual(launch.call_count, 2)
             result = json.loads((folder / "last-action.json").read_text(encoding="utf-8"))
-            self.assertIn("Codexを開きました", result["result"][0])
+            self.assertIn("選んだ項目を渡しました", result["result"][0])
 
     def test_first_click_uses_last_measurement_without_opening_a_console(self):
         with TemporaryDirectory() as directory:
@@ -132,6 +145,23 @@ class StorageActionTest(unittest.TestCase):
             self.assertEqual(load_review(folder), result)
             self.assertIn("/fixture/&lt;old&gt;.tar", render_review(result))
             self.assertEqual([p.name for p in folder.iterdir()], [REVIEW_FILE])
+
+    def test_previous_studio_advice_is_shown_with_current_protection_and_cache_size(self):
+        answer = {"summary": "整理案", "candidates": [STUDIO]}
+        review = {"id": "current", "at": "now", "measuredAt": "sample", "answer": answer}
+        measured = {"caseFiles": {"bytes": 15_578_526_424, "webpackPackBytes": 3_936_255_542, "webpackPacks": 59}}
+        page = render_review(review, measured)
+        self.assertNotIn("15.58 GB回収", page)
+        self.assertNotIn("採用済みだけを残す", page)
+        self.assertIn("制作中・未採用・採用予定・過去版", page)
+        self.assertIn("3.9 GB（59件）", page)
+        choice = review_choice({"plan": ["current"], "candidate": ["0"], "conditions": ["動画は保持"],
+                                "exclude-studio": ["1"]}, review)
+        self.assertEqual(choice["selectedCandidate"], STUDIO)
+        self.assertTrue(choice["excludeStudio"])
+        self.assertEqual(choice["conditions"], "動画は保持")
+        with self.assertRaises(ValueError):
+            review_choice({"plan": ["current"], "candidate": ["1"]}, review)
 
 
 if __name__ == "__main__":

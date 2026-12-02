@@ -212,13 +212,31 @@ def read_cleanup_log(path):
             "status": data.get("status", "不明"), "removedBytes": data.get("removedBytes", 0)}
 
 
-def windows_folder_size(root):
+def studio_case_kind(parts, filename):
+    if len(parts) < 3 or parts[0] != "cases":
+        return None
+    extension = Path(filename).suffix.lower()
+    if extension in {".mp4", ".mov", ".m4v", ".webm", ".mkv"}:
+        return "videoBytes"
+    if extension in {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}:
+        return "audioBytes"
+    if (len(parts) >= 7 and parts[-4:-2] == (".cache", "webpack")
+            and re.fullmatch(r"remotion-production-\d+(?:\.\d+)+", parts[-2])
+            and re.fullmatch(r"[a-f0-9]{32}", parts[-1])
+            and re.fullmatch(r"(?:index|\d+)\.pack", filename)):
+        return "webpackPackBytes"
+    return None
+
+
+def windows_folder_size(root, studio=False):
     deadline = time.monotonic() + 15
     todo = [(root, None)]
     sizes = {}
+    case_files = {"bytes": 0, "videoBytes": 0, "audioBytes": 0, "webpackPackBytes": 0, "webpackPacks": 0}
     partial = False
     while todo:
         directory, top = todo.pop()
+        parts = Path(directory).relative_to(root).parts if studio else ()
         try:
             with os.scandir(directory) as entries:
                 for entry in entries:
@@ -238,10 +256,19 @@ def windows_folder_size(root):
                         todo.append((entry.path, group))
                     else:
                         sizes[group] = sizes.get(group, 0) + info.st_size
+                        if parts[:1] == ("cases",):
+                            case_files["bytes"] += info.st_size
+                            kind = studio_case_kind(parts, entry.name)
+                            if kind:
+                                case_files[kind] += info.st_size
+                                case_files["webpackPacks"] += kind == "webpackPackBytes"
         except OSError:
             partial = True
-    return {"bytes": sum(sizes.values()), "partial": partial,
-            "largest": sorted(sizes.items(), key=lambda item: (-item[1], item[0]))[:8]}
+    result = {"bytes": sum(sizes.values()), "partial": partial,
+              "largest": sorted(sizes.items(), key=lambda item: (-item[1], item[0]))[:8]}
+    if studio:
+        result["caseFiles"] = case_files
+    return result
 
 
 def windows_groups():
@@ -252,7 +279,7 @@ def windows_groups():
     groups = {}
     for label, path in paths.items():
         if path.is_dir() and not path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            groups[label] = {"path": str(path), **windows_folder_size(path)}
+            groups[label] = {"path": str(path), **windows_folder_size(path, studio=label == "動画制作室のデータ")}
     return groups
 
 

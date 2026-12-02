@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from dev_storage_report import (BASELINE_C_BYTES, DOCKER_DATA_DISK, GIB, compaction_history,
                                 docker_storage_by_repository, read_cleanup_log, running_wsl, save_report,
-                                summarize_wsl_usage)
+                                studio_case_kind, summarize_wsl_usage)
 
 
 def sample(day, free, usage, partial=False):
@@ -19,6 +19,15 @@ def sample(day, free, usage, partial=False):
 
 
 class StorageReportTests(unittest.TestCase):
+    def test_counts_only_recognized_remotion_packs_as_studio_cache(self):
+        path = ("cases", "case", "run", "author", "ja", ".cache", "webpack", "remotion-production-4.0.547", "a" * 32)
+        self.assertEqual(studio_case_kind(path, "0.pack"), "webpackPackBytes")
+        self.assertEqual(studio_case_kind(path, "index.pack"), "webpackPackBytes")
+        self.assertEqual(studio_case_kind(path, "old.mp4"), "videoBytes")
+        self.assertEqual(studio_case_kind(path, "draft.wav"), "audioBytes")
+        self.assertIsNone(studio_case_kind(path[:3], "0.pack"))
+        self.assertIsNone(studio_case_kind(path[1:], "0.pack"))
+
     def test_daily_history_comparison_and_retention(self):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
