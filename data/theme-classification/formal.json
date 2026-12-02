@@ -1,0 +1,927 @@
+{
+  "origin": "https://plunode.net",
+  "themes": [
+    {
+      "id": "theme:8713bb868f2dc458b8688f9509efc8efb0ca2e465009804c",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "c8c431dfa9e9837d0359af5f6bce41314ddee8efa9d106c1268ae3fd180016bf",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "late-20th-century"
+            ]
+          },
+          "reason": "月の火山の手掛かりを採取し、帰還試料の年代と水を調べる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:cf17356e684db1082a1a6e4bf0b19b84320f5e167b1263ee",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "4e1d9320f36c750b8313804dda640cea61278f97137fc4c9f348b22438f321f6",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "digital-networks",
+              "communications",
+              "early-computing",
+              "late-20th-century"
+            ]
+          },
+          "reason": "研究所の情報共有からブラウザ、公開仕様、普及へ進む。"
+        }
+      ]
+    },
+    {
+      "id": "theme:a811c9599ccd5ce40432e08ac1918d13fa6e08082b0c0aab",
+      "editions": [
+        {
+          "revision": 7,
+          "fingerprint": "85acb949944813ec34cad06016a8974e4b2aec6251cd680951920d2c763941bd",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "aviation",
+              "experiment",
+              "united-states"
+            ]
+          },
+          "reason": "風洞とグライダーで操縦の三軸を確かめ、動力飛行へ進む。"
+        }
+      ]
+    },
+    {
+      "id": "theme:626e510e2d3235d3b3002c6ab71ae73af6ecdeb8e56ec956",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "009c5dea4d4c6378011baccf59a4a1b2398b91e2dc91118453d8b63a7f0e74b6",
+          "classification": {
+            "genreIds": [
+              "games",
+              "science-tech"
+            ],
+            "tagIds": [
+              "game-consoles",
+              "design",
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "家庭用機の3DとCD-ROM、試作と外部開発の連携を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:c991410072d31ab5a3844054133428df76799ae7d4bed80a",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "007715992276a33736a446e6dd0250a94045e6ed8e9e000ab008c3acfaec990d",
+          "classification": {
+            "genreIds": [
+              "sports"
+            ],
+            "tagIds": [
+              "united-states",
+              "late-19th-century"
+            ]
+          },
+          "reason": "屋内授業の競技からルールが整い、国際競技へ広がる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:5cbaa89831217dac4a881a95d923b7cd8927a5f86c65aedb",
+      "editions": [
+        {
+          "revision": 5,
+          "fingerprint": "08223cc0646f09d7d743f7d3ac352ee68eb08f14074970d711a4b554a7510057",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "regulation",
+              "late-20th-century"
+            ]
+          },
+          "reason": "兵営の象徴的な転換、反乱への対応と常備軍廃止の法制化を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:8f5731760c85df7f0859ee352dda68996c60a3935a220adb",
+      "editions": [
+        {
+          "revision": 7,
+          "fingerprint": "499f4204368c3b4c94d1e1f8ac3073a656b460d346a88b134f94ac82b47ecd00",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "21st-century"
+            ]
+          },
+          "reason": "岩塊を避ける着地、二度の試料採取と帰還試料の分析を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:fae051261dac065f519c593f06a8badabe350f08ca3603b7",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "3cf60edee196d0f917fc5d38247e641184027b810d0d4c9e14e17fb42a6c9950",
+          "classification": {
+            "genreIds": [
+              "science-tech",
+              "nature-health"
+            ],
+            "tagIds": [
+              "air-pollution",
+              "regulation",
+              "antarctica",
+              "international-cooperation"
+            ]
+          },
+          "reason": "南極観測、フロン規制、回復の検証をつなぐ。"
+        }
+      ]
+    },
+    {
+      "id": "theme:899616bd679edaeef2ccf5845f6ee1c9312c279b946090ad",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "3d1a853a593b9a56e2e306eb9028faba9f74d8f4def7ea3129aa70caea30c0d5",
+          "classification": {
+            "genreIds": [
+              "history-society",
+              "food-drink"
+            ],
+            "tagIds": [
+              "alcohol",
+              "regulation",
+              "united-states",
+              "early-20th-century"
+            ]
+          },
+          "reason": "酒の製造・流通を制限した全国禁酒の実施と廃止を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:3a4959c26b2a8606555473e0a7b7e17f754ead8ff68dbaab",
+      "editions": [
+        {
+          "revision": 7,
+          "fingerprint": "4f0ef825e49803da19e5be7934fbbf082b7a7308f37d2db0003b8044e0b61eb8",
+          "classification": {
+            "genreIds": [
+              "nature-health",
+              "science-tech"
+            ],
+            "tagIds": [
+              "medical-treatment",
+              "public-health"
+            ]
+          },
+          "reason": "抗レトロウイルス療法の組み合わせによる治療の進展と入手を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:281645df44a1103c8d36ae90092507d8bf6f345249061364",
+      "editions": [
+        {
+          "revision": 7,
+          "fingerprint": "ba5887500c4245b69066fd397eceda1f1630d84338c2e23b8856bd42494f4ea1",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "experiment"
+            ]
+          },
+          "reason": "着陸・走行・分析を技術実証としてつなぐ。"
+        }
+      ]
+    },
+    {
+      "id": "theme:477a4b10cc0763742372a9f7a34f5439dff83f2dbbc51d02",
+      "editions": [
+        {
+          "revision": 6,
+          "fingerprint": "5573c8dd4c8669c2f8a16a3589158102508270eb9387e15f09e2b88256722566",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "international-cooperation"
+            ]
+          },
+          "reason": "相続と分散資産から財団・選考機関・最初の授賞へ至る制度の成立を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:9ceef3db476327c7becd955e608806abb43d667894c452ad",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "bf20baf7d120dc5a1c33e2c3b00e1a4a7313d73f49a0b05daff8b010fd5b3aa2",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "consumer-electronics",
+              "communications",
+              "mass-production"
+            ]
+          },
+          "reason": "増幅器の試作と半導体の製造技術から携帯ラジオへの応用を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:136eada73122be8ad65a1acdfb05c7b0ce5ba387038387fc",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "c1c1c05b5ebee4ba67f4d673ff9f0b9ee0976819eed9ea103ce08740d24903a5",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "exploration",
+              "antarctica",
+              "early-20th-century"
+            ]
+          },
+          "reason": "補給所、装備、測量を通じて到達と帰還の準備を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:93d5f557a1d51698153cb6fee5c9ad322e4612efc2b3f6d0",
+      "editions": [
+        {
+          "revision": 6,
+          "fingerprint": "406b9cc4b283ae4ad3a8e93315073a78624cf2ecf255f95e241d5dd6f5322a9d",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "astronomy",
+              "optics"
+            ]
+          },
+          "reason": "鏡の欠陥の検知と軌道上の光学補正を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:6e70ed88043e155fe94f1d5cb37002e7fec7415f581fdea8",
+      "editions": [
+        {
+          "revision": 7,
+          "fingerprint": "1f64e4b082cd55369eac1adb0f61e3c97ed7dd6b2626010d4f169e7eb8900f3b",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "communications",
+              "digital-networks",
+              "consumer-electronics",
+              "late-20th-century"
+            ]
+          },
+          "reason": "端末への実験送信から入力操作と事業者間接続へ進む。"
+        }
+      ]
+    },
+    {
+      "id": "theme:5a667d5b369bd66fdfeb48949e35f12bce1bfca8b292e139",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "191b6ce9aea7d1a1c8ee0d5f4b44a3f68a8557955b6249247b0d1be6081c5f6c",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "transport",
+              "infrastructure",
+              "international-cooperation"
+            ]
+          },
+          "reason": "地質を見極め、両岸から掘削し、共同の交通網へつなぐ。"
+        }
+      ]
+    },
+    {
+      "id": "theme:84dbd144c3ed125071027bd60ef2376882caabb11f950795",
+      "editions": [
+        {
+          "revision": 8,
+          "fingerprint": "841137b840f32cce2ae974f4ef17df895bc7bdf4028693b0db87c9c98acb934f",
+          "classification": {
+            "genreIds": [
+              "games",
+              "science-tech"
+            ],
+            "tagIds": [
+              "arcade-games",
+              "game-consoles",
+              "consumer-electronics"
+            ]
+          },
+          "reason": "酒場の試作機を家庭へ届ける回路と販売網の変化を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:f896e2df480b6d9f0c4b35930e97f66f9b3eb2df24dc66d0",
+      "editions": [
+        {
+          "revision": 12,
+          "fingerprint": "542ad664a9c221dc30a94712da58d5fef96d06905409c7e2190199e0d58cd50f",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "astronomy",
+              "experiment",
+              "late-20th-century"
+            ]
+          },
+          "reason": "規則的な電波を発見し、計測と理論で中性子星に結び付ける。"
+        }
+      ]
+    },
+    {
+      "id": "theme:32670c027455a1e0b781a4a8485018ed77b24538aa180fe6",
+      "editions": [
+        {
+          "revision": 10,
+          "fingerprint": "bd86a1b0effe113b6f73eacde75a989fcc6a434f3277bb47580fe525003b45cf",
+          "classification": {
+            "genreIds": [
+              "science-tech",
+              "history-society"
+            ],
+            "tagIds": [
+              "mass-production",
+              "labor",
+              "transport",
+              "united-states"
+            ]
+          },
+          "reason": "車台の流れ作業が価格と工場の働き方を変えた過程を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:c661cb7c81282c014cd5f7d2a82eaf48570de21e56d05cc3",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "93743454db6a769db96ff2b3b128fbb9170c2ac4538090c9451e8fd4fdf94d0b",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "communications",
+              "infrastructure",
+              "late-19th-century"
+            ]
+          },
+          "reason": "電信の敷設、断線した海底ケーブルの回収と実用化を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:26a505ffa5417af1bfe659fabe950b9ffc03df939acba1f5",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "dd6a514860c48d0a0d56146c2869c3fea8c79c6b63d272d94b2e7bc6a8db3751",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "accessibility",
+              "france"
+            ]
+          },
+          "reason": "点字の考案・実演と学校からの国際的な普及を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:951bd815d6f72ed378aca639adbd5d4119e205fd50dce1fe",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "aa00c48be9f6cb38cf8a67783e49fcd9b195e04ea0aff48ec09959a8e26a144f",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "experiment"
+            ]
+          },
+          "reason": "衝突の実験と地上観測で小惑星の軌道変化を確かめる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:91c025b2bf324cfb7bd9ea49e3b23cddcd1376783fb34f72",
+      "editions": [
+        {
+          "revision": 10,
+          "fingerprint": "cc9868d209730bf6edba7b400178cfda5fde2eea333afb80d2d3ce8aea1274b4",
+          "classification": {
+            "genreIds": [
+              "nature-health",
+              "science-tech"
+            ],
+            "tagIds": [
+              "medical-treatment",
+              "experiment",
+              "late-20th-century"
+            ]
+          },
+          "reason": "移植の成立、拒絶・感染管理と長期生存につながる治療の発展を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:abbf9cf4bdbeae6c8b6edcee59faa1d67a177ec8c9c67193",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "3864e874329e8866e7af483387fd76268aa0d0a077deb086341ec2245256934b",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "antarctica",
+              "international-cooperation",
+              "regulation"
+            ]
+          },
+          "reason": "国際観測と条約の交渉、平和利用と相互査察を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:717ea497b2dbe319d5539fd182529f698256b189e28f7451",
+      "editions": [
+        {
+          "revision": 12,
+          "fingerprint": "fa020f5c334d7220896cc57421b2c0dc913ff141b75ed2a26bd225f0d0a3aae1",
+          "classification": {
+            "genreIds": [
+              "nature-health",
+              "history-society"
+            ],
+            "tagIds": [
+              "air-pollution",
+              "public-health",
+              "regulation",
+              "united-kingdom"
+            ]
+          },
+          "reason": "スモッグの観測・健康被害の調査から家庭の煙を規制する法律へ進む。"
+        }
+      ]
+    },
+    {
+      "id": "theme:eacfa61ab7903c9a20256ea1be22d7f1dd75f81161bc55b4",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "b4f9d989793fcda5b55ff6d0fb92131fe1b02bb07746e994b6e2e2d48b6153ad",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "social-movements",
+              "regulation",
+              "transport",
+              "united-states"
+            ]
+          },
+          "reason": "ボイコットで代替移動を組織し、裁判と隔離撤廃に至る。"
+        }
+      ]
+    },
+    {
+      "id": "theme:741771aa3eb2980a6b3aa9f9e0f6addb5e55af49c278534d",
+      "editions": [
+        {
+          "revision": 10,
+          "fingerprint": "9ecf21f735cefeef8deaefc1654aed1abbe93b1cbacb83ac32c029ef7df2476f",
+          "classification": {
+            "genreIds": [
+              "science-tech",
+              "history-society"
+            ],
+            "tagIds": [
+              "aviation",
+              "transport",
+              "international-cooperation",
+              "regulation"
+            ]
+          },
+          "reason": "超音速旅客機の運航、騒音規制、国際交渉と経営を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:0e0ddb3bedec6892e467b4a115c0863f2b96ac8e6bd921f4",
+      "editions": [
+        {
+          "revision": 11,
+          "fingerprint": "67a0a2ebcc924c3db49e16a39b2f3c890a4f8a7d51f217abf4b7138f53de3b91",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "21st-century"
+            ]
+          },
+          "reason": "地震波の観測から火星内部を推定し、推定が更新される。"
+        }
+      ]
+    },
+    {
+      "id": "theme:6d5f397cc3d08b31425d908de310ee84a2c01433f0ecd099",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "30794464532e16ec375ca99ddd930385ddfeb1fe98a4d726c9355872ef8913bf",
+          "classification": {
+            "genreIds": [
+              "science-tech",
+              "nature-health"
+            ],
+            "tagIds": [
+              "evolution",
+              "publishing",
+              "late-19th-century"
+            ]
+          },
+          "reason": "独立した生物研究を、書簡、共同発表と出版でたどる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:7b5da1642151bf450340cef1bfa6bc21c24e72c04df97a2d",
+      "editions": [
+        {
+          "revision": 16,
+          "fingerprint": "a17e359f7c2001b4dfc2af84b9e38344caff8cb4be9b39b74f372f8725536c8e",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "experiment",
+              "early-20th-century"
+            ]
+          },
+          "reason": "地上試験、推進装置の開発と短い初飛行の結果をたどる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:ab27f44d7a9c30ca358776922779f9ad2bac4f83ad860eee",
+      "editions": [
+        {
+          "revision": 25,
+          "fingerprint": "f3efdc8a923417b6b9b31f898c743f16995374b4620e8ff82cc393c158deb085",
+          "classification": {
+            "genreIds": [
+              "science-tech",
+              "film-tv"
+            ],
+            "tagIds": [
+              "broadcasting",
+              "consumer-electronics",
+              "united-kingdom",
+              "early-20th-century"
+            ]
+          },
+          "reason": "回転円盤による映像の実演から受像機と放送への応用を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:a459341a315f03dd614890231a658dbf86a9e846f4c50d10",
+      "editions": [
+        {
+          "revision": 16,
+          "fingerprint": "bff0ed298e306867ee577500bd43041ecec816d8d0570d8d446a40c2f7f25ba6",
+          "classification": {
+            "genreIds": [
+              "art-literature"
+            ],
+            "tagIds": [
+              "exhibitions",
+              "france",
+              "early-20th-century"
+            ]
+          },
+          "reason": "作品の寄贈とモネが構想した展示室への改装を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:5226a25a0a9cd10110e00f0261ef7e5f69d8e0a7f16abe71",
+      "editions": [
+        {
+          "revision": 14,
+          "fingerprint": "c6a67655ba0b2ea1a6657f5de71f4d6d675dc704771a226d84d42bae30e1b98f",
+          "classification": {
+            "genreIds": [
+              "art-literature"
+            ],
+            "tagIds": [
+              "publishing",
+              "production-history",
+              "united-kingdom",
+              "early-20th-century"
+            ]
+          },
+          "reason": "実在のクマ、ぬいぐるみ、挿絵と本文が原作の一冊になる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:596c772f2f57439b3316e1c93a2f9198e279ce52bd67d442",
+      "editions": [
+        {
+          "revision": 20,
+          "fingerprint": "e2f6f948aa12d35224618ebd14d0e5d0fab7ab5d1932dece0b1d4d1f1745369b",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "transport",
+              "infrastructure",
+              "cultural-heritage",
+              "united-states"
+            ]
+          },
+          "reason": "道路指定、沿道の商いと移住、番号廃止後の歴史保存をたどる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:d2075a1ed352c6a4305c24451b8a29cd834332dd9d568698",
+      "editions": [
+        {
+          "revision": 14,
+          "fingerprint": "fc46340f312821d3397cb668bcc629bce142cc89a979168cebfd85d9076abd5f",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "communications",
+              "infrastructure",
+              "international-cooperation"
+            ]
+          },
+          "reason": "海底中継と敷設技術、英国・米国・カナダの通話事業を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:bfa5321531830b597224a09daa47f20ceef998e308fba888",
+      "editions": [
+        {
+          "revision": 22,
+          "fingerprint": "0aa4340926604ea29f3fd5f8645d2415edf71d9ff1bdbd532e494d0b61850812",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "planetary-science",
+              "experiment"
+            ]
+          },
+          "reason": "火星土壌の採取、生命実験と反応の解釈を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:1ab040a3a68b1e5666de0ba354fa484891d56e95d5e6bda3",
+      "editions": [
+        {
+          "revision": 28,
+          "fingerprint": "c1b9310608f944c088de84b70e61407fe6cef247378e349d6a12cfc4c236482f",
+          "classification": {
+            "genreIds": [
+              "games"
+            ],
+            "tagIds": [
+              "role-playing-games",
+              "game-consoles",
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "ファミコンで初めて遊ぶ人に合わせたRPGの設計と制作を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:1ea1a58269aa0e1f1abd923b1daa7476e67505d8b8e64acf",
+      "editions": [
+        {
+          "revision": 19,
+          "fingerprint": "e5adf4e4be9deb191fcf92a0beedffd702110c445d47e341dc83e027bee66877",
+          "classification": {
+            "genreIds": [
+              "history-society"
+            ],
+            "tagIds": [
+              "archaeology",
+              "cultural-heritage",
+              "early-20th-century"
+            ]
+          },
+          "reason": "発掘に関わった人、電報と写真、新聞報道への流通を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:e4f35fc657255ab46ca4eddcd777a6684dc20f577d9e9910",
+      "editions": [
+        {
+          "revision": 23,
+          "fingerprint": "eee0c60dd110a027900c74fcc120234f0d7fc9e843b1f60d08d7c324693b9b89",
+          "classification": {
+            "genreIds": [
+              "music",
+              "subculture"
+            ],
+            "tagIds": [
+              "hip-hop",
+              "recording",
+              "united-states",
+              "late-20th-century"
+            ]
+          },
+          "reason": "クイーンズブリッジの場と人のつながりから、客演とアルバム制作に至る。"
+        }
+      ]
+    },
+    {
+      "id": "theme:44a593e9a195eee8db1dfa75159a264fb072f4d5d5660462",
+      "editions": [
+        {
+          "revision": 18,
+          "fingerprint": "471fc8320bead95ca3f6d6440eb0076dff8ca6523837cb109de2d5dd4a3cd69f",
+          "classification": {
+            "genreIds": [
+              "film-tv"
+            ],
+            "tagIds": [
+              "special-effects",
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "核実験への不安を、企画・演出・特撮・音楽で怪獣映画へ移した過程を追う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:a3acb7b93cfc83a866442cd238fa8949db3a07a7bc33c008",
+      "editions": [
+        {
+          "revision": 17,
+          "fingerprint": "4501dbf7df340a86ba1422f7796d3ecbde1ba7af94a0455724443bba78b4eff7",
+          "classification": {
+            "genreIds": [
+              "music",
+              "science-tech"
+            ],
+            "tagIds": [
+              "consumer-electronics",
+              "design",
+              "japan"
+            ]
+          },
+          "reason": "録音を外した設計と街頭試聴が音楽の聴き方を変える。"
+        }
+      ]
+    },
+    {
+      "id": "theme:ca1a9ffc59b5df9d1d8eb064e47b65ad8a42651a1bcff742",
+      "editions": [
+        {
+          "revision": 23,
+          "fingerprint": "d1aef7df97ee37eeb98724be98bf8323bc30e1e2c6115304430026e211ebbd40",
+          "classification": {
+            "genreIds": [
+              "comics-animation"
+            ],
+            "tagIds": [
+              "adaptation",
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "原作をゲジヒト中心に描き直し、舞台とアニメにも展開した経緯を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:ac9e1281f14d3aadb6b986cdfb089194a11bcc73e2347161",
+      "editions": [
+        {
+          "revision": 17,
+          "fingerprint": "20e076ba2f0bfbd93160cf7073e8cd326910b73edc6ae87a3d793552df65e7e5",
+          "classification": {
+            "genreIds": [
+              "film-tv"
+            ],
+            "tagIds": [
+              "film-technique",
+              "production-history",
+              "international-cooperation"
+            ]
+          },
+          "reason": "黒澤とルーカスの画面構成やワイプ、映画製作の交流を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:915ba2bce69de60302801bf691e77ff06beb6a43cb56c0d1",
+      "editions": [
+        {
+          "revision": 63,
+          "fingerprint": "0bc555c1b903b6682ff81569337ccaa8b0603e8eb4afb9dbcf8d9fa9d42ac903",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "astronomy",
+              "optics",
+              "international-cooperation"
+            ]
+          },
+          "reason": "赤外線観測の目的と鏡・遮熱膜、打上げから展開までを扱う。"
+        }
+      ]
+    }
+  ]
+}

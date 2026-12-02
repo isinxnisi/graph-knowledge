@@ -1,3 +1,4 @@
+import { classificationIds } from "../../../../lib/domain/theme-classification";
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { knowledgeThemeHome } from "../../../../lib/server/knowledge-theme-home";
@@ -36,6 +37,9 @@ export async function GET(request: Request) {
         ...(params.has("kind") ? {kind: params.get("kind")!} : {}),
         ...(params.has("order") ? {order: params.get("order")!} : {}),
         ...(params.has("language") ? {language: params.get("language")!} : {}),
+        ...(params.has("genreIds") ? {genreIds: classificationIds.parse(params.get("genreIds")!.split(","))} : {}),
+        ...(params.has("tagIds") ? {tagIds: classificationIds.parse(params.get("tagIds")!.split(","))} : {}),
+        ...(params.get("classificationChoices") === "1" ? {classificationChoices: true} : {}),
       }, !pagination);
       const end = pagination ? pagination.offset + pagination.limit : catalogue.themes.length;
       const page = pagination ? {

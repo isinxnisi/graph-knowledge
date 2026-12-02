@@ -227,11 +227,13 @@ export function createThemeRegistrations(pool:Pool,knowledge:Pool,web:ReturnType
    })}))}:undefined;
    const requestedProducts='target' in input?input.changes.productPins:input.productPins;if(requestedProducts)await validateProductPins(c,requestedProducts);
     const command=knowledgeCommandSchema.parse('target' in input&&baseline?{
-    action:'edit-theme',requestId:r.request_id,id:r.theme_id,expectedRevision:input.target.revision,
+    action:'edit-theme',classification:input.changes.classification,
+    ...(input.changes.classification!==undefined&&Object.keys(input.changes).length===1&&!input.reconcilePublished
+      &&!input.package&&!input.recordPins.length&&!input.removeRecordIds.length&&!input.recordOrder?{classificationOnly:true}:{}),requestId:r.request_id,id:r.theme_id,expectedRevision:input.target.revision,
     title:input.changes.title??baseline.content.title,description:input.changes.description??baseline.content.description,
     textLanguages:input.changes.textLanguages?{...baseline.content.textLanguages,...input.changes.textLanguages}:baseline.content.textLanguages,
     reading,stories,initialView:input.changes.initialView??baseline.content.initialView,productPins:input.changes.productPins??baseline.content.productPins,recordPins:pins,timeline,reason:input.reason,
-   }:{action:'create-theme',requestId:r.request_id,id:r.theme_id,reading,...(!('target' in input)?{title:input.title,description:input.description,stories,textLanguages:input.textLanguages,initialView:input.initialView,productPins:input.productPins}:{}),recordPins:pins,timeline,reason:'ChatGPTから受け付けた運営テーマ。原資料確認を通った公開記録の版を構成へ固定。'});
+   }:{action:'create-theme',requestId:r.request_id,id:r.theme_id,reading,...(!('target' in input)?{classification:input.classification,title:input.title,description:input.description,stories,textLanguages:input.textLanguages,initialView:input.initialView,productPins:input.productPins}:{}),recordPins:pins,timeline,reason:'ChatGPTから受け付けた運営テーマ。原資料確認を通った公開記録の版を構成へ固定。'});
    const themeEdit:ThemeEdit|undefined='target' in input
     ?input.editorial?{ordinary:input.editorial}:input.reconcilePublished?{reconcile:input.reconcilePublished}:undefined
     :input.editorial?{ordinary:{base:{revision:null,releaseId:null}}}:undefined;

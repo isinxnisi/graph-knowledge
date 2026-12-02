@@ -6,6 +6,9 @@ export function workGuideTechnical(phase:'production'|'review',focuses:Set<strin
  const schema=(value:z.ZodType)=>z.toJSONSchema(value,{io:'input',unrepresentable:'any'});
  return {
   fullContract:'get_theme_authoring_guide',
+  classification:{catalogue:'list_theme_classifications',read:'read_theme.classification',
+   save:phase==='production'?'submit_theme.classification / update_theme.changes.classification':'update_theme.changes.classification via prepare and dispatch',
+   check:phase==='production'?'Verify saved genre and tag IDs from the lead and body before handoff.':'Check saved genres and tags against the lead and body, and read back corrections before assessment.'},
   claim:schema(claimThemeProductionSchema),
   checkpoint:'update_theme_production',
   continuity:{followUps:schema(productionFollowUpInputSchema),list:'list_theme_production_follow_ups',park:schema(abandonThemeProductionSchema),parkedSearch:'list_theme_productions(parkedOnly:true)'},

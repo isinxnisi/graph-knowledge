@@ -25,7 +25,7 @@ import { useDialogDismiss } from "../lib/client/use-dialog-dismiss";
 import { useDialogBackdrop } from "../lib/client/use-dialog-backdrop";
 import DiscoveryListPanel from "./DiscoveryListPanel";
 import {useKnowledgeReading} from "./KnowledgeReading";
-import {ThemeSearchPanel, initialThemeCriteria, type ThemeCriteria, type OpenTheme} from "./ThemeDiscovery";
+import {ThemeSearchPanel, initialThemeCriteria, restoreThemeClassifications, type ThemeCriteria, type OpenTheme} from "./ThemeDiscovery";
 import styles from "./DiscoveryExplorer.module.css";
 import DiscoveryConnections from "./DiscoveryConnections";
 import { connectionsWorkspaceSchema, initialConnectionsWorkspace, type ConnectionsWorkspace } from "../lib/domain/discovery-connections";
@@ -111,7 +111,7 @@ export default function DiscoveryExplorer({ lab = false, presetBrowser = false, 
         setLookupOpen(saved.lookupOpen === true || restored.names);
         setLookupQ(typeof saved.lookupQ === "string" ? saved.lookupQ.slice(0, 100) : restored.names ? restored.q : "");
         if (themesEnabled && saved.entry === "themes") setEntry("themes");
-        if (saved.themeCriteria && typeof saved.themeCriteria.q === "string" && ["all","timeline","graph","context"].includes(saved.themeCriteria.kind) && ["newest","name"].includes(saved.themeCriteria.order)) setThemeCriteria({...saved.themeCriteria,q:saved.themeCriteria.q.slice(0,200)});
+        if (saved.themeCriteria && typeof saved.themeCriteria.q === "string" && ["all","timeline","graph","context"].includes(saved.themeCriteria.kind) && ["newest","name"].includes(saved.themeCriteria.order)) setThemeCriteria({...saved.themeCriteria,...restoreThemeClassifications(saved.themeCriteria),q:saved.themeCriteria.q.slice(0,200)});
         if (saved.entry === "worlds" || (!lab && saved.entry === "list")) setEntry(saved.entry);
         if (!lab && saved.listCriteria && typeof saved.listCriteria.q === "string") setListCriteria(saved.listCriteria);
         if (!lab && Array.isArray(saved.listCursors) && saved.listCursors.length && saved.listCursors.every((v: unknown) => v === null || typeof v === "string")) setListCursors(saved.listCursors);

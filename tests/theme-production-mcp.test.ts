@@ -128,3 +128,17 @@ it('exposes continuity inputs and the authenticated cross-case follow-up list',a
  expect((await response.json()).result.structuredContent).toEqual({items:[],nextCursor:null});
  expect(call).toHaveBeenCalledWith({action:'list-theme-production-follow-ups',query:'archival image',cursor:0});
 });
+
+it('exposes bilingual classification lookup and tag creation only through compose',async()=>{
+ const result={genres:[],tags:[{id:'space-exploration',names:{ja:'宇宙探査',en:'Space exploration'}}],nextOffset:null};
+ const call=vi.fn().mockResolvedValue(result),handler=createMissionMcpHandler(vi.fn(),{call});
+ const listing=await(await handler.fetch(rpc('tools/list',{}))).json();
+ for(const name of ['list_theme_classifications','save_theme_tag']){
+  expect(listing.result.tools.find((tool:{name:string})=>tool.name===name)._meta.securitySchemes[0].scopes).toContain('themes:compose');
+ }
+ const reply=await(await handler.fetch(rpc('tools/call',{name:'list_theme_classifications',arguments:{query:'宇宙探査'}}))).json();
+ expect(JSON.parse(reply.result.content[0].text)).toEqual(result);
+ expect(call).toHaveBeenCalledWith({action:'list-theme-classifications',query:'宇宙探査'});
+ const plain=createMissionMcpHandler(vi.fn()),publicListing=await(await plain.fetch(rpc('tools/list',{}))).json();
+ expect(publicListing.result.tools.some((tool:{name:string})=>tool.name==='save_theme_tag')).toBe(false);
+});

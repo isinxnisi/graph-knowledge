@@ -71,3 +71,54 @@
   .filters:not([data-open]) .filterBody { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .home a.featureLink, .mobileToggle > :global(.ui-icon):last-child { transition: none; } }
+
+.classificationGroup {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.classificationGroup legend {
+  margin-bottom: 8px;
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.tagInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 8px;
+  background: var(--surface, white);
+  color: inherit;
+  font: inherit;
+}
+
+.tagList {
+  max-height: 12rem;
+  overflow: auto;
+  padding: 2px 3px 4px;
+}
+
+.selectedClassifications {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.selectedClassifications button {
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #7895a3;
+  border-radius: 18px;
+  background: var(--surface, white);
+  color: inherit;
+  cursor: pointer;
+}
+
+.selectedClassifications button span { margin-inline-start: 8px; }

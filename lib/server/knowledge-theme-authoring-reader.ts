@@ -1,3 +1,4 @@
+import {readThemeClassification,themeClassificationCatalogue} from './theme-classification';
 import {ordinaryPublicationSnapshot} from './knowledge-theme-operator-publication';
 import {themeEditions} from './knowledge-theme-editions';
 import {withOperatorThemeRead,withPublicThemeRead} from './knowledge-theme-access';
@@ -47,7 +48,11 @@ export function createThemeAuthoringReader(pool:Pool,origin:string){
     themeReading: true, untimedInContext: true,
    }).records.map(row => row.recordId))] : [],
   };
-  return {...result,timelineEditing,edition:view?{view,...editions}:undefined,publicationCandidate:view==='editorial'?forPublication?.candidate??null:undefined,themeTranslations:forPublication?.translations,productionConflict:editions.productionConflict?{previous:editions.productionConflict,current:editions.published}:undefined,publication:await themePublicationState(pool,result.theme.id),previewUrl:origin+'/operations/themes/'+encodeURIComponent(result.theme.id)+(view==='editorial'?'?revision='+result.theme.revision:''),storyEditing,translationTargets,target:{id:result.theme.id,revision:result.theme.revision},url:url(result.theme.id,result.theme.revision)};
+  const assignment=await readThemeClassification(pool,result.theme.id,result.theme.revision);
+  const catalogue=assignment?await themeClassificationCatalogue(pool):null;
+  const classification=assignment&&catalogue?catalogue.normalize(assignment):null;
+  const classificationTerms=classification&&catalogue?[...classification.genreIds,...classification.tagIds].map(id=>catalogue.terms.get(id)!):[];
+  return {...result,classification,classificationTerms,timelineEditing,edition:view?{view,...editions}:undefined,publicationCandidate:view==='editorial'?forPublication?.candidate??null:undefined,themeTranslations:forPublication?.translations,productionConflict:editions.productionConflict?{previous:editions.productionConflict,current:editions.published}:undefined,publication:await themePublicationState(pool,result.theme.id),previewUrl:origin+'/operations/themes/'+encodeURIComponent(result.theme.id)+(view==='editorial'?'?revision='+result.theme.revision:''),storyEditing,translationTargets,target:{id:result.theme.id,revision:result.theme.revision},url:url(result.theme.id,result.theme.revision)};
  }
  async function find(kind:'theme'|'entity'|'record'|'source',query:string,cursor:number){
   // Candidates are bounded and independently checked for public dependencies.

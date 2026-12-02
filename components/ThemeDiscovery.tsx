@@ -5,6 +5,7 @@ import { readKnowledge } from "../lib/client/use-knowledge-workspace";
 import { knowledgeThemeTypeLabel, type KnowledgeThemeSummary, type KnowledgeThemePage, type KnowledgeThemeHome } from "../lib/domain/knowledge-theme-reader";
 import { useUiLocale } from "../lib/client/ui-locale";
 import Icon from "./Icon";
+import {classificationIds, classificationSearchKey, type ClassificationTerm, type ThemeClassification} from "../lib/domain/theme-classification";
 import {knowledgeDisplayText} from "../lib/domain/knowledge-display";
 import type { ThemeReadingImage } from "../lib/domain/theme-reading-presentation";
 import layout from "./DiscoveryExplorer.module.css";
@@ -12,8 +13,14 @@ import css from "./ThemeDiscovery.module.css";
 import home from "./DiscoveryHome.module.css";
 import results from "./DiscoverySearch.module.css";
 
-export type ThemeCriteria = { q: string; kind: "all" | "timeline" | "graph" | "context"; order: "newest" | "name" };
+export type ThemeCriteria = { q: string; kind: "all" | "timeline" | "graph" | "context"; order: "newest" | "name" } & Partial<ThemeClassification>;
 export const initialThemeCriteria: ThemeCriteria = { q: "", kind: "all", order: "newest" };
+export function restoreThemeClassifications(value: Partial<ThemeClassification>): ThemeClassification {
+  return {
+    genreIds: classificationIds.safeParse(value.genreIds).data ?? [],
+    tagIds: classificationIds.safeParse(value.tagIds).data ?? [],
+  };
+}
 export type OpenTheme = (ref: { id: string; revision?: number; focusEntityId?: string }) => void;
 type ThumbnailAppearance = "featured" | "recent" | "search";
 
@@ -125,6 +132,7 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
   const [busy, setBusy] = useState(true), [errorKey, setErrorKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0), [composing, setComposing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [tagQuery, setTagQuery] = useState("");
   const [moreState, setMoreState] = useState<"busy" | "error" | null>(null);
   const pageRequest = useRef<object | null>(null);
   const firstNewResult = useRef<number | null>(null);
@@ -143,7 +151,7 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
       setErrorKey(null);
       setMoreState(null);
       const query = JSON.parse(key);
-      void readKnowledge<ThemeSearchPage>("themes", { ...query, limit: themeSearchPageSize, offset: 0 })
+      void readKnowledge<ThemeSearchPage>("themes", { ...query, classificationChoices: 1, limit: themeSearchPageSize, offset: 0 })
         .then(page => { if (live) setResponse({ key, page }); })
         .catch(() => { if (live) { setResponse(null); setErrorKey(key); } })
         .finally(() => { if (live) setBusy(false); });
@@ -171,7 +179,7 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
     setMoreState("busy");
     try {
       const page = await readKnowledge<ThemeSearchPage>("themes", {
-        ...criteria, language: locale, limit: themeSearchPageSize, offset: result.nextOffset,
+        ...criteria, classificationChoices: 1, language: locale, limit: themeSearchPageSize, offset: result.nextOffset,
       });
       if (pageRequest.current !== request) return;
       if (focusNewResult) firstNewResult.current = result.themes.length;
@@ -190,6 +198,27 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
 
   const choices = [["all", en ? "All" : "すべて"], ["timeline", en ? "Timelines" : "年表"],
     ["graph", en ? "Relation diagrams only" : "関係図のみ"], ["context", en ? "Readings" : "解説"]] as const;
+  const selections = restoreThemeClassifications(criteria);
+  const genres = result?.classifications?.genres ?? [];
+  const tags = result?.classifications?.tags ?? [];
+  const tagKey = classificationSearchKey(tagQuery);
+  const tagMatches = tags.filter(term => [term.names.ja, term.names.en, ...term.aliases].some(name => classificationSearchKey(name).includes(tagKey)));
+  const hasConditions = Boolean(criteria.q || criteria.kind !== "all" || selections.genreIds.length || selections.tagIds.length);
+  function toggle(key: keyof ThemeClassification, id: string) {
+    const ids = selections[key];
+    onChange({ ...criteria, [key]: ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id] });
+  }
+  function clear() {
+    setTagQuery("");
+    onChange(initialThemeCriteria);
+  }
+  function options(items: ClassificationTerm[], key: keyof ThemeClassification) {
+    return items.map(term => <button key={term.id} aria-pressed={selections[key].includes(term.id)}
+      disabled={!selections[key].includes(term.id) && selections[key].length >= 30}
+      onClick={() => toggle(key, term.id)}>{term.names[locale]}</button>);
+  }
+  const selected = (["genreIds", "tagIds"] as const).flatMap(key =>
+    selections[key].map(id => ({ key, id, name: (key === "genreIds" ? genres : tags).find(term => term.id === id)?.names[locale] ?? id })));
   const visible = result?.themes.length ?? 0;
   const total = result?.total ?? visible;
   const count = visible < total ? visible + " / " + total : String(visible);
@@ -200,7 +229,7 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
         <button className={css.mobileToggle} aria-expanded={filtersOpen} aria-controls="theme-filter-body" onClick={() => setFiltersOpen(v => !v)}>
           <Icon name="settings"/>{en ? "Filters" : "絞り込み"}<Icon name="chevron"/>
         </button>
-        <button className={layout.clearAll} onClick={() => onChange(initialThemeCriteria)}>{en ? "Clear filters" : "条件をクリア"}</button>
+        <button className={layout.clearAll} onClick={clear}>{en ? "Clear filters" : "条件をクリア"}</button>
       </div>
       <div className={css.filterBody} id="theme-filter-body">
         <div className={layout.listGroup}>
@@ -209,6 +238,17 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
             {choices.map(([kind, label]) => <button key={kind} aria-pressed={criteria.kind === kind} onClick={() => onChange({ ...criteria, kind })}>{label}</button>)}
           </div>
         </div>
+        {genres.length>0 && <fieldset className={css.classificationGroup}>
+          <legend>{en ? "Genres" : "ジャンル"}</legend>
+          <div className={layout.listOptions}>{options(genres, "genreIds")}</div>
+        </fieldset>}
+        {tags.length>0 && <fieldset className={css.classificationGroup}>
+          <legend>{en ? "Tags" : "タグ"}</legend>
+          <input className={css.tagInput} type="search" maxLength={80} aria-label={en ? "Find tags" : "タグ候補を検索"}
+            placeholder={en ? "Find tags" : "タグ候補を検索"} value={tagQuery} onChange={e => setTagQuery(e.target.value)}/>
+          <div className={`${layout.listOptions} ${css.tagList}`}>{options(tagMatches, "tagIds")}</div>
+          {tagMatches.length===0 && <small role="status">{en ? "No tags found." : "候補のタグがありません。"}</small>}
+        </fieldset>}
         <label className={css.sort}>{en ? "Order" : "並び順"}
           <select value={criteria.order} onChange={e => onChange({ ...criteria, order: e.target.value as ThemeCriteria["order"] })}>
             <option value="newest">{en ? "Newest" : "新着順"}</option><option value="name">{en ? "Name" : "名前順"}</option>
@@ -226,6 +266,10 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
           <button type="submit" className={layout.searchSubmit}>{en ? "Search" : "検索"}<Icon name="arrow"/></button>
         </div>
       </form>
+      {selected.length>0 && <div className={css.selectedClassifications} role="group" aria-label={en ? "Selected filters" : "選択中の分類"}>
+        {selected.map(({key, id, name}) => <button key={key + id} onClick={() => toggle(key, id)}
+          aria-label={en ? "Remove " + name : name + "を解除"}>{name}<span aria-hidden="true">×</span></button>)}
+      </div>}
       <div className={layout.resultHeading}><div>
         <h3>{en ? "Themes" : "テーマ"}</h3>
         <span role="status">{pending ? en ? "Searching…" : "検索中…" : result ? count + (en ? " matches" : "件") : ""}</span>
@@ -237,7 +281,10 @@ export function ThemeSearchPanel({ criteria, onChange, onOpen }: {
         <ul ref={resultList} className={`${results.results} ${css.results}`} inert={pending || composing}>
           {result?.themes.map(theme => <li key={theme.id}><ThemeLink theme={theme} onOpen={onOpen} appearance="search" showDescription/></li>)}
         </ul>
-        {!pending && result && !visible && <p className={layout.note}>{en ? "No themes match these filters." : "条件に合うテーマはありません。"}</p>}
+        {!pending && result && !visible && <div className={layout.note}>
+          <p>{en ? "No themes match these filters." : "条件に合うテーマはありません。"}</p>
+          {hasConditions && <button className={layout.clearAll} onClick={clear}>{en ? "Clear all filters" : "すべての条件を解除"}</button>}
+        </div>}
         {response?.key === key && result?.nextOffset != null && <div className={css.moreResults}>
           {!pending && moreState === "error" && <span role="alert">{en ? "Could not load more themes." : "続きのテーマを取得できませんでした。"}</span>}
           <button ref={moreButton} disabled={pending || composing || moreState === "busy"} onClick={loadMore}>

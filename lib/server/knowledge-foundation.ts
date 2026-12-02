@@ -1,3 +1,4 @@
+import {readThemeClassification, themeClassificationCatalogue, themeClassificationMigration, writeThemeClassification} from "./theme-classification";
 import {inheritedThemeTranslations,nextThemeRevision,ordinaryThemeBaseline,reconcileThemeEdition,recordThemeParent,samePublishedBase,saveOrdinaryThemeDraft,themeEditions,type ThemeEdit} from './knowledge-theme-editions';
 import {applyAcceptedThemeKnowledge} from './knowledge-theme-knowledge-update';
 import {operatorThemeRead,withOperatorThemeRead,withPublicThemeRead} from './knowledge-theme-access';
@@ -79,6 +80,17 @@ export async function ensureThemeEditorialDraftsSchema(pool:Pool){
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 }
 
+export async function ensureThemeClassificationSchema(pool:Pool){
+ const c=await pool.connect();
+ try{
+  await c.query("BEGIN");
+  await c.query("SELECT pg_advisory_xact_lock(7500001)");
+  await applyFoundationMigration(c,themeEditorialMigration,true);
+  await applyFoundationMigration(c,themeClassificationMigration);
+  await c.query("COMMIT");
+ }catch(error){await c.query("ROLLBACK");throw error;}finally{c.release();}
+}
+
 // Explicit, checksummed migration. No member schema or old theme75 state is used.
 export async function ensureKnowledgeFoundationSchema(pool: Pool,options:{editorial?:boolean}={}) {
   const sql = await readFile(path.join(process.cwd(), "migrations/knowledge-foundation/001-records.sql"), "utf8");
@@ -98,6 +110,7 @@ export async function ensureKnowledgeFoundationSchema(pool: Pool,options:{editor
     }
     for(const referenceName of ["004-submission-references.sql","007-acquisition-inventory.sql","010-theme-publication.sql","011-theme-knowledge-updates.sql",...(options.editorial===false?[]:[themeEditorialMigration])])
       await applyFoundationMigration(c,referenceName);
+    if(options.editorial!==false)await applyFoundationMigration(c,themeClassificationMigration);
     await c.query("COMMIT");
     return { name: "001-records.sql", checksum, applied: !old };
   } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
@@ -475,6 +488,10 @@ export function createKnowledgeFoundationService(pool: Pool,options:{prepareSche
         if(cmd.stories){const issue=themeStoriesReferenceError(cmd.stories,snapshot.records);if(issue)throw new KnowledgeError(issue,400,"THEME_STORIES_REFERENCE");}
         if(cmd.reading){const issue=editorialReferenceError(cmd.reading,snapshot);if(issue)throw new KnowledgeError(issue,400,'THEME_EDITORIAL_REFERENCE');}
         result = await put("theme", cmd.id, { ...(cmd.stories?{stories:cmd.stories}:{}),...(cmd.reading?{reading:cmd.reading}:{}),title: cmd.title, description: cmd.description, ...(cmd.productPins ? {productPins:cmd.productPins}:{}), ...(cmd.textLanguages ? { textLanguages: cmd.textLanguages } : {}), ...snapshotPins(snapshot), ...(cmd.timeline ? { timeline: cmd.timeline } : {}), initialView: cmd.initialView }, 1, cmd.reason);
+        if(cmd.classification!==undefined){
+          const catalogue=await themeClassificationCatalogue(c);
+          await writeThemeClassification(c,cmd.id,1,catalogue.normalize(cmd.classification),"editorial");
+        }
         if(themeEdit&&'ordinary' in themeEdit){
           await recordThemeParent(c,cmd.id,1,null,[]);
           await saveOrdinaryThemeDraft(c,cmd.id,1,{revision:null,releaseId:null});
@@ -502,7 +519,7 @@ export function createKnowledgeFoundationService(pool: Pool,options:{prepareSche
         if(stories){const issue=themeStoriesReferenceError(stories,snapshot.records);if(issue)throw new KnowledgeError(issue,409,"THEME_STORIES_REFERENCE");}
         const reading=cmd.reading??retainedThemeEditorial(old.content.reading,snapshot);
         if(reading){const issue=editorialReferenceError(reading,snapshot);if(issue)throw new KnowledgeError(issue,400,'THEME_EDITORIAL_REFERENCE');}
-        const content={...(stories?{stories}:{}),...(reading?{reading}:{}),title:cmd.title,description:cmd.description,...((cmd.productPins??old.content.productPins)?{productPins:cmd.productPins??old.content.productPins}:{}),...(cmd.textLanguages?{textLanguages:cmd.textLanguages}:{}),...snapshotPins(snapshot),...(cmd.timeline?{timeline:cmd.timeline}:{}),initialView:cmd.initialView};
+        const content=cmd.classificationOnly?{...old.content}:{...(stories?{stories}:{}),...(reading?{reading}:{}),title:cmd.title,description:cmd.description,...((cmd.productPins??old.content.productPins)?{productPins:cmd.productPins??old.content.productPins}:{}),...(cmd.textLanguages?{textLanguages:cmd.textLanguages}:{}),...snapshotPins(snapshot),...(cmd.timeline?{timeline:cmd.timeline}:{}),initialView:cmd.initialView};
         // Keep checked legacy reading copy for metadata-only changes.
         const readingBody=(value:Pick<KnowledgeThemeContent,"timeline"> & Record<string,unknown>)=>{
           const {productPins,stories,readingBaseRevision,timeline,...body}=value;
@@ -513,18 +530,37 @@ export function createKnowledgeFoundationService(pool: Pool,options:{prepareSche
           return knowledgeDigest(layout.axes.length||layout.placements.length||layout.insets.length?{...body,timeline:layout}:body);
         };
         const timelineSelectionChanged=knowledgeDigest(cmd.timeline?.excludedRecordIds??[])!==knowledgeDigest(old.content.timeline?.excludedRecordIds??[]);
-        if((timelineSelectionChanged||cmd.stories!==undefined||cmd.productPins!==undefined||old.content.productPins!==undefined)&&readingBody(content)===readingBody(old.content)){
+        if(!cmd.classificationOnly&&(timelineSelectionChanged||cmd.stories!==undefined||cmd.productPins!==undefined||old.content.productPins!==undefined)&&readingBody(content)===readingBody(old.content)){
           const editions=(await c.query("SELECT revision,content FROM knowledge75.revisions WHERE kind='theme' AND id=$1 AND revision<=$2 ORDER BY revision DESC LIMIT 50",[cmd.id,old.revision])).rows;
           const origin=old.content.readingBaseRevision??[...editions].reverse().find(v=>readingBody(v.content)===readingBody(content))?.revision??old.revision;
           Object.assign(content,{readingBaseRevision:Number(origin)});
         }
-        if(ordinary?.fromRelease||reconciliation||knowledgeDigest(content)!==knowledgeDigest(old.content)){
+        let classification;
+        let classificationChanged=false;
+        if(cmd.classification!==undefined||reconciliation){
+          const catalogue=await themeClassificationCatalogue(c);
+          const canonical=async(revision:number)=>{
+            const value=await readThemeClassification(c,cmd.id,revision);
+            return value===null?null:catalogue.normalize(value);
+          };
+          const before=await canonical(old.revision);
+          classification=cmd.classification===undefined?undefined:catalogue.normalize(cmd.classification);
+          classificationChanged=classification!==undefined&&knowledgeDigest(before)!==knowledgeDigest(classification);
+          if(reconciliation?.productionConflict?.revision&&reconciliation.published.revision&&!reconcile?.supersede?.includes("classification")){
+            const previous=await canonical(reconciliation.productionConflict.revision);
+            const current=await canonical(reconciliation.published.revision);
+            if(knowledgeDigest(previous)!==knowledgeDigest(current)&&knowledgeDigest(classification??before)!==knowledgeDigest(current))
+              throw new KnowledgeError("公開版の分類を取り込むか、置き換えを明示してください",409,"THEME_PUBLICATION_CONFLICT");
+          }
+        }
+        if(ordinary?.fromRelease||reconciliation||classificationChanged||knowledgeDigest(content)!==knowledgeDigest(old.content)){
           const revision=await nextThemeRevision(c,cmd.id);
           const inherited=reconciliation?.productionConflict&&reconcile
             ?await reconcileThemeEdition(c,old,content,revision,reconciliation.productionConflict,reconciliation.published,reconcile.supersede??[])
             :ordinary?.fromRelease?await inheritedThemeTranslations(c,cmd.id,old.revision):undefined;
           const next=await put("theme",cmd.id,content,revision,cmd.reason,"public",!ordinary);
           await recordThemeParent(c,cmd.id,next.revision,old.revision,inherited);
+          if(classification!==undefined)await writeThemeClassification(c,cmd.id,next.revision,classification,"editorial");
           if(ordinary)await saveOrdinaryThemeDraft(c,cmd.id,next.revision,ordinary.base);
           if(reconciliation)await c.query('UPDATE knowledge75.theme_publications SET production_conflict=NULL WHERE theme_id=$1',[cmd.id]);
           result=next;

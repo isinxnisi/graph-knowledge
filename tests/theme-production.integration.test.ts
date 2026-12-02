@@ -1079,3 +1079,63 @@ it('parks a proven unapproved activation under its original fence and keeps an o
  expect((await execute({action:'get-theme-production'})).outcome).toBe('none');
  expect((await begin()).caseId).not.toBe(run.caseId);
 },30_000);
+
+it('hands saved genre and tag IDs from prepared production to independent review and publishes the correction',async()=>{
+ const {createThemeAuthoringReader}=await import('../lib/server/knowledge-theme-authoring-reader');
+ const reader=createThemeAuthoringReader(knowledge,'https://plunode.net');
+ const run=await begin();
+ const classification={genreIds:['science-tech'],tagIds:['optics']};
+ const prepared=await prepare(run,{...createCommand(),classification});
+ await send(run,prepared.submissionId!);
+ await registrations.recoverOne();
+ const target=(await read(run.caseId)).theme!;
+ const working=await reader.read(target.id);
+ expect(working.classification).toEqual(classification);
+ await fenced(run,{action:'update-theme-production',operation:'handoff'});
+ const review=await resume(run,'review');
+ const corrected={genreIds:['science-tech'],tagIds:['astronomy','optics']};
+ const correction=await prepare(review,{action:'update-theme',requestId:randomUUID(),target,changes:{classification:corrected},reason:'分類の見直し'});
+ await send(review,correction.submissionId!);
+ await registrations.recoverOne();
+ const saved=await reader.read(target.id);
+ expect(saved.theme.revision).toBe(target.revision+1);
+ expect(saved.classification).toEqual(corrected);
+ expect(saved.theme.content).toEqual(working.theme.content);
+ await expect(reader.read(target.id,undefined,'published')).rejects.toMatchObject({status:404});
+ expect((await complete(review)).case?.completed).toBe(true);
+ expect((await reader.read(target.id,undefined,'published')).classification).toEqual(corrected);
+});
+
+it('backfills exact live editions once and filters the complete public catalogue before slicing',async()=>{
+ const {backfillThemeClassifications,classificationFingerprint}=await import('../lib/server/theme-classification-backfill');
+ const {createKnowledgePublicationService}=await import('../lib/server/knowledge-publication');
+ const publication=createKnowledgePublicationService(knowledge,{} as never);
+ const ids=Array.from({length:18},(_,i)=>'catalogue-'+String(i).padStart(2,'0'));
+ const themed=[];
+ for(const [i,id] of ids.entries()){
+  await foundation.execute(actor,{action:'create-theme',requestId:randomUUID(),id,title:i===16?'Unrelated keyword':'Shared keyword',
+   description:'Fixture',recordPins:[{id:'baseline',revision:1}]});
+  const {theme}=await withOperatorThemeRead(()=>foundation.resolveTheme({kind:'reader',id:'fixture'},id,1));
+  if(i!==17)await knowledge.query("INSERT INTO knowledge75.theme_releases(theme_id,revision) VALUES($1,1)",[id]);
+  if(i!==17)await knowledge.query("UPDATE knowledge75.theme_publications SET published_revision=1 WHERE theme_id=$1",[id]);
+  themed.push({id,editions:[{revision:1,fingerprint:classificationFingerprint(theme.content),
+   classification:{genreIds:[i===17?'subculture':i%2?'games':'film-tv'],tagIds:[i===17?'hip-hop':i%3?'design':'japan']},
+   reason:'照合済み'}]});
+ }
+ const plan={origin:'https://plunode.net' as const,themes:themed};
+ const first=await backfillThemeClassifications(pool,knowledge,plan,false);
+ expect(first.filter(row=>row.state==='ready')).toHaveLength(18);
+ expect(await knowledge.query("SELECT 1 FROM knowledge75.theme_classifications")).toMatchObject({rowCount:0});
+ const before=await publication.themes();
+ expect((await backfillThemeClassifications(pool,knowledge,plan,true)).filter(row=>row.state==='applied')).toHaveLength(18);
+ expect((await backfillThemeClassifications(pool,knowledge,plan,true)).filter(row=>row.state==='applied')).toHaveLength(0);
+ expect((await publication.themes()).themes).toEqual(before.themes);
+ const page=await publication.themes({q:'Shared keyword',genreIds:['games','film-tv'],tagIds:['design','japan'],order:'name',classificationChoices:true},false);
+ expect(page.themes).toHaveLength(16);
+ expect(page.themes.slice(0,12).length+page.themes.slice(12,24).length).toBe(16);
+ expect(page.classifications?.genres.map(term=>term.id)).not.toContain('subculture');
+ expect(page.classifications?.tags.map(term=>term.id)).not.toContain('hip-hop');
+ expect((await publication.themes({q:'Shared keyword',genreIds:['games'],tagIds:['japan']},false)).themes.map(theme=>theme.id).sort()).toEqual([ids[3],ids[9],ids[15]]);
+ const wrong={origin:plan.origin,themes:[{id:'theme',editions:[{...themed[0].editions[0],fingerprint:'0'.repeat(64)}]}]};
+ expect((await backfillThemeClassifications(pool,knowledge,wrong,true)).find(row=>row.id==='theme')).toMatchObject({state:'held',reason:'調査した版から変更あり'});
+},30000);

@@ -1,3 +1,5 @@
+import {matchesClassification} from "../domain/theme-classification";
+import {classificationRef, readThemeClassifications, themeClassificationCatalogue} from "./theme-classification";
 import {withPublicThemeRead} from './knowledge-theme-access';
 import {resolveThemeLocalePublication} from './theme-locale-publication';
 import {readEntityProductContext} from "./knowledge-entity-products";
@@ -374,6 +376,25 @@ export function createKnowledgePublicationService(pool:Pool,driver:Driver,hooks:
       for(const candidate of candidates){
         try{const resolved=await resolvePublicKnowledgeTheme(c,candidate.id,Number(candidate.revision));const {theme,snapshot}=resolved;result.themes.push({id:theme.id,revision:theme.revision,title:theme.content.title,description:theme.content.description,initialView:theme.content.initialView,hasTimeline:snapshot.records.some(r=>r.content.times.length>0),hasRelations:snapshot.records.some(r=>r.content.kind==='relation'),publishedAt:new Date(candidate.first_created_at).toISOString(),entityIds:snapshot.entities.map(e=>e.id),recordIds:snapshot.records.map(r=>r.id),presentationIntros:Object.fromEntries((["ja","en"] as const).flatMap(locale=>{const p=themeReadingPresentation(theme,locale,snapshot);return p?[[locale,{hook:p.hook,lead:p.lead}]]:[]})),presentationImages:Object.fromEntries((["ja","en"] as const).flatMap(locale=>{const image=themeReadingPresentation(theme,locale,snapshot)?.image;return image?[[locale,image]]:[]}))});}
         catch(error){if(error instanceof KnowledgeError && (error.status===403||error.status===404))continue;throw error;}
+      }
+      if(q.classificationChoices||q.genreIds?.length||q.tagIds?.length){
+        const [catalogue, assignments]=await Promise.all([
+          themeClassificationCatalogue(c),
+          readThemeClassifications(c,result.themes.map(t=>t.id),result.themes.map(t=>t.revision)),
+        ]);
+        for(const theme of result.themes){
+          const stored=assignments.get(classificationRef(theme.id,theme.revision));
+          if(stored)theme.classification=catalogue.normalize(stored);
+        }
+        if(q.classificationChoices)result.classifications=catalogue.choices({
+          genreIds:[...new Set(result.themes.flatMap(t=>t.classification?.genreIds??[]))],
+          tagIds:[...new Set(result.themes.flatMap(t=>t.classification?.tagIds??[]))],
+        },q.language);
+        // An unknown requested ID must never turn into an empty (unfiltered) condition.
+        const canonical=(ids:string[]|undefined,kind:"genre"|"tag")=>ids?.map(id=>catalogue.canonical(id,kind)?.id??id);
+        result.themes=result.themes.filter(theme=>matchesClassification(theme.classification,{
+          genreIds:canonical(q.genreIds,"genre"),tagIds:canonical(q.tagIds,"tag"),
+        }));
       }
       // Include optional display text in the same catalogue response, including SSR.
       // Original title/description and pins remain unchanged for authoring consumers.

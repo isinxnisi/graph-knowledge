@@ -59,3 +59,14 @@ it("公開日時の取得はページ内のテーマだけに適用できる", a
   expect(mocks.dates).toHaveBeenCalledWith([themes[1].id]);
   expect(await response.json()).toEqual({ ...catalogue, themes: [{ ...themes[1], firstPublishedAt }], total: 3, nextOffset: 2 });
 });
+
+it("passes valid genre and tag selections to the whole catalogue and returns choices on a zero-result page", async () => {
+  const classifications = { genres: [], tags: [] };
+  mocks.themes.mockResolvedValue({ themes: [], classifications });
+  const response = await request("&limit=2&genreIds=games,film-tv&tagIds=design,japan&classificationChoices=1&q=Webb");
+  expect(mocks.themes).toHaveBeenCalledWith({
+    q: "Webb", genreIds: ["games", "film-tv"], tagIds: ["design", "japan"], classificationChoices: true,
+  }, false);
+  expect(await response.json()).toEqual({ themes: [], classifications, total: 0, nextOffset: null });
+  expect((await request("&limit=2&tagIds=design,,japan")).status).toBe(400);
+});

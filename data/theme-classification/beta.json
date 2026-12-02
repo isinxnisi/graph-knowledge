@@ -1,0 +1,134 @@
+{
+  "origin": "https://graph-beta.isinxnisi.com",
+  "themes": [
+    {
+      "id": "theme:ec1d45d01b20f4425cd8c32da593d1fcac2dcc79b4d8d21e",
+      "editions": [
+        {
+          "revision": 12,
+          "fingerprint": "e009803be1c26f5f1ac77174d76d18f4aa1ccc584f04405cacea993e124a22af",
+          "classification": {
+            "genreIds": [
+              "film-tv"
+            ],
+            "tagIds": [
+              "film-technique",
+              "production-history",
+              "international-cooperation"
+            ]
+          },
+          "reason": "二人組・ワイプなどの表現と、黒澤・ルーカスらの映画製作の交流を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "theme:df8040bd38f635390870263b9f50b557e9be444f53695e06",
+      "editions": [
+        {
+          "revision": 10,
+          "fingerprint": "ef6ea72c29cf5ca7e112c37702469ac8467801d457311bb1fe3bae877f33eb3e",
+          "classification": {
+            "genreIds": [
+              "comics-animation"
+            ],
+            "tagIds": [
+              "adaptation",
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "『アトム』の一編の再構成から舞台・アニメへの展開をたどる。"
+        }
+      ]
+    },
+    {
+      "id": "theme:9de8183d5957121be1b1e9d39a3b047aa7a596a6411c9718",
+      "editions": [
+        {
+          "revision": 4,
+          "fingerprint": "f982302f4bfb2f46ed8a1863a2153dc88a029c6f6fe584856272a53298d44261",
+          "classification": null,
+          "reason": "比較用の表示確認テーマ。商品画像検証の容器であり閲覧者向けの題材として分類を付けない。"
+        }
+      ]
+    },
+    {
+      "id": "reading-20261110:webb:theme",
+      "editions": [
+        {
+          "revision": 9,
+          "fingerprint": "4eed73946c0b343ae22a9a655a18ece783089624b6ac3c7770b9016accd8ada7",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "astronomy",
+              "optics"
+            ]
+          },
+          "reason": "科学の狙いと機体を宇宙でひらく工程を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "u3:real-manga:theme",
+      "editions": [
+        {
+          "revision": 2,
+          "fingerprint": "cd4886d132b964e8284ade02ce52ba603aa187f006356eeda90aff9f427b2a29",
+          "classification": {
+            "genreIds": [
+              "comics-animation"
+            ],
+            "tagIds": [
+              "production-history",
+              "japan"
+            ]
+          },
+          "reason": "『童夢』『BILLY BAT』の制作関係と漫画家間の影響を扱う。"
+        }
+      ]
+    },
+    {
+      "id": "u3:a508eb51cfd248dd:theme",
+      "editions": [
+        {
+          "revision": 2,
+          "fingerprint": "52b5e54aadae58939e7f2b10bc75f76fdf4afc943f7639d89a222792dcacf42b",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "international-cooperation"
+            ]
+          },
+          "reason": "ロケット・観測機器の分担と打上げの協力関係を図で読む。"
+        }
+      ]
+    },
+    {
+      "id": "u3:fbaa9ee12f288cfa:theme",
+      "editions": [
+        {
+          "revision": 13,
+          "fingerprint": "ec9c00a9b0af2e7d4ac1d0e9d3146bc2296a204d1dab1de9c9e98e71a5c3def5",
+          "classification": {
+            "genreIds": [
+              "science-tech"
+            ],
+            "tagIds": [
+              "space-exploration",
+              "astronomy",
+              "optics"
+            ]
+          },
+          "reason": "副鏡・遮熱膜の展開と宇宙望遠鏡の運用を年表で読む。"
+        }
+      ]
+    }
+  ]
+}

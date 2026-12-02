@@ -44,7 +44,7 @@ CMD ["validate"]
 # API key or beta state is built into this image; Compose supplies read-only files.
 FROM ops AS knowledge-ops
 USER root
-COPY scripts/knowledge-migrate.ts scripts/knowledge-review-worker.ts scripts/knowledge-publication-worker.ts scripts/knowledge-patrol-worker.ts scripts/knowledge-collection-worker.ts scripts/knowledge-collection-reader.ts ./scripts/
+COPY scripts/knowledge-migrate.ts scripts/theme-classification-backfill.ts scripts/knowledge-review-worker.ts scripts/knowledge-publication-worker.ts scripts/knowledge-patrol-worker.ts scripts/knowledge-collection-worker.ts scripts/knowledge-collection-reader.ts ./scripts/
 COPY scripts/repair-webb-collection-publication.ts ./scripts/
 # Local launchers load this file. Production values arrive only through runtime
 # environment variables, so the compatibility file is deliberately empty.

@@ -1,3 +1,4 @@
+import { listThemeClassificationsSchema, saveThemeTagSchema, themeClassificationSchema } from "./theme-classification";
 import {themePublicationCheckSchema} from './theme-publication-check';
 import {themeStoriesSchema} from "./theme-stories";
 import {readThemeWorkGuideSchema,updateThemeWorkGuideSchema} from './theme-work-guide';
@@ -14,7 +15,7 @@ export const publishedThemeBaseSchema=z.strictObject({
  releaseId:z.string().min(1).max(600).nullable(),
 });
 export const themeReconciliationSchema=publishedThemeBaseSchema.extend({
- supersede:z.array(z.enum(['title','description','initialView','textLanguages','recordPins','timeline','stories','reading','productPins','translations'])).max(10).optional()
+ supersede:z.array(z.enum(['title','description','initialView','textLanguages','recordPins','timeline','stories','reading','productPins','translations','classification'])).max(11).optional()
   .describe('Name each public field intentionally superseded after comparing both editions. Unlisted public changes must be retained.'),
 });
 export const themeEditionViewSchema=z.enum(['working','editorial','published']);
@@ -31,6 +32,7 @@ export const publishThemeSchema=z.strictObject({
 export const themeRegistrationInputSchema=z.strictObject({
  requestId:z.uuidv4(),
  editorial:z.literal(true).optional().describe("Create an ordinary private draft eligible for explicit publish_theme. Omit for saved production commands."),
+ classification:themeClassificationSchema.optional(),
  title:knowledgeThemeContentSchema.shape.title,
  description:knowledgeThemeContentSchema.shape.description,
  textLanguages:knowledgeThemeContentSchema.shape.textLanguages,
@@ -62,6 +64,7 @@ export const themeUpdateInputSchema=z.strictObject({
  reconcilePublished:themeReconciliationSchema.optional()
   .describe('Production only. After comparing the production draft, prior public base and current release, submit the reconciled changes against the exact current release.'),
  changes:z.strictObject({
+  classification:themeClassificationSchema.optional(),
   title:knowledgeThemeContentSchema.shape.title.optional(),
   description:z.string().max(8000).optional(),
   textLanguages:knowledgeThemeContentSchema.shape.textLanguages,
@@ -123,6 +126,8 @@ export const controlThemeRetrySchema=z.strictObject({
 export type ControlThemeRetry=z.infer<typeof controlThemeRetrySchema>;
 export const themeRegistrationCommandSchema=z.discriminatedUnion('action',[
  ...productAuthoringCommandSchema.options,
+ listThemeClassificationsSchema.extend({action:z.literal('list-theme-classifications')}),
+ saveThemeTagSchema.extend({action:z.literal('save-theme-tag')}),
  themePublicationCheckSchema.extend({action:z.literal('check-theme-publication')}),
  publishThemeSchema.extend({action:z.literal('publish-theme')}),
  themeRetryStatusSchema.extend({action:z.literal('theme-retry-status')}),

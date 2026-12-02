@@ -30,6 +30,7 @@ import {knowledgeReadConfiguration} from '../knowledge-read-runtime';
 import {createWebKnowledgeImports} from '../knowledge-web-import';
 import {createThemeRegistrations} from '../knowledge-theme-registration';
 import {knowledgeCapability} from '../knowledge-deployment';
+import {findThemeClassifications,saveThemeTag} from '../theme-classification';
 import {KnowledgeError} from '../knowledge-foundation';
 import {memberRuntime} from './runtime';
 
@@ -96,6 +97,11 @@ export async function dispatchThemeRegistration(owner:string,raw:ThemeOperatorCo
   }
   if(command.action==='read-quality-guide'){const {action,...input}=command;void action;return await createThemeQualityGuides(memberRuntime().pool).read(owner,input);}
   if(command.action==='update-quality-guide'){const {action,...input}=command;void action;return await createThemeQualityGuides(memberRuntime().pool).update(owner,input);}
+  if(command.action==='list-theme-classifications')return findThemeClassifications(knowledgePool!,command.query,command.offset);
+  if(command.action==='save-theme-tag'){
+   const {names,descriptions,aliases}=command;
+   return saveThemeTag(knowledgePool!,{names,descriptions,aliases});
+  }
   if(command.action==='find-themes')return await reader!.find('theme',command.query,command.cursor);
   if(command.action==='publish-theme'){
    const {action,...input}=command;void action;

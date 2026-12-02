@@ -6,7 +6,7 @@ import {capturedThemeTranslations,freezeThemeReleases} from './knowledge-theme-p
 
 export type PublishedThemeBase={revision:number|null;releaseId:string|null};
 export type OrdinaryThemeEdit={base:PublishedThemeBase;replaceDraftRevision?:number};
-type ReconciledField='title'|'description'|'initialView'|'textLanguages'|'recordPins'|'timeline'|'stories'|'reading'|'productPins'|'translations';
+type ReconciledField='title'|'description'|'initialView'|'textLanguages'|'recordPins'|'timeline'|'stories'|'reading'|'productPins'|'translations'|'classification';
 export type ThemeEdit={ordinary:OrdinaryThemeEdit}|{reconcile:PublishedThemeBase&{supersede?:ReconciledField[]}};
 
 export function samePublishedBase(a:PublishedThemeBase,b:PublishedThemeBase){

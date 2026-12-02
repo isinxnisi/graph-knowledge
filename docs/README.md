@@ -1,3 +1,5 @@
+[テーマのジャンル・タグと検索](design/THEME_CLASSIFICATION.md)。分類台帳、制作・見直し、既存テーマの付与。
+
 [通常の本番公開手順](runbooks/PRODUCTION_RELEASE.md)。Web・Worker・migrationの計画、切替、確認と復旧。
 
 [開発PCのWSL・Docker容量管理](runbooks/DEV_STORAGE.md)。隔離ビルドの後片付け、コンパイラキャッシュの定期整理、復元可能な旧リリースのローカルコピーを扱う。

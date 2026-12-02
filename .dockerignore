@@ -79,6 +79,7 @@ migrations/*
 !migrations/knowledge-foundation/
 !migrations/knowledge-foundation/**
 !scripts/knowledge-migrate.ts
+!scripts/theme-classification-backfill.ts
 !scripts/knowledge-mission-client.ts
 !scripts/knowledge-review-worker.ts
 !scripts/knowledge-publication-worker.ts

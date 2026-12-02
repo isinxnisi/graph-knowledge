@@ -269,3 +269,42 @@ it.each(process.env.THEME_STORIES_FIXTURE_DIR?['synthetic','pluto','kurosawa']:[
  const empty={requestId:randomUUID(),target:latest.target,changes:{stories:{version:1,items:[]}},reason:'隔離試験の明示0件'};await service.submit(owner,empty);await service.recoverOne();expect((await reader.read(id)).storyEditing.effectiveItems).toEqual([]);
  expect(themeStoryEntries(old.snapshot.records,undefined).length).toBeGreaterThan(0);expect((await pool.query("SELECT (SELECT count(*) FROM member_knowledge.review_attempts)::int attempts,(SELECT count(*) FROM member_knowledge.review_jobs)::int jobs")).rows).toEqual(aiBefore);
 });
+
+it('lists and reuses bilingual classification IDs, saves a draft, preserves omission and accepts explicit clearing',async()=>{
+ const {findThemeClassifications,saveThemeTag}=await import('../lib/server/theme-classification');
+ const {publishOrdinaryTheme}=await import('../lib/server/knowledge-theme-operator-publication');
+ const {createKnowledgePublicationService}=await import('../lib/server/knowledge-publication');
+ const reader=createThemeAuthoringReader(knowledge,'https://plunode.net');
+ const catalogue=await findThemeClassifications(knowledge,'RPG');
+ expect(catalogue.tags).toEqual([expect.objectContaining({id:'role-playing-games',names:{ja:'ロールプレイングゲーム',en:'Role-playing games'}})]);
+ const tag={names:{ja:'共同制作',en:'Collaboration'},descriptions:{ja:'共同で制作する。',en:'Making a work together.'}};
+ const added=await saveThemeTag(knowledge,tag);
+ expect(added.reused).toBe(false);
+ expect(await saveThemeTag(knowledge,{...tag,names:{...tag.names,en:'ＣＯＬＬＡＢＯＲＡＴＩＯＮ'}})).toMatchObject({reused:true,term:{id:added.term.id}});
+ const selection={genreIds:['games','science-tech'],tagIds:[added.term.id]};
+ const v={...input(),editorial:true,classification:selection};
+ await service.submit(owner,v);await service.recoverOne();
+ const t=(await service.status(owner,v.requestId)).theme!;
+ const draft=await reader.read(t.id,undefined,'editorial');
+ expect(draft.classification).toEqual(selection);
+ expect(draft.classificationTerms[0].names).toEqual({ja:'ゲーム',en:'Games'});
+ // An unauthorised read must not return the draft or its new tag.
+ const publication=createKnowledgePublicationService(knowledge,{} as never);
+ const privateList=await publication.themes({classificationChoices:true});
+ expect(privateList.classifications?.tags).toEqual([]);
+ const candidate=draft.publicationCandidate!;
+ await publishOrdinaryTheme(pool,knowledge,owner,{...candidate,requestId:randomUUID(),reason:'隔離確認'},id=>service.authorize(id));
+ const before=await publication.themes({classificationChoices:true,genreIds:['games'],tagIds:[added.term.id]});
+ expect(before.themes).toHaveLength(1);
+ const next={...edit(t),editorial:{base:(await reader.read(t.id,undefined,'editorial')).edition!.published}};
+ await service.submit(owner,next);await service.recoverOne();
+ const saved=await reader.read(t.id,undefined,'editorial');
+ expect(saved.classification).toEqual(selection);
+ const clear={...edit(saved.theme,{classification:{genreIds:[],tagIds:[]}}),editorial:next.editorial};
+ await service.submit(owner,clear);await service.recoverOne();
+ const cleared=await reader.read(t.id,undefined,'editorial');
+ expect(cleared.classification).toEqual({genreIds:[],tagIds:[]});
+ expect(cleared.theme.content).toEqual(saved.theme.content);
+ expect((await reader.read(t.id,undefined,'published')).classification).toEqual(selection);
+ expect((await publication.themes({classificationChoices:true,genreIds:['games']})).themes[0].publishedAt).toBe(before.themes[0].publishedAt);
+});
