@@ -12,8 +12,11 @@ if ($Mode -eq 'Run') {
     $config = Get-Content -Raw -LiteralPath $configFile | ConvertFrom-Json
     # Keep a single bounded run log, including the non-blocking lock result.
     $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
-    & $wsl --distribution $config.distribution --cd $config.repository --exec /usr/bin/python3 -B scripts/dev_build_cache.py --apply *> (Join-Path $folder 'last-run.log')
-    exit $LASTEXITCODE
+    $log = Join-Path $folder 'last-run.log'
+    & $wsl --distribution $config.distribution --cd $config.repository --exec /usr/bin/python3 -B scripts/dev_build_cache.py --apply *> $log
+    $code = $LASTEXITCODE
+    if ($code -eq 0 -and (Get-Content -Raw -LiteralPath $log | ConvertFrom-Json).status -eq 'busy') { exit 75 }
+    exit $code
 }
 
 $current = Get-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue
@@ -37,7 +40,7 @@ if ($Mode -eq 'Install') {
     $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '13:15'
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1) -RestartCount 4 -RestartInterval (New-TimeSpan -Minutes 30)
     if ($current) {
         $settings.Enabled = $current.Settings.Enabled
         Set-ScheduledTask -TaskPath '\' -TaskName $name -Action $action -Trigger $trigger -Settings $settings | Out-Null

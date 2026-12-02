@@ -4,7 +4,16 @@
 
 ## 容量レポートを開く
 
-Windowsのスタートメニューで **Plunode Storage Monitor** を開く。上段にCドライブの空き、Ubuntu・Dockerの使用量を表示する。Ubuntuの内訳は領域全体を大きい順に並べ、各項目から上位の子ディレクトリを展開できる。Cドライブの空きと2本のVHDXは、11月10日の圧縮直後の実測と比較できる。個別のキャッシュや整理候補は下段にある。[圧縮直後の実測](../verification/DEV_STORAGE_COMPACTION_20261110.md#手動圧縮後の復帰完了2014-jst確認)
+Windowsのスタートメニューで **Plunode Storage Monitor** を開く。このPCの操作画面 `http://127.0.0.1:8786/` に、Cドライブの現在の空きと100 GB（100,000,000,000 bytes）までの不足を表示する。下のUbuntuの内訳は領域全体を大きい順に並べ、各項目から上位の子ディレクトリを展開できる。Cドライブの空きと2本のVHDXは、11月10日の圧縮直後の実測と比較できる。[圧縮直後の実測](../verification/DEV_STORAGE_COMPACTION_20261110.md#手動圧縮後の復帰完了2014-jst確認)
+
+| 操作 | 実行内容 |
+| --- | --- |
+| 今すぐキャッシュを整理 | Windowsの既定領域にあるnpm・pipのキャッシュと、既存スクリプトが識別したUbuntuのNext.jsキャッシュを整理する。Cの処理前後の実測とUbuntu内の回収量を別に表示する。 |
+| AIに整理を依頼 | WSLのCodex CLIを開き、最新レポート・対象範囲・復元先の確認を指示する。最初は読み取りで調査し、具体的な削除対象をCodexで確認・承認してから整理する。 |
+| 再計測 | 日次タスクと同じ計測を実行し、最新値と内訳を更新する。 |
+| Windows のストレージ設定 | Windows側から直接減らせる一時ファイルなどを確認する画面を開く。 |
+
+機械整理でCドライブに直ちに戻る分は、Windowsで実際に片づいたキャッシュの量に依存する。大きく回収する場合は、AIの調査結果をもとにWSL・Docker内を整理し、停止時間を確保して圧縮前後を測る。操作画面は同じPCのループバックで起動し、操作がない状態が30分続くと終了する。再開はスタートメニューから行う。日次計測は別タスクで動く。[npmのキャッシュ](https://docs.npmjs.com/cli/v10/commands/npm-cache/) ／ [pipのキャッシュ](https://pip.pypa.io/en/stable/cli/pip_cache/)
 
 `Plunode-DevStorageReport` がWindowsのログオン中に毎日12:45に計測する。空き30 GiB未満で「注意」、15 GiB未満で「要確認」。日次の比較元は前日以前の直近記録で、日別JSONを最大30日分保存する。出力先は `%LOCALAPPDATA%\Plunode\dev-storage\monitor\latest.html`。Windows内でブラウザが直接開く。WSL停止中はCドライブなどWindows側を計測し、Ubuntuの内訳は稼働中に取得する。
 
@@ -35,8 +44,8 @@ docker --context desktop-linux system df
 ## 生成物の保管と整理
 
 - 隔離ビルドは終了時に一時ディレクトリを片付ける。引き継ぐ実行では、固定SHA、結果とログ、必要な比較資料を残す。稼働中のビルド、直前の復帰版、未受入の候補は、その操作が終わるまで保持する。
-- 配備時は封印したステージを保管する。配送用のtarが要る場合は一時ファイルとして作り、転送先の封印照合後に片付ける。DBダンプ・復旧手順・固有の証跡は、それぞれの保持方針に従う。
-- Windowsのタスク `Plunode-DevBuildCache` は日曜13:15（PCのローカル時刻）に実行する。Plunodeのビルドと識別できる退避先に限り、3日以上使っていないwebpack・Turbopackのキャッシュを点検する。共通ロックが使用中の場合はスキップする。結果は `%LOCALAPPDATA%\Plunode\dev-storage\last-run.log`、次回予定はタスクスケジューラで確認できる。インストールはリポジトリから次を実行する。
+- 配備時は封印したステージを保管する。イメージの梱包と照合は一時領域で完了させ、確認後に復元用アーカイブを確定する。配送用のtarは通常フローの終了時に片づける。DBダンプ・復旧手順・固有の証跡は、それぞれの保持方針に従う。
+- Windowsのタスク `Plunode-DevBuildCache` は日曜13:15（PCのローカル時刻）に実行する。Plunodeのビルドと識別できる退避先に限り、3日以上使っていないwebpack・Turbopackのキャッシュを点検する。共通ロックが使用中の場合は30分間隔で最大4回再試行する。結果は `%LOCALAPPDATA%\Plunode\dev-storage\last-run.log`、次回予定はタスクスケジューラで確認できる。インストールはリポジトリから次を実行する。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-build-cache-task.ps1 -Mode Install

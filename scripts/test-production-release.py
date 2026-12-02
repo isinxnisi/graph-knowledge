@@ -44,6 +44,33 @@ def fixture_baseline(source):
 
 
 class PlanTest(unittest.TestCase):
+    def test_only_verified_image_bundle_is_kept(self):
+        tag = 'fixture:test'
+        config = b'{}'
+
+        def mock_save(args, **kwargs):
+            with tarfile.open(args[3], 'x') as raw:
+                files = {'manifest.json': json.dumps([{'RepoTags': [tag], 'Config': 'config.json', 'Layers': []}]).encode(),
+                         'config.json': config}
+                for name, contents in files.items():
+                    entry = tarfile.TarInfo(name)
+                    entry.size = len(contents)
+                    raw.addfile(entry, io.BytesIO(contents))
+
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory)
+            with patch('production_release_bundle.subprocess.run', side_effect=mock_save):
+                with self.assertRaises(KeyError):
+                    pack_images(stage, {'web': tag}, SOURCE)
+                self.assertEqual(list(stage.iterdir()), [])
+                config = json.dumps({'os': 'linux', 'architecture': 'amd64', 'rootfs': {'diff_ids': []},
+                                     'config': {'Labels': {'org.opencontainers.image.revision': SOURCE}}}).encode()
+                images, identities = pack_images(stage, {'web': tag}, SOURCE)
+                self.assertEqual(images['web']['imageId'], identities['web']['configId'])
+                self.assertEqual(list(stage.iterdir()), [stage / 'images.tar.gz'])
+                with self.assertRaises(FileExistsError):
+                    pack_images(stage, {'web': tag}, SOURCE)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

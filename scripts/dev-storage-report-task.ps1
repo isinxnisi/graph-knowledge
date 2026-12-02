@@ -11,7 +11,9 @@ $configPath = Join-Path $folder 'location.json'
 $reportPath = Join-Path $folder 'latest.html'
 
 if ($Mode -eq 'Open') {
-    Invoke-Item -LiteralPath $reportPath
+    $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
+    $pythonw = Join-Path (Split-Path $config.python) 'pythonw.exe'
+    Start-Process -FilePath $pythonw -ArgumentList ('-B "' + (Join-Path $folder 'dev_storage_actions.py') + '" --folder "' + $folder + '"') -WorkingDirectory $folder -WindowStyle Hidden
     return
 }
 
@@ -20,7 +22,7 @@ if ($Mode -eq 'Run') {
     try {
         $runLock = [IO.File]::Open((Join-Path $folder 'report.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
     } catch [IO.IOException] {
-        if (($_.Exception.HResult -band 0xFFFF) -eq 32) { exit 0 }
+        if (($_.Exception.HResult -band 0xFFFF) -eq 32) { exit 75 }
         throw
     }
     try {
@@ -36,17 +38,21 @@ if ($Mode -eq 'Install') {
     }
     if ($Repository.Split('/') -contains '..') { throw 'Expected an absolute WSL project directory.' }
     $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+    $pythonw = Join-Path (Split-Path $python) 'pythonw.exe'
     & $python -c 'import sys; sys.exit(sys.version_info < (3, 9))'
     if ($LASTEXITCODE -ne 0) { throw 'Windows Python 3.9 or later is required.' }
+    if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) { throw 'The Windows Python launcher could not be found.' }
     & wsl.exe -d $Distribution --cd $Repository --exec /usr/bin/test -f scripts/dev_storage_report.py
     if ($LASTEXITCODE -ne 0) { throw 'The WSL storage probe could not be found.' }
 
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $folder 'runner.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_report.py') -Destination $folder -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'dev_storage_actions.py') -Destination $folder -Force
     $launcher = Join-Path $folder 'launcher.wsf'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'work-status-launcher.wsf') -Destination $launcher -Force
-    @{python=$python; distribution=$Distribution; repository=$Repository} | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+    $codex = & wsl.exe -d $Distribution --cd $Repository --exec /bin/bash -lc 'command -v codex' | Where-Object { $_ -match '^/[A-Za-z0-9_./-]+$' } | Select-Object -Last 1
+    @{python=$python; distribution=$Distribution; repository=$Repository; codex=$codex} | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
     $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument ('//B //NoLogo "' + $launcher + '"') -WorkingDirectory $folder
     $trigger = New-ScheduledTaskTrigger -Daily -At '12:45'
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -60,7 +66,8 @@ if ($Mode -eq 'Install') {
     }
     $shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Plunode Storage Monitor.lnk'
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
-    $shortcut.TargetPath = $reportPath
+    $shortcut.TargetPath = $pythonw
+    $shortcut.Arguments = '-B "' + (Join-Path $folder 'dev_storage_actions.py') + '" --folder "' + $folder + '"'
     $shortcut.WorkingDirectory = $folder
     $shortcut.Save()
     $current = Get-ScheduledTask -TaskPath '\' -TaskName $name

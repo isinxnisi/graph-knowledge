@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
@@ -18,11 +19,14 @@ def command(args, **kwargs):
 
 def pack_images(stage, tags, source):
     archive = stage / 'images.tar.gz'
+    if os.path.lexists(archive):
+        raise FileExistsError(archive)
     with tempfile.TemporaryDirectory(dir=stage) as directory:
-        layout = Path(directory)
+        scratch = Path(directory)
+        layout = scratch / 'layout'
         blobs = layout / 'blobs/sha256'
         blobs.mkdir(parents=True)
-        raw = layout / 'docker.tar'
+        raw = scratch / 'docker.tar'
         subprocess.run(['docker', 'save', '-o', str(raw), *tags.values()], check=True)
 
         def blob(stream, media_type):
@@ -62,11 +66,13 @@ def pack_images(stage, tags, source):
         (layout / 'index.json').write_text(json.dumps({'schemaVersion': 2, 'manifests': indexes}))
         (layout / 'manifest.json').write_text(json.dumps(legacy))
         raw.unlink()
-        with tarfile.open(archive, 'x:gz', compresslevel=1) as out:
+        candidate = scratch / 'images.tar.gz'
+        with tarfile.open(candidate, 'x:gz', compresslevel=1) as out:
             for file in sorted(layout.rglob('*')):
                 if file.is_file():
                     out.add(file, arcname=file.relative_to(layout), recursive=False)
-    identities = archive_identities(archive, {'sourceCommit': source, **images})
+        identities = archive_identities(candidate, {'sourceCommit': source, **images})
+        os.link(candidate, archive)
     return images, identities
 
 

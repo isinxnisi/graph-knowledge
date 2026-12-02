@@ -15,6 +15,7 @@ import time
 
 
 GIB = 1024 ** 3
+GOAL_BYTES = 100_000_000_000
 WATCH_GIB = 30
 LOW_GIB = 15
 HISTORY_DAYS = 30
@@ -283,6 +284,10 @@ def gib(size):
     return f"{size / GIB:,.1f} GiB" if size is not None else "未計測"
 
 
+def gb(size):
+    return f"{size / 1_000_000_000:,.1f} GB"
+
+
 def difference(size, prior):
     if size is None or prior is None:
         return "—"
@@ -472,6 +477,10 @@ header{{display:flex;align-items:baseline;justify-content:space-between;gap:.3re
 .primary{{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:start;gap:.65rem}}
 section,.panel{{background:#fff;border:1px solid #d4dde4;border-radius:.3rem;padding:.5rem .65rem;min-width:0}}
 .panel{{margin-top:.4rem}} .panel>summary{{font-weight:650}} .panel[open]>summary{{margin-bottom:.4rem}}
+.storage-controls{{margin-bottom:.55rem}} .action-buttons{{display:flex;flex-wrap:wrap;gap:.35rem}}
+.action-buttons button{{font:inherit;color:#152b3a;background:#eef3f7;border:1px solid #bacad6;border-radius:.25rem;padding:.32rem .65rem;cursor:pointer}}
+.action-buttons form:first-child button{{color:#fff;background:#225878;border-color:#225878}}
+.action-buttons button:disabled{{opacity:.58;cursor:wait}}
 .scroller{{overflow:auto}} table{{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}}
 th,td{{border-bottom:1px solid #e3e9ee;padding:.22rem .38rem;vertical-align:top}}
 thead th{{background:#eaf0f4;white-space:nowrap}} tbody th{{font-weight:500}}
@@ -485,6 +494,7 @@ summary{{cursor:pointer}} summary:hover{{text-decoration:underline}} ul{{padding
 <span>C ドライブの空き <strong>{gib(free)}</strong> / {gib(windows['total'])} <span class=alert>{level}</span></span>
 <span>{escape(report['distribution'])} 内 <strong>{gib(wsl.get('used'))}</strong></span>
 </div>
+<div id="storage-actions"></div>
 <div class=primary>
 <section><h2>{escape(report['distribution'])} の使用量の内訳</h2>{groups}</section>
 <section><h2>C ドライブの空きと仮想ディスクの増減</h2>{compaction_history(report)}

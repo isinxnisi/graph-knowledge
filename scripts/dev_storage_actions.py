@@ -1,0 +1,280 @@
+"""Local, operator-triggered controls for the Windows storage report."""
+
+import argparse
+from datetime import datetime
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import stat
+import subprocess
+from threading import Lock, Thread
+import time
+from urllib.parse import parse_qs
+from urllib.request import urlopen
+import webbrowser
+
+from dev_storage_report import DATE_FILE, GOAL_BYTES, atomic_text, command, gb, gib, running_wsl
+
+
+PORT = 8786
+TITLE = "Plunode Storage Monitor"
+CONTROL_MARKER = '<div id="storage-actions"></div>'
+AI_INSTRUCTIONS = """この開発PCの空き容量を100 GBに近づける整理を手伝ってください。
+Windowsの容量レポートは {report} です。リポジトリの docs/runbooks/DEV_STORAGE.md と最新計測を読み、
+/tmp、プロジェクトとユーザーの .local、backups、worktree、Dockerの順に大きい候補を照合してください。
+最初は読み取りだけで、対象の正確なパスまたはイメージID、見込み容量、現行参照、復元先、保持理由を示してください。
+原本、唯一の復旧コピー、未受入の作業、稼働中または停止中コンテナのデータは保護してください。
+ユーザーが具体的な削除対象を承認してから、プロジェクトの排他手順と既存の検証ツールで再照合し、承認した対象を整理してください。
+WSL/Dockerの停止やVHDX圧縮は作業中のサービスに影響するので、別に停止時間を確認してください。
+Linux・Docker内の回収量とWindowsのCドライブの空きの実測差をそれぞれ報告してください。"""
+
+
+def wsl_executable():
+    return str(Path(os.environ["SystemRoot"]) / "System32" / "wsl.exe")
+
+
+def wsl_args(config):
+    return [wsl_executable(), "-d", config["distribution"], "--cd", config["repository"], "--exec"]
+
+
+def local_cache(path):
+    if not path.is_dir() or path.resolve() != path:
+        return False
+
+    def unreadable(error):
+        raise error
+
+    for directory, children, files in os.walk(path, onerror=unreadable):
+        if any((Path(directory) / name).lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+               for name in (*children, *files)):
+            return False
+    return True
+
+
+def package_cache_commands(data, python):
+    pip = data / "pip" / "Cache"
+    yield "Windows pip", pip, [python, "-m", "pip", "--isolated", "--cache-dir", str(pip), "cache", "purge"]
+    node = shutil.which("node.exe")
+    npm = Path(node).parent / "node_modules" / "npm" / "bin" / "npm-cli.js" if node else None
+    if npm and npm.is_file():
+        cache = data / "npm-cache"
+        yield "Windows npm", cache, [node, str(npm), "cache", "clean", "--force", "--cache", str(cache)]
+
+
+def clean_caches(config):
+    before = shutil.disk_usage("C:\\").free
+    outcomes = []
+    for label, path, args in package_cache_commands(Path(os.environ["LOCALAPPDATA"]), config["python"]):
+        try:
+            if not local_cache(path):
+                outcomes.append(f"{label} — 対象なし、または参照先のため保留")
+                continue
+            result = command(args, 60)
+            outcomes.append(f"{label} — {'完了' if result.returncode == 0 else f'失敗（終了値 {result.returncode}）'}")
+        except (OSError, subprocess.SubprocessError) as error:
+            outcomes.append(f"{label} — {error}")
+
+    try:
+        if config["distribution"].casefold() not in running_wsl(wsl_executable()):
+            outcomes.append("Ubuntu — WSL 停止中")
+        else:
+            result = command([*wsl_args(config), "/usr/bin/python3", "-B", "scripts/dev_build_cache.py", "--apply"], 75)
+            if result.returncode:
+                raise ValueError(f"整理が終了値 {result.returncode} で停止")
+            cache = json.loads(result.stdout)
+            if cache["status"] == "busy":
+                outcomes.append("Ubuntu — 開発の共通ロック使用中。空いてから再実行できます")
+            else:
+                outcomes.append(f"Ubuntu 内のキャッシュ回収 {gib(cache['removedBytes'])}")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        outcomes.append(f"Ubuntu — {error}")
+    after = shutil.disk_usage("C:\\").free
+    outcomes.insert(0, f"C ドライブの実測 {gb(before)} → {gb(after)}（{(after - before) / 1e9:+.2f} GB）")
+    return outcomes
+
+
+def ai_command(config, report):
+    linux_report = f"/mnt/{report.drive[0].lower()}/" + "/".join(report.parts[1:])
+    return [*wsl_args(config), config["codex"], "--sandbox", "read-only", "--ask-for-approval", "on-request",
+            AI_INSTRUCTIONS.format(report=linux_report)]
+
+
+def valid_request(headers, host, token, submitted):
+    return (headers.get("Host") == host and headers.get("Origin") == f"http://{host}"
+            and secrets.compare_digest(submitted.encode("utf-8"), token.encode("utf-8")))
+
+
+def last_cache_measurements(folder):
+    latest = max((path for path in folder.glob("*.json") if DATE_FILE.fullmatch(path.name)), default=None)
+    if latest is None:
+        return "容量の計測前です。"
+    try:
+        report = json.loads(latest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "前回の容量を読み込めませんでした。"
+    windows = report.get("windowsGroups", {})
+    package_sizes = [windows[label]["bytes"] for label in ("npm キャッシュ", "pip キャッシュ")
+                     if label in windows and not windows[label].get("partial")]
+    package_total = gb(sum(package_sizes)) if package_sizes else "未計測"
+    wsl = report.get("wsl", {}).get("compiler") or {}
+    return f"直近の容量　Windows のパッケージキャッシュ {package_total} ／ Ubuntu の整理候補 {gib(wsl.get('bytes'))}"
+
+
+class StorageApp(ThreadingHTTPServer):
+    def __init__(self, address, config, folder):
+        super().__init__(address, StorageHandler)
+        self.config = config
+        self.folder = folder
+        self.token = secrets.token_urlsafe(32)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.lock = Lock()
+        self.activity = time.monotonic()
+        self.pending = ""
+        self.ai_process = None
+
+    def run_action(self, action):
+        try:
+            if action == "cleanup":
+                result = clean_caches(self.config)
+            elif action == "refresh":
+                powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+                finished = command([str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                    str(self.folder / "runner.ps1"), "-Mode", "Run"], 620)
+                messages = {0: "容量レポートを更新しました", 75: "別の計測が進行中です。しばらくして画面を再読み込みしてください"}
+                result = [messages.get(finished.returncode, "計測に失敗しました。日次タスクのログを確認してください")]
+            elif action == "ai":
+                if not self.config.get("codex"):
+                    raise ValueError("WSL で Codex CLI が見つかりませんでした。設置手順の再実行が必要です")
+                if self.ai_process is None or self.ai_process.poll() is not None:
+                    self.ai_process = subprocess.Popen(ai_command(self.config, self.folder / "latest.html"),
+                                                       creationflags=subprocess.CREATE_NEW_CONSOLE)
+                result = ["Codex を開きました。調査結果と削除対象の確認は Codex のウィンドウに表示します"]
+            else:
+                os.startfile("ms-settings:storagesense")
+                result = ["Windows のストレージ設定を開きました"]
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            result = [f"操作を完了できませんでした — {error}"]
+        try:
+            atomic_text(self.folder / "last-action.json", json.dumps({"at": datetime.now().strftime("%Y/%m/%d %H:%M"),
+                                                                       "result": result}, ensure_ascii=False))
+        finally:
+            with self.lock:
+                self.pending = ""
+
+    def controls(self):
+        labels = {"cleanup": "キャッシュ整理", "ai": "AIへの依頼", "refresh": "再計測", "windows": "Windows の設定"}
+        with self.lock:
+            active = self.pending
+        disabled = " disabled" if active else ""
+        def button(action, label):
+            return (f'<form action="/{action}" method="post"><input type="hidden" name="token" value="{self.token}">'
+                    f'<button type="submit"{disabled}>{label}</button></form>')
+        try:
+            previous = json.loads((self.folder / "last-action.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            previous = None
+        status = f"<p role=status>{labels[active]}を実行中…</p>" if active else ""
+        if previous and not active:
+            status = (f"<small>{escape(previous['at'])} の操作結果</small><ul>"
+                      + "".join(f"<li>{escape(item)}</li>" for item in previous["result"]) + "</ul>")
+        free = shutil.disk_usage("C:\\").free
+        shortfall = f"あと {gb(GOAL_BYTES - free)}" if free < GOAL_BYTES else "達成"
+        buttons = (button("cleanup", "今すぐキャッシュを整理") + button("ai", "AIに整理を依頼")
+                   + button("refresh", "再計測") + button("windows", "Windows のストレージ設定"))
+        return f"""<section class=storage-controls><h2>空き容量を確保する</h2>
+<p>C ドライブの空き <strong>{gb(free)}</strong> ／ 目標 100 GB ／ {shortfall}</p>
+<div class=action-buttons>{buttons}</div>
+<p class=muted>機械整理の対象は Windows の npm・pip と Ubuntu の検証済み Next.js キャッシュです。
+AIへの依頼は Codex を開き、確認した削除候補をその場で承認できます。<br>{last_cache_measurements(self.folder)}</p>{status}
+<details><summary>増加を防ぐ対策と C ドライブへの回収</summary>
+<ul><li>毎週日曜に古い Next.js キャッシュを整理します。作業ロックで止まった回は再試行します。</li>
+<li>通常の配備では、隔離ビルドと配送用tarを作業後に片づけ、照合済みの復旧資材を残します。</li>
+<li>大きく回収するときは Ubuntu・Docker 内を整理し、保守時間を確保します。稼働コンテナを記録し、Codexを閉じて独立したWindows管理者端末で停止・圧縮し、復帰後に再計測します。</li></ul></details></section>"""
+
+
+class StorageHandler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.server.host or self.path != "/":
+            self.send_error(404)
+            return
+        self.server.activity = time.monotonic()
+        try:
+            page = (self.server.folder / "latest.html").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            page = f'<html lang="ja"><meta charset="utf-8"><title>{TITLE}</title><main>{CONTROL_MARKER}<p>再計測で内訳を作成できます。</p></main></html>'
+        if CONTROL_MARKER not in page:
+            page = page.replace("<body><main>", f"<body><main>{CONTROL_MARKER}", 1)
+        page = page.replace(CONTROL_MARKER, self.server.controls(), 1)
+        if self.server.pending:
+            page = page.replace("<title>", '<meta http-equiv="refresh" content="3"><title>', 1)
+        data = page.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Plunode-Storage", "1")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        action = self.path.removeprefix("/")
+        if action not in {"cleanup", "refresh", "ai", "windows"}:
+            self.send_error(404)
+            return
+        self.connection.settimeout(5)
+        length = self.headers.get("Content-Length", "0")
+        if (self.headers.get("Content-Type") != "application/x-www-form-urlencoded" or not length.isdecimal()
+                or len(length) > 4 or not 1 <= int(length) <= 1024):
+            self.send_error(400)
+            return
+        body = parse_qs(self.rfile.read(int(length)).decode("utf-8", errors="replace"))
+        if not valid_request(self.headers, self.server.host, self.server.token, body.get("token", [""])[0]):
+            self.send_error(403)
+            return
+        with self.server.lock:
+            if self.server.pending:
+                self.send_error(409)
+                return
+            self.server.activity = time.monotonic()
+            self.server.pending = action
+        Thread(target=self.server.run_action, args=(action,), daemon=True).start()
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--folder", required=True, type=Path)
+    parser.add_argument("--no-open", action="store_true")
+    args = parser.parse_args()
+    configuration = json.loads((args.folder / "location.json").read_text(encoding="utf-8-sig"))
+    address = ("127.0.0.1", PORT)
+    url = f"http://{address[0]}:{address[1]}/"
+    try:
+        server = StorageApp(address, configuration, args.folder)
+    except OSError:
+        with urlopen(url, timeout=5) as response:
+            if response.headers.get("X-Plunode-Storage") != "1":
+                raise ValueError("The loopback port is occupied by another application")
+        if not args.no_open:
+            webbrowser.open(url)
+        return
+    with server:
+        server.timeout = 2
+        if not args.no_open:
+            webbrowser.open(url)
+        while server.pending or time.monotonic() - server.activity < 30 * 60:
+            server.handle_request()
+
+
+if __name__ == "__main__":
+    main()
