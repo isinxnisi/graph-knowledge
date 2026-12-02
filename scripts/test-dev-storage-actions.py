@@ -91,9 +91,12 @@ class StorageActionTest(unittest.TestCase):
         self.assertIn('"number": 3', args[-1])
         self.assertIn("id が current", args[-1])
         self.assertIn("この項目だけ照合", args[-1])
-        self.assertIn("承認された対象だけ", args[-1])
+        self.assertLess(args[-1].index("入力を待たず"), args[-1].index("一度だけ確認"))
+        self.assertIn("一覧を示した後の「整理お願いします」", args[-1])
+        self.assertIn("照合結果が変わったものは保留", args[-1])
         self.assertEqual(protected[-2], "never")
         self.assertIn("読み取りに限定", protected[-1])
+        self.assertNotIn("一度だけ確認", protected[-1])
         self.assertIn("未採用・過去版", protected[-1])
 
     def test_continuation_opens_one_console_until_the_session_exits(self):
@@ -120,7 +123,7 @@ class StorageActionTest(unittest.TestCase):
     def test_mixed_selection_can_open_all_read_only_or_only_eligible_for_approval(self):
         with TemporaryDirectory() as directory, StorageApp(("127.0.0.1", 0), {}, Path(directory)) as app:
             review = {"id": "current", "answer": {"candidates": [ANSWER["candidates"][0], STUDIO, TEMP]}}
-            choice = review_choice({"plan": ["current"], "candidate": ["2", "0", "1", "2"]}, review)
+            choice = review_choice({"plan": ["current"]}, review, all_when_empty=True)
             with patch("dev_storage_actions.wsl_args", return_value=[]), \
                  patch("dev_storage_actions.wsl_file", side_effect=str), \
                  patch("dev_storage_actions.resolve_codex", return_value="fixture-codex"), \
@@ -160,6 +163,11 @@ class StorageActionTest(unittest.TestCase):
                                             "selectedCandidates": [ANSWER["candidates"][0], TEMP]})
                 app.run_action("ai-revise", review_choice({"plan": ["current"]}, review))
                 self.assertEqual(run.call_args.kwargs["revision"]["selectedCandidates"], [])
+
+    def test_terminal_default_scope_accepts_explicit_subset(self):
+        review = {"id": "current", "answer": {"candidates": [ANSWER["candidates"][0], STUDIO, TEMP]}}
+        choice = review_choice({"plan": ["current"], "candidate": ["2", "0", "2"]}, review, all_when_empty=True)
+        self.assertEqual(list(choice["selectedCandidates"].items()), [(0, ANSWER["candidates"][0]), (2, TEMP)])
 
     def test_first_click_uses_last_measurement_without_opening_a_console(self):
         with TemporaryDirectory() as directory:

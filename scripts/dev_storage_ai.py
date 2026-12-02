@@ -137,7 +137,7 @@ def render_review(review, studio_measurement=None, *, selectable=False):
             title = f'<label><input type="checkbox" name="candidate" value="{index}"> {title}</label>'
         rows.append(f"<li>{title} ／ {escape(size)}"
                     f"<br>根拠　{escape(row['evidence'])}<br>次の操作　{escape(next_step)}</li>")
-    guidance = '<p class="muted">相談したい項目を1件または複数選べます。選ばずに再調査すると案全体を見直します。</p>' if selectable and rows else ""
+    guidance = '<p class="muted">選択なしで全候補を確認します。絞る場合は確認したい項目にチェックを入れてください。</p>' if selectable and rows else ""
     listing = f"<ol style='overflow-wrap:anywhere;padding-left:1.5em'>{''.join(rows)}</ol>" if rows else "<p>確認できた整理候補はありません。</p>"
     return (f"<h3>AIの整理案</h3><p class=muted>調査 {escape(review['at'])} ／ 計測 {escape(review['measuredAt'])}</p>"
             f"<p>{escape(answer['summary'])}</p>{guidance}{listing}")
