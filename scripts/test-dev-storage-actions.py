@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from dev_storage_ai import REVIEW_FILE, load_review, render_review, run_review
+from dev_storage_ai import OVERVIEW_FILE, REVIEW_FILE, load_review, render_review, run_review
 from dev_storage_actions import StorageApp, ai_command, clean_caches, resolve_codex, review_choice
 
 
@@ -187,6 +187,9 @@ class StorageActionTest(unittest.TestCase):
     def test_background_review_passes_measurement_persists_answer_and_escapes_html(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
+            def report(date, size):
+                return {"at": date, "wsl": {"inventory": {"groups": [{"path": "/.worktrees", "bytes": size}]}},
+                        "dockerRepositories": {"example": {"uniqueBytes": size}}}
 
             def codex(args, **options):
                 self.assertEqual(args[:8], ["fixture-codex", "--ask-for-approval", "never", "exec", "--sandbox",
@@ -194,15 +197,24 @@ class StorageActionTest(unittest.TestCase):
                 data = json.loads(options["input"])
                 self.assertEqual(data["currentCFreeBytes"], 8)
                 self.assertNotIn("secret", data["report"])
+                growth = data["measurementComparison"][0]["growth"]
+                self.assertEqual(growth["ubuntuPaths"], [{"target": "/.worktrees", "bytes": 7, "deltaBytes": 5}])
+                self.assertEqual(growth["dockerRepositories"], [{"target": "example", "bytes": 7, "deltaBytes": 5}])
                 output = Path(args[args.index("--output-last-message") + 1])
                 output.write_text(json.dumps(ANSWER, ensure_ascii=False), encoding="utf-8")
                 return CompletedProcess(args, 0)
 
-            with patch("dev_storage_ai.wsl_file", side_effect=str), patch("dev_storage_ai.subprocess.run", side_effect=codex):
-                result = run_review(["fixture-codex"], folder, {"at": "2026-12-03", "secret": "out of scope"}, 8, 10, [])
-            self.assertEqual(load_review(folder), result)
+            (folder / "2026-12-02.json").write_text(json.dumps(report("2026-12-02", 2)), encoding="utf-8")
+            current = {**report("2026-12-03", 7), "secret": "out of scope"}
+            with patch("dev_storage_ai.wsl_file", side_effect=str), patch("dev_storage_ai.subprocess.run", side_effect=codex) as run:
+                result = run_review(["fixture-codex"], folder, current, 8, 10, [])
+                narrow = run_review(["fixture-codex"], folder, current, 8, 10, [],
+                                    revision={"selectedCandidates": [TEMP], "excludeStudio": False})
+            self.assertEqual(json.loads(run.call_args.kwargs["input"])["previousOverview"], result)
+            self.assertEqual(load_review(folder, OVERVIEW_FILE), result)
+            self.assertEqual(load_review(folder), narrow)
             self.assertIn("/fixture/&lt;old&gt;.tar", render_review(result))
-            self.assertEqual([p.name for p in folder.iterdir()], [REVIEW_FILE])
+            self.assertEqual({p.name for p in folder.iterdir()}, {REVIEW_FILE, OVERVIEW_FILE, "2026-12-02.json"})
 
     def test_previous_studio_advice_is_shown_with_current_protection_and_cache_size(self):
         answer = {"summary": "整理案", "candidates": [STUDIO]}
