@@ -23,6 +23,8 @@ from dev_storage_report import DATE_FILE, GOAL_BYTES, atomic_text, command, gb, 
 PORT = 8786
 TITLE = "Plunode Storage Monitor"
 CONTROL_MARKER = '<div id="storage-actions"></div>'
+ACTION_LABELS = {"cleanup": "キャッシュ整理", "ai": "AIへの依頼", "refresh": "再計測", "windows": "Windows の設定",
+                 "scan-deliveries": "配備用tarの照合", "remove-deliveries": "照合済みtarの整理"}
 AI_INSTRUCTIONS = """この開発PCの空き容量を100 GBに近づける整理を手伝ってください。
 Windowsの容量レポートは {report} です。リポジトリの docs/runbooks/DEV_STORAGE.md と最新計測を読み、
 /tmp、プロジェクトとユーザーの .local、backups、worktree、Dockerの順に大きい候補を照合してください。
@@ -124,6 +126,18 @@ def last_cache_measurements(folder):
     return f"直近の容量　Windows のパッケージキャッシュ {package_total} ／ Ubuntu の整理候補 {gib(wsl.get('bytes'))}"
 
 
+def delivery_action(config, plan=None):
+    if config["distribution"].casefold() not in running_wsl(wsl_executable()):
+        raise ValueError("Ubuntu が停止中です")
+    args = [*wsl_args(config), "/usr/bin/python3", "-B", "scripts/dev_storage_transport.py"]
+    if plan:
+        args.extend(["--apply", plan])
+    result = command(args, 720)
+    if result.returncode:
+        raise ValueError(f"配備用tarの照合に失敗しました（終了値 {result.returncode}）")
+    return json.loads(result.stdout)
+
+
 class StorageApp(ThreadingHTTPServer):
     def __init__(self, address, config, folder):
         super().__init__(address, StorageHandler)
@@ -135,6 +149,7 @@ class StorageApp(ThreadingHTTPServer):
         self.activity = time.monotonic()
         self.pending = ""
         self.ai_process = None
+        self.delivery_plan = None
 
     def run_action(self, action):
         try:
@@ -153,6 +168,24 @@ class StorageApp(ThreadingHTTPServer):
                     self.ai_process = subprocess.Popen(ai_command(self.config, self.folder / "latest.html"),
                                                        creationflags=subprocess.CREATE_NEW_CONSOLE)
                 result = ["Codex を開きました。調査結果と削除対象の確認は Codex のウィンドウに表示します"]
+            elif action == "scan-deliveries":
+                self.delivery_plan = None
+                self.delivery_plan = delivery_action(self.config)
+                result = ["配備用tarを保持中の復旧資材と照合しました"]
+            elif action == "remove-deliveries":
+                before = shutil.disk_usage("C:\\").free
+                report = delivery_action(self.config, self.delivery_plan["plan"])
+                if report["status"] == "busy":
+                    result = ["開発の共通ロック使用中です。空いてから整理できます"]
+                else:
+                    self.delivery_plan = None
+                    if report["status"] == "changed":
+                        result = ["照合後に候補や保存先が変わりました。再度照合してください"]
+                    else:
+                        after = shutil.disk_usage("C:\\").free
+                        result = [f"Ubuntu 内で整理したtarの割当容量 {gib(report['removedBytes'])}",
+                                  f"C ドライブの実測 {gb(before)} → {gb(after)}"]
+                        result.extend(f"整理を保留 — {path}" for path in report.get("skipped", []))
             else:
                 os.startfile("ms-settings:storagesense")
                 result = ["Windows のストレージ設定を開きました"]
@@ -166,30 +199,45 @@ class StorageApp(ThreadingHTTPServer):
                 self.pending = ""
 
     def controls(self):
-        labels = {"cleanup": "キャッシュ整理", "ai": "AIへの依頼", "refresh": "再計測", "windows": "Windows の設定"}
         with self.lock:
             active = self.pending
+            delivery_plan = self.delivery_plan
         disabled = " disabled" if active else ""
-        def button(action, label):
+        def button(action, label, plan=""):
+            confirmation = f'<input type="hidden" name="plan" value="{escape(plan)}">' if plan else ""
             return (f'<form action="/{action}" method="post"><input type="hidden" name="token" value="{self.token}">'
-                    f'<button type="submit"{disabled}>{label}</button></form>')
+                    f'{confirmation}<button type="submit"{disabled}>{label}</button></form>')
         try:
             previous = json.loads((self.folder / "last-action.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             previous = None
-        status = f"<p role=status>{labels[active]}を実行中…</p>" if active else ""
+        status = f"<p role=status>{ACTION_LABELS[active]}を実行中…</p>" if active else ""
         if previous and not active:
             status = (f"<small>{escape(previous['at'])} の操作結果</small><ul>"
                       + "".join(f"<li>{escape(item)}</li>" for item in previous["result"]) + "</ul>")
         free = shutil.disk_usage("C:\\").free
         shortfall = f"あと {gb(GOAL_BYTES - free)}" if free < GOAL_BYTES else "達成"
-        buttons = (button("cleanup", "今すぐキャッシュを整理") + button("ai", "AIに整理を依頼")
+        buttons = (button("scan-deliveries", "重複した配備用tarを確認") + button("cleanup", "今すぐキャッシュを整理")
+                   + button("ai", "AIに整理を依頼")
                    + button("refresh", "再計測") + button("windows", "Windows のストレージ設定"))
+        deliveries = ""
+        if delivery_plan and not active:
+            candidates = delivery_plan.get("candidates", [])
+            if candidates:
+                rows = "".join(f"<li><code>{escape(row['path'])}</code> {gib(row['bytes'])}"
+                               f"<br>保持する復旧資材 <code>{escape(row['retained'])}</code></li>" for row in candidates)
+                deliveries = (f"<details open><summary>整理候補 {len(candidates)} 件、Ubuntu 内で {gib(delivery_plan['bytes'])}"
+                              f"</summary><ul>{rows}</ul>"
+                              '<p>削除するのは上記の配送用tarです。保持する資材とバイト単位で再照合します。</p>'
+                              + button("remove-deliveries", "表示中の配送用tarを削除", delivery_plan["plan"]) + "</details>")
+            else:
+                deliveries = "<p>同じ内容の復旧資材を確認できた配送用tarはありません。</p>"
         return f"""<section class=storage-controls><h2>空き容量を確保する</h2>
 <p>C ドライブの空き <strong>{gb(free)}</strong> ／ 目標 100 GB ／ {shortfall}</p>
 <div class=action-buttons>{buttons}</div>
-<p class=muted>機械整理の対象は Windows の npm・pip と Ubuntu の検証済み Next.js キャッシュです。
+<p class=muted>配送用tarの照合では、同じ内容の復旧資材が残る候補を確認できます。
 AIへの依頼は Codex を開き、確認した削除候補をその場で承認できます。<br>{last_cache_measurements(self.folder)}</p>{status}
+{deliveries}
 <details><summary>増加を防ぐ対策と C ドライブへの回収</summary>
 <ul><li>毎週日曜に古い Next.js キャッシュを整理します。作業ロックで止まった回は再試行します。</li>
 <li>通常の配備では、隔離ビルドと配送用tarを作業後に片づけ、照合済みの復旧資材を残します。</li>
@@ -226,7 +274,7 @@ class StorageHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         action = self.path.removeprefix("/")
-        if action not in {"cleanup", "refresh", "ai", "windows"}:
+        if action not in ACTION_LABELS:
             self.send_error(404)
             return
         self.connection.settimeout(5)
@@ -243,6 +291,11 @@ class StorageHandler(BaseHTTPRequestHandler):
             if self.server.pending:
                 self.send_error(409)
                 return
+            if action == "remove-deliveries":
+                plan = self.server.delivery_plan or {}
+                if not plan.get("candidates") or body.get("plan", [""])[0] != plan.get("plan"):
+                    self.send_error(409)
+                    return
             self.server.activity = time.monotonic()
             self.server.pending = action
         Thread(target=self.server.run_action, args=(action,), daemon=True).start()

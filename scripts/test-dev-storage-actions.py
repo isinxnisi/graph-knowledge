@@ -29,10 +29,10 @@ class StorageActionTest(unittest.TestCase):
                 entered.set()
                 proceed.wait(5)
 
-            def request(origin, token, host=None):
+            def request(origin, token, host=None, action="cleanup", plan=""):
                 connection = HTTPConnection("127.0.0.1", app.server_port, timeout=3)
                 try:
-                    connection.request("POST", "/cleanup", urlencode({"token": token}),
+                    connection.request("POST", "/" + action, urlencode({"token": token, "plan": plan}),
                                        {"Host": host or app.host, "Origin": origin,
                                         "Content-Type": "application/x-www-form-urlencoded"})
                     response = connection.getresponse()
@@ -46,6 +46,9 @@ class StorageActionTest(unittest.TestCase):
                 self.assertEqual(request("https://example.test", app.token), 403)
                 self.assertEqual(request(origin, app.token, host="rebound.test"), 403)
                 self.assertEqual(request(origin, "invalid"), 403)
+                self.assertEqual(request(origin, app.token, action="remove-deliveries"), 409)
+                app.delivery_plan = {"plan": "current", "candidates": [{}]}
+                self.assertEqual(request(origin, app.token, action="remove-deliveries", plan="replaced"), 409)
                 run.assert_not_called()
                 self.assertEqual(request(origin, app.token), 303)
                 self.assertTrue(entered.wait(2))
