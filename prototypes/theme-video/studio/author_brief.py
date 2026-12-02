@@ -112,7 +112,9 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     elif not kind:
         paragraphs.append("今回は公開テーマから自由に切り口を選べます。")
     if not original:
-        paragraphs.append(f"最後のシーンは最低{MIN_FINAL_SCENE_SECONDS}秒確保してください。"
+        paragraphs.append("この案件は横長です。完成映像は横16:9（例 1920×1080）のキャンバスで作ります。"
+                          "英語版も横長を引き継ぎ、引き継いだ編集素材があれば書き出し設定を確認してください。"
+                          f"最後のシーンは最低{MIN_FINAL_SCENE_SECONDS}秒確保してください。"
                           f"出典を表示する場合は、文字を読める状態になってから{MIN_FINAL_SCENE_SECONDS}秒以上見せてください。")
     if commission.get("operatorRequest", "").strip():
         paragraphs.append("運営者から今回の希望\n" + commission["operatorRequest"].strip())
@@ -136,10 +138,11 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
                       "向きや重なりが大きく変わる瞬間も確かめ、形が崩れる箇所は原画・配置・動きの原因に合わせて直してください。"
                       "画像生成が使える場合は、番組見本に合わせた原画を作り、動かす部分を切り出して、"
                       "線で描いた背景や図解と組み合わせられます。呼び出し方は TOOLS.md にあります。")
-    paragraphs.append("公開用の完成MP4には、音を消しても場面の意味が追える画面内字幕を入れてください。"
-                      "吹き出しや絵の中の文字が伝える部分も含め、位置・改行・表示時間は演出に合わせてください。"
-                      "ショートはスマホの右側と下部に重なる操作表示をよけてください。"
-                      "最終編集の発話と時刻を、同じ版のSRTにも使ってください。")
+    caption_note = ("公開用の完成MP4には、音を消しても場面の意味が追える画面内字幕を入れてください。"
+                    "吹き出しや絵の中の文字が伝える部分も含め、位置・改行・表示時間は演出に合わせてください。")
+    if original:
+        caption_note += "ショートはスマホの右側と下部に重なる操作表示をよけてください。"
+    paragraphs.append(caption_note + "最終編集の発話と時刻を、同じ版のSRTにも使ってください。")
     path = folder / "BRIEF.md"
     _store(path, ("\n\n".join(paragraphs) + "\n").encode())
     return path

@@ -50,9 +50,10 @@ def captions(text, duration, lang):
     return timings, lines
 
 
-def movie_duration(movie, *, short=False):
+def movie_duration(movie, *, short=False, require_landscape=False):
     check = subprocess.run(["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
-                            "-show_entries", "stream=codec_type,codec_name,width,height,duration,sample_aspect_ratio:stream_side_data=rotation:format=duration",
+                            "-show_entries", "stream=codec_type,codec_name,width,height,duration,"
+                            "sample_aspect_ratio,display_aspect_ratio:stream_side_data=rotation:format=duration",
                             "-of", "json", str(movie)], capture_output=True, timeout=90,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if check.returncode:
@@ -74,6 +75,16 @@ def movie_duration(movie, *, short=False):
         total = float(info["format"]["duration"])
         if not 0 < total <= 180 or duration > 180:
             raise ValueError("ショートは音声を含む完成映像を180秒以内にしてください。")
+    elif require_landscape:
+        width, height = video["width"], video["height"]
+        ratio = video.get("display_aspect_ratio", "")
+        if re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*", ratio):
+            width, height = map(int, ratio.split(":"))
+        rotation = next((entry["rotation"] for entry in video.get("side_data_list", []) if "rotation" in entry), 0)
+        if rotation % 180 == 90:
+            width, height = height, width
+        if width <= height:
+            raise ValueError("この案件の納品は横長です。編集の画面サイズを確認し、横16:9で書き出し直してください。")
     return duration
 
 
@@ -277,7 +288,9 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                        "この作品を探す視聴者が使いそうな固有名や題材があれば、この版の言語で検索語を数個選び、"
                        "任意のoutput/youtube-tags.jsonに文字列の配列で添えられます。")
             if not short:
-                prompt += (f"最後の場面を最低{MIN_FINAL_SCENE_SECONDS}秒表示してください。"
+                prompt += ("完成MP4は横16:9のキャンバスで書き出してください。"
+                           "英語版や改稿でも横長を引き継ぎ、納品前に出力されたMP4の表示向きを確認してください。"
+                           f"最後の場面を最低{MIN_FINAL_SCENE_SECONDS}秒表示してください。"
                            f"最後の場面が見える時刻を、MP4の冒頭からの秒数（小数可）だけで"
                            f"output/{FINAL_SCENE_START_FILE}に保存してください。"
                            "出典を表示する場合は、文字を読める状態になった時刻を使ってください。")
@@ -314,7 +327,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             local_plan.setdefault("authorDraft", {})[lang] = script
         else:
             movie = plain_path(work, output / "video.mp4")
-            duration = movie_duration(movie, short=short)
+            duration = movie_duration(movie, short=short, require_landscape=not short)
             # A finished author session from before this rule can still be imported.
             if not short and mark.get("checkFinalScene"):
                 _check_final_scene(work, duration)

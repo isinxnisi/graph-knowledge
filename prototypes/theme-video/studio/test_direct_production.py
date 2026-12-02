@@ -212,6 +212,55 @@ class DirectProductionTest(unittest.TestCase):
         self.assertEqual(run["editions"]["ja"]["youtubeTags"], ["紙の実験", "紙 折り目"])
         self.assertTrue(desk.media(job["id"], job["runId"], "ja", "video.mp4").is_file())
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is required")
+    def test_english_landscape_adaptation_keeps_a_portrait_delivery_out_of_the_ledger(self):
+        desk = Ledger(self.root)
+        snapshot = lambda *_: self.snap
+        catalog = lambda: [{"id": "fixture", "available": True}]
+        japanese = desk.submit("cases", {"themeId": self.snap["themeId"], "revision": 4, "model": "fixture",
+                                         "language": "ja", "requestId": "landscape-ja"}, snapshot, catalog)
+        case_id = japanese["id"]
+
+        def deliver(work, size):
+            output = work / "output"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=s={size}:r=5:d=9",
+                            "-c:v", "libx264", str(output / "video.mp4")], check=True)
+            (output / "final-scene-start.txt").write_text("0\n", encoding="utf-8")
+            (output / "subtitles.srt").write_bytes(b"")
+            return {}
+
+        def process(author):
+            with patch("direct_runtime.run_author", side_effect=author):
+                self.assertTrue(desk.process_next(None, None, produce=production.produce))
+            return desk.case(case_id)["runs"][0]
+
+        master = process(lambda work, *_: deliver(work, "160x90"))
+        self.assertEqual(master["status"], "done", master["error"])
+        english = desk.submit("runs", {"parent": master["id"], "model": "fixture", "language": "en",
+                                      "requestId": "landscape-en"}, snapshot, catalog, case_id)["runId"]
+
+        def portrait(work, prompt, *_):
+            self.assertIn("横16:9", prompt)
+            self.assertIn("横16:9", (work / "BRIEF.md").read_text(encoding="utf-8"))
+            self.assertTrue((work / "previous/ja.mp4").is_file())
+            return deliver(work, "90x160")
+
+        rejected = process(portrait)
+        self.assertEqual(rejected["status"], "failed")
+        self.assertIn("この案件の納品は横長です", rejected["error"])
+        self.assertNotIn("en", rejected["editions"])
+
+        def corrected(work, prompt, *_):
+            self.assertTrue((work / "output/video.mp4").is_file())
+            self.assertIn("この案件の納品は横長です", prompt)
+            return deliver(work, "160x90")
+
+        desk.resume(case_id, english)
+        accepted = process(corrected)
+        self.assertEqual(accepted["status"], "done", accepted["error"])
+        self.assertEqual(accepted["plan"]["japaneseMasterRunId"], master["id"])
+        self.assertTrue(desk.media(case_id, english, "en", "video.mp4").is_file())
+
     def test_short_final_scene_is_rejected_before_import_and_can_be_fixed_in_place(self):
         args = (self.snap, "", "fixture", self.root, "ja")
         kwargs = dict(draft=False, plan=None, parent_folder=None, parent_plan=None, progress=lambda _: None)
