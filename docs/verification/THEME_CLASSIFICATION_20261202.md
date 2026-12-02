@@ -72,8 +72,10 @@ PC 1440pxとスマートフォン390pxの実Edgeで、HTTPS βの未分類を含
 | 既存の出力 | prepareに加え、abandon・claim・create・dispatch・get・updateの各制作案件操作の応答に、分類を含む保存済みコマンドのスキーマ変更が入る |
 | SDKの正規表現 | `save_theme_tag` の `names.ja`、`names.en`、`aliases.items` に `[\p{L}\p{N}]`。生成された `pattern` に正規表現フラグの項目はなく、同じ表現をECMAScriptで評価するとUnicodeモードの有無で結果が異なる |
 
-ツール数、スキーマの差分、Unicodeの互換性だけでは、ChatGPT側の失敗原因を確定できない。本番の既存診断は認証済みの初期化や一覧を個別記録しない。Caddy・Web・既存診断を更新時刻で照合するとき、診断行の欠落だけで未到達とは判定しない。
+Pythonの正規表現処理では現行の `pattern` が `bad escape \p` になった。Zodの実行時判定にUnicode条件を移す隔離比較では、51操作のうち `save_theme_tag` の定義だけから `pattern` が消え、日英名・別名の21入力で受理・拒否が一致した。ChatGPTの取り込み時に同じエラーが出るかは未確認で、この比較案は未適用。ツール数とスキーマの差分からChatGPT側の失敗原因は確定できない。本番Caddyの稼働設定にアクセスログはない。既存の本番Web診断は認証済みの初期化や一覧を個別記録しない。VPSのsudo認証待ちのため、直近のWebログ・既存診断は未取得。正式HTTPSの代表経路は稼働build `WByNn6L2Sj69hjP8KHt2x` で確認した。Caddy・Web・既存診断を更新時刻で照合するとき、診断行の欠落だけで未到達とは判定しない。
 
 観測が必要な場合のため、Webだけの診断を用意した。認証済みの `initialize`・`notifications/initialized`・`tools/list` を既存の受付IDにひも付け、送信後にHTTP、JSON-RPCの整数エラーコード、一覧数、対象5操作の有無、一覧のSHA-256を記録する。認証で拒否されたときはHTTP、既知のMCPメソッド、Authorizationヘッダーの有無を記録する。認証値、ヘッダー値、要求・応答本文、エラー文面、URLを記録しない。
+
+MCP・認可・登録の隔離試験28件、型検査、対象lint、Next.jsのビルドが成功。診断実装 `7a111719` を3200／HTTPS βのbuild `KQ1AErx8LSJZmUJgcZCkT` に反映し、公開7件の応答・並び順と匿名MCP 401を照合。診断を有効にした一時的なローカル起動では、一覧の匿名要求が401となり、同じ受付IDの `TOOLS_LIST:HTTP_401:AUTH_ABSENT` をβ DBで確認した。正式診断候補 `0c79df9a5978325673f1b1fb906f721a53f80044` は正式稼働版に診断差分のみを重ねたWeb更新用で、DB migrationとWorker切替は不要。正式へは未配備。
 
 VPSで認証できたら、まず更新時刻の既存ログを照合する。情報が足りない場合は、固定候補を[共通本番公開手順](../runbooks/PRODUCTION_RELEASE.md)でWebだけに反映して観測を開始し、その時点で既存Appの更新を1回実行する。成功の確認は、更新画面・操作一覧に2件・通常Chatでの分類取得の3点。今回の調査では制作・独立見直しの予定指示を維持する。
