@@ -4,9 +4,11 @@
 
 ## 容量レポートを開く
 
-Windowsのスタートメニューで **Plunode Storage Monitor** を開く。Cドライブの空きと判定、前回より増えた主な項目、整理候補を先に表示する。下にWSL・DockerのVHDX、WindowsとUbuntu内のキャッシュ・一時領域、Dockerの内訳が続く。WindowsとUbuntuで計測した領域は上位のファイルやディレクトリを展開できる。一部を読めなかった項目には、その状態を表示する。
+Windowsのスタートメニューで **Plunode Storage Monitor** を開く。上段にCドライブの空き、Ubuntu・Dockerの使用量を表示する。Ubuntuの内訳は領域全体を大きい順に並べ、各項目から上位の子ディレクトリを展開できる。Cドライブの空きと2本のVHDXは、11月10日の圧縮直後の実測と比較できる。個別のキャッシュや整理候補は下段にある。[圧縮直後の実測](../verification/DEV_STORAGE_COMPACTION_20261110.md#手動圧縮後の復帰完了2014-jst確認)
 
-`Plunode-DevStorageReport` がWindowsのログオン中に毎日12:45に計測する。空き30 GiB未満で「注意」、15 GiB未満で「要確認」。比較元は前日以前の直近記録で、日別JSONを30日分保存する。出力先は `%LOCALAPPDATA%\Plunode\dev-storage\monitor\latest.html`。Windows内でブラウザが直接開く。WSL停止中はCドライブなどWindows側を計測し、Ubuntuの内訳は稼働中に取得する。
+`Plunode-DevStorageReport` がWindowsのログオン中に毎日12:45に計測する。空き30 GiB未満で「注意」、15 GiB未満で「要確認」。日次の比較元は前日以前の直近記録で、日別JSONを最大30日分保存する。出力先は `%LOCALAPPDATA%\Plunode\dev-storage\monitor\latest.html`。Windows内でブラウザが直接開く。WSL停止中はCドライブなどWindows側を計測し、Ubuntuの内訳は稼働中に取得する。
+
+Ubuntu内の内訳はルートと同じファイルシステム上の割当済みブロックを、WSLのシステムコマンド `du` で一度だけ集計する。マウントされた別のドライブを除外し、親子の容量を重ねず、表示下限未満のファイルも合計に含める。`df` 相当の使用量と集計値の差を表示する。Dockerの内訳はDocker Desktopの集計から取得する。イメージの専有容量は共有レイヤーを除き、同じイメージIDの複数タグを数えない。[Dockerの集計項目](https://docs.docker.com/reference/cli/docker/system/df/)
 
 リポジトリを開いたWindowsのPowerShellでインストール・手動再計測ができる。手動再計測後はブラウザを再読み込みする。
 
@@ -75,3 +77,10 @@ Ubuntu内で整理したブロックは次のビルドに再利用できる。Wi
 | Docker Desktop | 退役した10回の配備に由来する12個のタグを復元用アーカイブ・ローカルの実イメージと照合。image件数420→408、表示サイズ58.26→56.08 GB。Plunodeのコンパイル工程、最終利用72時間以上、共有なしのBuildKit記録も個別に指定し、4件で合計約2.45 GBの整理を報告。両数値にはレイヤー共有と再分類がある |
 | 保全・疎通 | 24コンテナのID・イメージ参照・状態と68 volume名が前後一致。ローカル3200・HTTPS β・正式のdatasetが200。制作室は既存の保存先のままログオンタスクから200 |
 | Windowsの空き | 約11 GiB。オンラインtrim後も両VHDXの長さは同じ。F:はNTFSが要修復（Spot Fix Needed）のため、唯一の復旧用コピーの移動先には使用していない |
+
+## 2026-12-03の再調査
+
+- Ubuntuの使用量165.5 GiBのうち約135 GiBは、`/tmp` 31.9、Plunodeの `backups/` 28.6、ユーザーの `~/.local` 28.0、Plunodeの `.local/` 25.8、`~/1.projects/.worktrees` 20.6 GiB。ファイル集計とファイルシステム使用量は0.1 GiB未満の差で一致した。
+- 11月10日の圧縮ではUbuntu・DockerのVHDXが計99.4 GiB縮小。その時点から2本のVHDXは約122 GiB増え、Windowsの空きは107.7→13.3 GiB。11月26日にUbuntu内で整理した18.65 GiBはファイルシステム内で再利用できる領域となり、その回のCドライブの物理回収には至らなかった。
+- DockerのImagesは61.44 GB。`plunode-knowledge-ops` と `graph-knowledge-ops` の47イメージはコンテナ参照が0件で、専有分は計約20.1 GiB。退役・復元確認が必要な単位として記録した。Local Volumesは33.5 GB、Build Cacheは約12.2 GB。
+- 11月29日のNext.jsキャッシュ週次整理は共通ロックでスキップ。週次タスクの対象は認識できるコンパイラキャッシュで、隔離ビルド・配送用tar・旧配備・worktreeはそれぞれの運用で終了時や退役時に扱う。
