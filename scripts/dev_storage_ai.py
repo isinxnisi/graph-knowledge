@@ -13,6 +13,7 @@ from dev_storage_report import BASELINE_C_BYTES, COMPACTION_BASELINE, DOCKER_DAT
 
 REVIEW_FILE = "last-ai-review.json"
 OVERVIEW_FILE = "last-ai-overview.json"
+SOL_HIGH_OPTIONS = ("--model", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"')
 FIELDS = {"target": "対象", "size": "容量の目安", "evidence": "判断の根拠", "next": "次にすること"}
 AREA_FIELDS = {"target", "finding", "next"}
 SCHEMA = {
@@ -71,7 +72,7 @@ def wsl_file(path):
 
 
 def review_command(prefix, schema, output):
-    return [*prefix, "--ask-for-approval", "never", "exec", "--model", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"',
+    return [*prefix, "--ask-for-approval", "never", "exec", *SOL_HIGH_OPTIONS,
             "--sandbox", "read-only", "--ephemeral",
             "--ignore-user-config", "--output-schema", wsl_file(schema), "--output-last-message", wsl_file(output),
             "--color", "never", INSTRUCTIONS]

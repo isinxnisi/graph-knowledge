@@ -77,7 +77,7 @@ class StorageActionTest(unittest.TestCase):
             self.assertIn("共通ロック使用中", lines[1])
             self.assertEqual(command.call_args.args[0][-2:], ["scripts/dev_build_cache.py", "--apply"])
 
-    def test_ai_continuation_is_interactive_read_only_and_names_the_review(self):
+    def test_ai_continuation_uses_sol_high_and_preserves_cleanup_approval(self):
         config = {"distribution": "Ubuntu", "repository": "/home/test/plunode", "codex": "/home/test/bin/codex"}
         choice = {"selectedCandidates": {2: ANSWER["candidates"][0]}, "reviewId": "current",
                   "conditions": "この項目だけ照合", "readOnly": False}
@@ -86,15 +86,20 @@ class StorageActionTest(unittest.TestCase):
             path = PureWindowsPath(r"C:\Users\Operator\Report\last-ai-review.json")
             args = ai_command(config, path, choice)
             protected = ai_command(config, path, {**choice, "selectedCandidates": {0: STUDIO}})
-        self.assertEqual(args[-6:-1], ["/home/test/bin/codex", "--sandbox", "read-only", "--ask-for-approval", "on-request"])
+        self.assertEqual(args[-10:-1], ["/home/test/bin/codex", "--model", "gpt-6.2-sol", "-c",
+                                        'model_reasoning_effort="high"', "--sandbox", "danger-full-access",
+                                        "--ask-for-approval", "never"])
         self.assertIn("/mnt/c/Users/Operator/Report/last-ai-review.json", args[-1])
         self.assertIn('"number": 3', args[-1])
         self.assertIn("id が current", args[-1])
         self.assertIn("この項目だけ照合", args[-1])
         self.assertLess(args[-1].index("入力を待たず"), args[-1].index("一度だけ確認"))
         self.assertIn("一覧を示した後の「整理お願いします」", args[-1])
+        self.assertIn("現行版と直前に復帰できる版のイメージ", args[-1])
+        self.assertIn("稼働中・停止中のコンテナが参照するイメージとデータを保持", args[-1])
+        self.assertIn("削除や移動は、一覧を示した後に利用者が承認した範囲", args[-1])
         self.assertIn("照合結果が変わったものは保留", args[-1])
-        self.assertEqual(protected[-2], "never")
+        self.assertEqual(protected[-5:-1], ["--sandbox", "read-only", "--ask-for-approval", "never"])
         self.assertIn("読み取りに限定", protected[-1])
         self.assertNotIn("一度だけ確認", protected[-1])
         self.assertIn("未採用・過去版", protected[-1])
@@ -131,7 +136,7 @@ class StorageActionTest(unittest.TestCase):
                  patch("dev_storage_actions.subprocess.Popen") as launch:
                 app.run_action("ai-continue", choice)
                 normal_args = launch.call_args.args[0]
-                self.assertEqual(normal_args[-2], "on-request")
+                self.assertEqual(normal_args[-5:-1], ["--sandbox", "danger-full-access", "--ask-for-approval", "never"])
                 self.assertIn(ANSWER["candidates"][0]["target"], normal_args[-1])
                 self.assertIn(TEMP["target"], normal_args[-1])
                 self.assertNotIn(json.dumps(STUDIO["target"]), normal_args[-1])
@@ -141,7 +146,7 @@ class StorageActionTest(unittest.TestCase):
 
                 app.run_action("ai-continue", {**choice, "readOnly": True})
                 read_only_args = launch.call_args.args[0]
-                self.assertEqual(read_only_args[-2], "never")
+                self.assertEqual(read_only_args[-5:-1], ["--sandbox", "read-only", "--ask-for-approval", "never"])
                 self.assertIn(TEMP["target"], read_only_args[-1])
                 self.assertIn(json.dumps(STUDIO["target"]), read_only_args[-1])
                 self.assertEqual(launch.call_count, 2)
