@@ -1144,3 +1144,40 @@ it('backfills exact live editions once and filters the complete public catalogue
  const wrong={origin:plan.origin,themes:[{id:'theme',editions:[{...themed[0].editions[0],fingerprint:'0'.repeat(64)}]}]};
  expect((await backfillThemeClassifications(pool,knowledge,wrong,true)).find(row=>row.id==='theme')).toMatchObject({state:'held',reason:'調査した版から変更あり'});
 },30000);
+
+it('requires a superseding registration before ignoring a failed receipt and holds publication conflicts',async()=>{
+ const {backfillThemeClassifications,classificationFingerprint}=await import('../lib/server/theme-classification-backfill');
+ const themes=[];
+ for(const id of ['historical','no-replacement','current-target','pending','edition-conflict']){
+  const content={title:id,description:'Publication fixture',initialView:'graph' as const,recordPins:[{id:'baseline',revision:1}]};
+  await foundation.execute(actor,{action:'create-theme',requestId:randomUUID(),id,...content});
+  await foundation.execute(actor,{action:'edit-theme',requestId:randomUUID(),id,expectedRevision:1,...content,description:'Updated publication fixture',reason:'Second revision'});
+  const {theme}=await withOperatorThemeRead(()=>foundation.resolveTheme({kind:'reader',id:'fixture'},id,2));
+  await knowledge.query("INSERT INTO knowledge75.theme_releases(theme_id,revision) VALUES($1,2)",[id]);
+  await knowledge.query("UPDATE knowledge75.theme_publications SET published_revision=2,production_conflict=$2 WHERE theme_id=$1",
+   [id,id==='edition-conflict'?{revision:1,releaseId:'old'}:null]);
+  themes.push({id,editions:[{revision:2,fingerprint:classificationFingerprint(theme.content),
+   classification:{genreIds:['science-tech'],tagIds:['astronomy']},reason:'照合済み'}]});
+  if(id==='edition-conflict')continue;
+  const state=id==='pending'?'processing':'needs-changes';
+  const input={target:{id,revision:id==='current-target'?2:1}};
+  await pool.query(`INSERT INTO knowledge_missions.theme_registrations(request_id,owner_id,input_hash,input,state,theme_id,created_at)
+   VALUES($1,$2,$3,$4,$5,$6,'2026-01-01')`,[randomUUID(),owner,'0'.repeat(64),input,state,id]);
+  if(id==='historical'||id==='current-target'){
+   await pool.query(`INSERT INTO knowledge_missions.theme_registrations(request_id,owner_id,input_hash,input,state,theme_id,result,created_at)
+    VALUES($1,$2,$3,$4,'published',$5,$6,'2026-01-02')`,[randomUUID(),owner,'1'.repeat(64),input,id,{id,revision:2}]);
+  }
+ }
+ const plan={origin:'https://plunode.net' as const,themes};
+ const receipts=await pool.query("SELECT request_id,state FROM knowledge_missions.theme_registrations ORDER BY request_id");
+ const dryRun=await backfillThemeClassifications(pool,knowledge,plan,false);
+ expect(dryRun.find(row=>row.id==='historical')?.state).toBe('ready');
+ for(const id of ['no-replacement','current-target']){
+  expect(dryRun.find(row=>row.id===id)).toMatchObject({state:'held',reason:'要修正の受付が現行版と競合するか、後続の反映を未確認'});
+ }
+ expect(dryRun.find(row=>row.id==='pending')).toMatchObject({state:'held',reason:'制作・見直し・登録が進行中'});
+ expect(dryRun.find(row=>row.id==='edition-conflict')).toMatchObject({state:'held',reason:'制作版と公開版の照合が必要'});
+ expect((await backfillThemeClassifications(pool,knowledge,plan,true)).filter(row=>row.state==='applied').map(row=>row.id)).toEqual(['historical']);
+ expect((await backfillThemeClassifications(pool,knowledge,plan,true)).filter(row=>row.state==='applied')).toEqual([]);
+ expect((await pool.query("SELECT request_id,state FROM knowledge_missions.theme_registrations ORDER BY request_id")).rows).toEqual(receipts.rows);
+},30000);

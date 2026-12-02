@@ -30,9 +30,10 @@ function liveEditions(db: Pool | PoolClient, id?: string) {
   return db.query<{
     id: string; revision: number; content: unknown; visibility: string;
     published: boolean; working: boolean; editorial: boolean;
+    productionConflict: boolean;
   }>(`SELECT o.id,r.revision,r.content,o.visibility,
       coalesce(r.revision=h.published_revision,false) AS published, r.revision=o.current_revision AS working,
-      coalesce(r.revision=d.revision,false) AS editorial
+      coalesce(r.revision=d.revision,false) AS editorial, h.production_conflict IS NOT NULL AS "productionConflict"
     FROM knowledge75.objects o
     JOIN knowledge75.theme_publications h ON h.theme_id=o.id
     LEFT JOIN knowledge75.theme_operator_drafts d ON d.theme_id=o.id
@@ -71,17 +72,44 @@ export async function backfillThemeClassifications(member: Pool, knowledge: Pool
         // registration processing. No content fetch occurs in the write path.
         await m.query("LOCK TABLE knowledge_missions.theme_registrations IN SHARE MODE");
       }
-      const busy = (await m.query(`SELECT EXISTS (
-        SELECT 1 FROM theme_production.cases WHERE theme_id=$1 AND origin=$2 AND status NOT IN ('completed','abandoned')
-        UNION ALL SELECT 1 FROM knowledge_missions.theme_registrations
-          WHERE theme_id=$1 AND state IN ('saved','processing','needs-changes')
-      ) AS busy`, [id, plan.origin])).rows[0].busy;
       await k.query(apply ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       if (apply) {
         await k.query("SET LOCAL lock_timeout='4s'");
         await k.query("SELECT pg_advisory_xact_lock(hashtextextended('knowledge-record-writes-v1',0))");
       }
       const { rows } = await liveEditions(k, id);
+      // A needs-changes receipt is terminal. Treat it as historical only
+      // when its exact target is older than every live edition and a later
+      // receipt for that same baseline actually saved a newer revision.
+      const { active, unresolved } = (await m.query<{ active: boolean; unresolved: boolean }>(`
+        WITH receipts AS (
+          SELECT r.*,
+            CASE WHEN jsonb_typeof(r.input->'target'->'revision')='number'
+              THEN (r.input->'target'->>'revision')::numeric END AS target_revision
+          FROM knowledge_missions.theme_registrations r WHERE r.theme_id=$1
+        )
+        SELECT EXISTS (
+          SELECT 1 FROM theme_production.cases c WHERE c.origin=$2 AND c.status NOT IN ('completed','abandoned')
+            AND (c.theme_id=$1 OR EXISTS (
+              SELECT 1 FROM theme_production.submissions s JOIN receipts r
+                ON r.request_id=s.command_request_id AND r.owner_id=s.owner_id
+              WHERE s.case_id=c.id AND s.command_action IN ('submit-theme','update-theme')
+            ))
+          UNION ALL SELECT 1 FROM receipts r WHERE r.state IN ('saved','processing')
+        ) AS active,
+        EXISTS (
+          SELECT 1 FROM receipts r WHERE r.state='needs-changes'
+            AND NOT EXISTS (
+              SELECT 1 FROM receipts later
+              WHERE r.target_revision < $3
+                AND later.owner_id=r.owner_id AND later.created_at>r.created_at
+                AND later.input->'target'=r.input->'target'
+                AND (later.input->'editorial') IS NOT DISTINCT FROM (r.input->'editorial')
+                AND later.state IN ('published','published-with-issues') AND later.result->>'id'=$1
+                AND CASE WHEN jsonb_typeof(later.result->'revision')='number'
+                  THEN (later.result->>'revision')::numeric > r.target_revision ELSE false END
+            )
+        ) AS unresolved`, [id, plan.origin, rows[0]?.revision ?? null])).rows[0];
       const editions = planned.get(id) ?? [];
       const saved = await readThemeClassifications(k, rows.map(row => row.id), rows.map(row => row.revision));
       const catalogue = editions.some(edition => edition.classification) ? await themeClassificationCatalogue(k) : null;
@@ -93,7 +121,9 @@ export async function backfillThemeClassifications(member: Pool, knowledge: Pool
         const edition = editions.find(item => item.revision === row.revision);
         const before = saved.get(classificationRef(id, row.revision)) ?? null;
         const after = edition?.classification && catalogue?.normalize(edition.classification) || null;
-        const held = row.visibility !== "public" ? "非表示のテーマ" : busy ? "制作・見直し・登録が進行中"
+        const held = row.visibility !== "public" ? "非表示のテーマ" : active ? "制作・見直し・登録が進行中"
+          : unresolved ? "要修正の受付が現行版と競合するか、後続の反映を未確認"
+          : row.productionConflict ? "制作版と公開版の照合が必要"
           : editionChanged ? "調査した版から変更あり" : !edition ? "対象版を未調査"
           : !after ? edition.reason : hasUnreviewedEdition ? "公開版と別の未調査版がある" : null;
         const state = before ? "kept" : held ? "held" : apply ? "applied" : "ready";
