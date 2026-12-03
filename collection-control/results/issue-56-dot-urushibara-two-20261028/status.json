@@ -66,12 +66,12 @@
   },
   "requestSha256": "79a6f50ef6ec42c5e87c9337d9949db9659e05aa3970735fbdb2fc86018f0f07",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 8015,
+  "phase": "waiting-control",
+  "generation": 10053,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-11-26T01:46:32+00:00",
+  "updatedAt": "2026-12-03T11:55:09+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -195,5 +195,6 @@
     }
   },
   "executionComplete": true,
-  "retryAt": 1795621581.7349384
+  "retryAt": 1796298304.8379204,
+  "message": "Execution gate: outside-window"
 }
