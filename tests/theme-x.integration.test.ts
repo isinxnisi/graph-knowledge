@@ -246,6 +246,20 @@ describe.skipIf(!dsn)("X posting with isolated PostgreSQL and mock X over HTTP",
     expect(sendCalls).toBe(2);
   });
 
+  it("applies the environment-wide stop before sending and preserves per-account stops",async()=>{
+    const pending=await queued(9);
+    await pool.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,'isolated_second')",[env,other]);
+    inCheck=async()=>{await store.mutate({action:"global-pause",operationId:randomUUID(),paused:true});};
+    await worker.sendOnce();
+    expect(await state(pending)).toMatchObject({state:"scheduled",reason:"paused"});
+    expect(await worker.sendOnce()).toBe(false);
+    await store.mutate({action:"global-pause",operationId:randomUUID(),paused:false});
+    expect(await state(pending)).toMatchObject({state:"expired"});
+    const accounts=(await pool.query("SELECT id,paused FROM theme_x.accounts ORDER BY id")).rows;
+    expect(accounts).toEqual([{id:account,paused:false},{id:other,paused:true}]);
+    expect(sendCalls).toBe(2);
+  });
+
   it("expires past slots and enforces the account budget before any additional X request",async()=>{
     const budget=await queued(7);
     await pool.query("UPDATE theme_x.accounts SET settings=settings||'{\"budgetCents\":20}'");

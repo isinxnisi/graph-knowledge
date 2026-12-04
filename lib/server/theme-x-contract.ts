@@ -62,6 +62,7 @@ export const xCommand = z.discriminatedUnion("action",[
   z.object({action:z.literal("count"),...target.pick({themeId:true,themeRevision:true,videoId:true,language:true}).shape,body:z.string().max(1500),linkKind:z.enum(["theme","video"])}),
   z.object({action:z.literal("enqueue"),...operation, proposal, replace:z.object({postId:z.uuid(),version:z.number().int().positive()}).optional()}),
   z.object({action:z.literal("settings"),...operation,version:z.number().int().positive(), settings,mode:z.enum(["draft","auto"])}),
+  z.object({action:z.literal("global-pause"),operationId:z.uuid(),paused:z.boolean()}),
   z.object({action:z.literal("pause"),...operation,paused:z.boolean()}),
   z.object({action:z.literal("exclude"),...operation,themeId,excluded:z.boolean()}),
   z.object({action:z.literal("edit"),...versioned,body:z.string().min(1).max(1500),scheduledAt:z.iso.datetime().optional()}),

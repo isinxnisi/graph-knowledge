@@ -27,6 +27,18 @@ export async function lockedAccount(c:PoolClient,env:XEnvironment,id:string){
   if(!account)throw new XProblem(404,"ACCOUNT","接続先のXアカウントを選んでください。");
   return account;
 }
+export async function lockGlobalSend(c:PoolClient,env:XEnvironment){
+  await c.query("SELECT pg_advisory_xact_lock_shared(hashtext($1),hashtext($2))",["theme-x-global",env]);
+  return Boolean((await c.query("SELECT paused FROM theme_x.control WHERE environment=$1",[env])).rows[0]?.paused);
+}
+export async function setGlobalPause(c:PoolClient,env:XEnvironment,paused:boolean){
+  await c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",["theme-x-global",env]);
+  await c.query("INSERT INTO theme_x.control(environment,paused) VALUES($1,$2) ON CONFLICT(environment) DO UPDATE SET paused=$2,updated_at=now()",[env,paused]);
+  if(!paused)await c.query("UPDATE theme_x.posts SET state='expired',reason='missed_slot',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() "+
+    "WHERE environment=$1 AND state IN ('scheduled','checking') AND scheduled_at<=now()",[env]);
+  const {count}=(await c.query("SELECT count(*)::int AS count FROM theme_x.posts WHERE environment=$1 AND state IN ('sending','uncertain')",[env])).rows[0];
+  return {ok:true,paused,inFlight:count};
+}
 export async function getPost(db:DB,env:XEnvironment,account:string,id:string,lock=false){
   const row=(await db.query<Post>("SELECT * FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id=$3"+
     (lock?" FOR UPDATE":""),[env,account,id])).rows[0];
@@ -105,14 +117,14 @@ export class ThemeXStore {
     return row?.response;
   }
   async mutate(command:XMutation,lookup?:Lookup){
-    const env=this.env,{accountId,operationId}=command,digest=hash(canonical(command));
+    const env=this.env,{operationId}=command,digest=hash(canonical(command));
     const replay=await this.receipt(this.pool,operationId,digest);
     if(replay)return replay;
     const read=command.action==="enqueue"?await verifyTarget(this.verifier,command.proposal,false):null;
     if(read&&command.action==="enqueue")verifyEvidence(read,command.proposal.evidence);
     let recovered:{attempt:string;date:Date}|null=null;
     if(command.action==="reconcile"){
-      const post=await getPost(this.pool,env,accountId,command.postId);
+      const post=await getPost(this.pool,env,command.accountId,command.postId);
       if(post.state!=="uncertain"||post.version!==command.version)throw new XProblem(409,"POST_STATE","確認中の投稿を読み直してください。");
       const attempt=await latestAttempt(this.pool,post.id);
       const date=attempt&&lookup?await lookup(post,attempt,command.xId):null;
@@ -124,14 +136,14 @@ export class ThemeXStore {
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",["theme-x-operations",env]);
       const existing=await this.receipt(c,operationId,digest);
       if(existing)return existing;
-      const account=await lockedAccount(c,env,accountId);
-      const response=await this.apply(c,account,command,recovered);
+      const response=command.action==="global-pause"?await setGlobalPause(c,env,command.paused):
+        await this.apply(c,await lockedAccount(c,env,command.accountId),command,recovered);
       await c.query("INSERT INTO theme_x.operations(environment,operation_id,content_hash,response) VALUES($1,$2,$3,$4)",
         [env,operationId,digest,response]);
       return response;
     });
   }
-  private async apply(c:PoolClient,account:Account,cmd:XMutation,recovered:{attempt:string;date:Date}|null){
+  private async apply(c:PoolClient,account:Account,cmd:Exclude<XMutation,{action:"global-pause"}>,recovered:{attempt:string;date:Date}|null){
     const now=this.now(), scope=[this.env,account.id];
     if(cmd.action==="pause"||cmd.action==="settings"){
       if(cmd.action==="settings"){

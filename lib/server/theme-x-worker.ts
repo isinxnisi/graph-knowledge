@@ -3,7 +3,7 @@ import type {Pool} from "pg";
 import {memberTransaction} from "./member/operations";
 import {DAY,HOUR,JST,POST_GRACE_MS,X_PRICE_CENTS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
 import {ThemeXAPI,ThemeXCredentials,XRemoteError,type Access,type XRemotePost} from "./theme-x-api";
-import {getPost,lockedAccount,excluded,latestAttempt,postTarget,recordPosted,type Post,type Attempt} from "./theme-x-store";
+import {getPost,lockGlobalSend,lockedAccount,excluded,latestAttempt,postTarget,recordPosted,type Post,type Attempt} from "./theme-x-store";
 import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
 
 const retryChecks=[2,10,45,180].map(minutes=>minutes*60_000);
@@ -46,7 +46,7 @@ export class ThemeXWorker {
   private async claim(){
     const {rows}=await this.pool.query<Post>(
       "WITH candidate AS (SELECT p.id FROM theme_x.posts p JOIN theme_x.accounts a ON a.environment=p.environment AND a.id=p.account_id "+
-      "WHERE p.environment=$1 AND NOT a.paused AND a.mode='auto' AND coalesce(a.send_not_before,'-infinity')<=now() AND p.scheduled_at<=now() AND p.scheduled_at>=$2 "+
+      "WHERE p.environment=$1 AND NOT EXISTS(SELECT 1 FROM theme_x.control g WHERE g.environment=p.environment AND g.paused) AND NOT a.paused AND a.mode='auto' AND coalesce(a.send_not_before,'-infinity')<=now() AND p.scheduled_at<=now() AND p.scheduled_at>=$2 "+
       "AND (p.next_check IS NULL OR p.next_check<=now()) AND (p.state='scheduled' OR (p.state='checking' AND p.lease_until<now())) "+
       "ORDER BY p.scheduled_at,p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1) "+
       "UPDATE theme_x.posts p SET state='checking',lease_id=$3,lease_until=now()+interval '2 minutes',updated_at=now() FROM candidate WHERE p.id=candidate.id RETURNING p.*",
@@ -55,6 +55,7 @@ export class ThemeXWorker {
   }
   private async beforeSend(post:Post){
     return memberTransaction(this.pool,async c=>{
+      const globalPaused=await lockGlobalSend(c,this.env);
       const account=await lockedAccount(c,this.env,post.account_id);
       const current=await getPost(c,this.env,post.account_id,post.id,true);
       if(current.state!=="checking"||current.lease_id!==post.lease_id||current.version!==post.version)return null;
@@ -71,7 +72,7 @@ export class ThemeXWorker {
         "SELECT a.started_at,p.theme_id FROM theme_x.attempts a JOIN theme_x.posts p ON p.id=a.post_id "+
         "WHERE p.environment=$1 AND p.account_id=$2 AND a.result IN ('started','uncertain','posted') ORDER BY a.started_at DESC LIMIT 1",
         [this.env,account.id])).rows[0];
-      const reason=account.paused||account.mode!=="auto"?"paused":
+      const reason=globalPaused||account.paused||account.mode!=="auto"?"paused":
         !config.languages.includes(current.language)||await excluded(c,this.env,account.id,current.theme_id)?"excluded":
         !current.scheduled_at||+current.scheduled_at<now-POST_GRACE_MS?"missed_slot":
         count.day>=config.daily||count.month>=config.monthly||count.cents+X_PRICE_CENTS>config.budgetCents?"limit":

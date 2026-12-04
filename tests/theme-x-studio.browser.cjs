@@ -23,12 +23,13 @@ post = {"id":"729a1e2d-f4be-495b-9bd2-337ef91de9b4","version":1,"theme_id":"them
         "language":"ja","state":"scheduled","scheduled_at":when,"posted_at":None,"reason":None,
         "length":46,"video_id":"abcdefghijk","fact":"条件A限定","evidence":[],"observations":[]}
 excluded = []
+control = {"paused": False}
 def read(env, query):
     tab = query.get("tab")
     upcoming = [post] if post["state"] == "scheduled" else []
     visible = upcoming if tab == "planned" else [post] if tab == "issues" and post["state"] == "cancelled" else []
     post["text"] = post["body"] + "\n\n" + post["link"]
-    return {"remote":{"account":account,"accounts":[account],"schedule":upcoming,"posts":visible,"excluded":excluded,
+    return {"remote":{"globalPaused":control["paused"],"account":account,"accounts":[account],"schedule":upcoming,"posts":visible,"excluded":excluded,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
                       "pricing":{"perPostCents":20,"checkedAt":"2026-12-04","url":"https://docs.x.com/x-api/getting-started/pricing"},
                       "usage":{"writes":0,"writes_confirmed":0,"estimated_cents":0,"reads":0,"reads_confirmed":0},"cohorts":[]},
@@ -36,6 +37,7 @@ def read(env, query):
             "callback":"https://plunode.net/api/site-operations/theme-x/callback"}
 def action(env,data):
     verb=data["action"]
+    if verb=="global-pause": control["paused"]=data["paused"]
     if verb=="pause": account["paused"]=data["paused"]
     if verb=="settings": account["settings"]=data["settings"]
     if verb=="edit": post["body"]=data["body"]; post["scheduled_at"]=data["scheduledAt"]
@@ -81,6 +83,10 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByText("頻度・費用・動作設定",{exact:true}).click();
     assert.equal(await page.getByLabel("1日の上限",{exact:true}).inputValue(),"1");
     await page.setViewportSize({width:390,height:844});
+    await page.getByRole("button",{name:"全アカウントの自動投稿を停止"}).click();
+    await page.getByRole("heading",{name:"@plunode_isolated · 全体停止中"}).waitFor();
+    await page.getByRole("button",{name:"全体停止を解除"}).click();
+    await heading.waitFor();
     await page.getByRole("button",{name:"自動投稿を停止",exact:true}).click();
     await page.getByRole("heading",{name:"@plunode_isolated · 停止中"}).waitFor();
     await page.getByRole("button",{name:"再開",exact:true}).click();

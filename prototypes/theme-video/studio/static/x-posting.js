@@ -100,11 +100,13 @@ function renderXDesk(data,version){
     return;
   }
   const health=remote.health, online=health&&Date.now()-Date.parse(health.checked_at)<150000;
-  const mode=account.paused?"停止中":account.mode==="auto"?"自動投稿中":"下書きのみ";
+  const mode=remote.globalPaused?"全体停止中":account.paused?"停止中":account.mode==="auto"?"自動投稿中":"下書きのみ";
   const header=node("section",null,"x-panel");
   header.append(node("h2","@"+account.username+" · "+mode));
   const controls=node("div",null,"x-controls");
   controls.append(xMutation(account.paused?"再開":"自動投稿を停止","pause",()=>({paused:!account.paused}),version,"primary small"));
+  controls.append(xMutation(remote.globalPaused?"全体停止を解除":"全アカウントの自動投稿を停止","global-pause",
+    ()=>({paused:!remote.globalPaused}),version));
   if(account.reconnect)controls.append(externalLink(data.operatorUrl,"同じアカウントで再接続"));
   header.append(controls);
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));

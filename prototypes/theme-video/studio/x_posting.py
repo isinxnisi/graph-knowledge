@@ -142,7 +142,7 @@ class XPosting:
                     WHERE environment=? AND id=? AND state='delivery_hold'""", (time.time(), env, payload.get("operationId")))
             self.wake.set()
             return {"ok": True}
-        if verb not in ("settings", "pause", "exclude", "edit", "cancel", "reconcile", "count"):
+        if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "cancel", "reconcile", "count"):
             raise ValueError("X投稿の操作を確認してください。")
         return self.bridge(env, command=payload)
 

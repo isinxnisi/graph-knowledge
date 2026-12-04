@@ -6,7 +6,8 @@ import {knowledgeReadGuard} from "./knowledge-read-runtime";
 import {compose,themeXLink,xCommand,themeId,xId,X_ORIGINS,X_CALLBACK,X_PRICE_CENTS,X_PRICE_CHECKED,
   X_PRICE_URL,X_SCOPES,XProblem,type XEnvironment} from "./theme-x-contract";
 import {ThemeXAPI,ThemeXCredentials,oauthConfig,XRemoteError} from "./theme-x-api";
-import {ThemeXStore,type Account,type Post} from "./theme-x-store";
+import {memberTransaction} from "./member/operations";
+import {setGlobalPause,ThemeXStore,type Account,type Post} from "./theme-x-store";
 import {ThemeXWorker} from "./theme-x-worker";
 import {publicThemeXVerifier} from "./theme-x-publication";
 import {MediaProblem,publicVideoStates} from "./theme-media-youtube";
@@ -70,7 +71,8 @@ export async function operateThemeX(request:Request){
       "WHERE a.environment=$1 ORDER BY a.username,a.id",[env]);
     const account=accounts.find(item=>item.id===accountId)??accounts[0];
     const health=(await pool.query("SELECT checked_at,problem FROM theme_x.worker_status WHERE environment=$1",[env])).rows[0]??null;
-    const base={environment:env,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
+    const globalPaused=Boolean((await pool.query("SELECT paused FROM theme_x.control WHERE environment=$1",[env])).rows[0]?.paused);
+    const base={environment:env,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
       callback:config.origin+X_CALLBACK,scopes:X_SCOPES,pricing:{perPostCents:X_PRICE_CENTS,checkedAt:X_PRICE_CHECKED,url:X_PRICE_URL}};
     if(!account)return json({...base,posts:[],excluded:[],schedule:[],inventory:[],usage:null,cohorts:[],more:false});
     const select=q.get("tab"),conditions=select==="draft"?"state='draft'":select==="posted"?"state='posted'":
@@ -127,6 +129,10 @@ export async function operatorXAction(request:Request,callback=false){
       if(!size||size>4096||request.headers.get("content-type")?.split(";")[0]!=="application/x-www-form-urlencoded")
         throw new XProblem(400,"INPUT","運営画面から操作してください。");
       const form=await request.formData();
+      if(form.get("action")==="global-pause"){
+        await memberTransaction(pool,c=>setGlobalPause(c,env,true));
+        return go(config.origin,"global-paused");
+      }
       if(form.get("action")==="pause"){
         const id=xId.parse(form.get("account"));
         const saved=await pool.query("UPDATE theme_x.accounts SET paused=true,version=version+1,updated_at=now() WHERE environment=$1 AND id=$2",[env,id]);
