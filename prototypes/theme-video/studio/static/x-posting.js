@@ -1,13 +1,13 @@
 "use strict";
 
-const xDesk = {environment:"production", accountId:"", tab:"themes", offset:0, themeId:"", serial:0};
+const xDesk = {environment:"production", accountId:"", tab:"draft", offset:0, themeId:"", serial:0};
 let xModelCatalogue = null;
 let xMaterialMode = "standard";
 let xLinkKind = "theme";
 let xDraftLanguage = "";
 let xThemeSearch = "";
 let xPublishedVideos = null;
-const xTabs = [["planned","予定"],["draft","下書き"],["posted","投稿済み"],["issues","要対応"]];
+const xTabs = [["draft","下書き"],["planned","予定"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
   queued:"生成待ち",generating:"生成中",delivery:"VPSの受領を確認中",delivery_hold:"受領の再確認が必要",
@@ -65,7 +65,7 @@ async function openXPosts(hash,version){
   const themePrefix="#x-posts/theme/";
   xDesk.themeId=hash.startsWith(themePrefix)?decodeURIComponent(hash.slice(themePrefix.length)):"";
   xDesk.offset=0;
-  xDesk.tab=xDesk.themeId?"draft":"themes";
+  xDesk.tab=hash==="#x-posts/themes"?"themes":"draft";
   xModelCatalogue=null;
   xPublishedVideos=null;
   view("x-posts");
@@ -148,6 +148,7 @@ function renderXDesk(data,version){
   const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
   const environment=xDesk.environment;
   const opened=new Set([...desk.querySelectorAll("details[open][id]")].map(item=>item.id));
+  const closedDrafts=new Set([...desk.querySelectorAll(".x-draft-group:not([open])")].map(item=>item.id));
   xLinkObserver.disconnect();
   desk.replaceChildren();
   const top=node("div",null,"x-toolbar");
@@ -254,10 +255,14 @@ function renderXDesk(data,version){
   const rows=xThemeRows(remote);
   const excluded=remote.excluded.includes(xDesk.themeId);
   const actions=node("div",null,"x-toolbar x-creation");
-  const generateButton=xMutation(xDesk.themeId?"別案を追加":"テーマ自動選択で生成","generate",()=>({
-    themeId:xDesk.themeId,language:account.buffer_language||xDraftLanguage,linkKind:xLinkKind,materialMode:xMaterialMode,
-  }),version);
-  generateButton.disabled=!canGenerate||excluded;
+  const addProposal=(themeId,label="別案を追加")=>{
+    const button=xMutation(label,"generate",()=>({
+      themeId,language:account.buffer_language||xDraftLanguage,linkKind:xLinkKind,materialMode:xMaterialMode,
+    }),version);
+    button.disabled=!canGenerate||remote.excluded.includes(themeId);
+    return button;
+  };
+  const generateButton=addProposal(xDesk.themeId,xDesk.themeId?"別案を追加":"テーマ自動選択で生成");
   if(xDesk.themeId)actions.append(generateButton);
   else generate.append(generateButton);
   if(xDesk.themeId){
@@ -288,14 +293,15 @@ function renderXDesk(data,version){
   if(!selectedModel)generate.append(node("p","利用可能な生成モデルを確認してください。","error"));
   if(xDesk.themeId){
     const heading=node("div",null,"x-theme-focus");
-    const all=node("a","テーマ一覧","text-link"); all.href="#x-posts";
+    const all=node("a","テーマ一覧","text-link"); all.href="#x-posts/themes";
     heading.append(all,node("h3",rows.find(row=>row.id===xDesk.themeId)?.title||"選択中のテーマ"));
     desk.append(heading);
   }
   desk.append(actions);
   const nav=node("nav",null,"x-toolbar x-list-tabs");
   nav.setAttribute("aria-label","X投稿の一覧");
-  for(const [id,label] of xDesk.themeId?xTabs:[["themes","テーマ一覧"],...xTabs]){
+  const visibleTabs=xDesk.themeId?xTabs:[xTabs[0],["themes","テーマ一覧"],...xTabs.slice(1)];
+  for(const [id,label] of visibleTabs){
     const button=publishingButton(label,async()=>{
       xDesk.tab=id; xDesk.offset=0; await refreshXDesk(version);
     });
@@ -306,19 +312,11 @@ function renderXDesk(data,version){
   if(xDesk.tab==="themes")desk.append(xThemeList(rows));
   else{
     const list=node("section",null,"x-list");
-    if(!remote.posts.length)list.append(node("p",xDesk.tab==="planned"?"表示する予約はありません。":"該当する投稿はありません。","subtle"));
-    if(xDesk.tab==="draft"&&!xDesk.themeId){
-      const groups=new Map();
-      for(const post of remote.posts){
-        if(!groups.has(post.theme_id))groups.set(post.theme_id,[]);
-        groups.get(post.theme_id).push(post);
-      }
-      for(const [id,posts] of groups){
-        const group=node("section",null,"x-draft-group");
-        const title=node("h3"); title.append(xThemeLink(id,posts[0].title));
-        group.append(title,...posts.map(post=>xPostRow(post,remote,version,canGenerate,opened)));
-        list.append(group);
-      }
+    if(!remote.posts.length)list.append(node("p",xDesk.tab==="draft"?"下書きはありません。":
+      xDesk.tab==="planned"?"表示する予約はありません。":"該当する投稿はありません。","subtle x-empty"));
+    if(xDesk.tab==="draft"||xDesk.tab==="posted"){
+      if(xDesk.tab==="draft"&&!xDesk.themeId)list.classList.add("x-draft-list");
+      list.append(...xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposal));
     }else for(const post of remote.posts)list.append(xPostRow(post,remote,version,canGenerate,opened));
     desk.append(list);
     if(xDesk.offset||remote.more){
@@ -465,20 +463,45 @@ function xPostPreview(post,account){
   return {preview,body};
 }
 
+function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposal){
+  const groups=new Map();
+  for(const post of remote.posts){
+    if(!groups.has(post.theme_id))groups.set(post.theme_id,[]);
+    groups.get(post.theme_id).push(post);
+  }
+  return [...groups].map(([id,posts])=>{
+    const posted=xDesk.tab==="posted";
+    const group=node("details",null,posted?"x-completed-group":"x-draft-group");
+    group.id=(posted?"x-completed-":"x-draft-")+id+(xDesk.themeId?"-focus":"");
+    group.open=posted?opened.has(group.id):!closedDrafts.has(group.id);
+    group.dataset.multiple=String(posts.length>1);
+    const label=node("summary",null,"x-group-heading");
+    label.append(node("strong",xDesk.themeId?(posted?"投稿済み":"下書き"):posts[0].title),
+      node("span",posts.length+"件","subtle"));
+    group.append(label);
+    if(!posted&&!xDesk.themeId){
+      const tools=node("div",null,"x-draft-tools");
+      tools.append(addProposal(id),xThemeLink(id,"このテーマを開く"));
+      group.append(tools);
+    }
+    const grid=node("div",null,"x-post-grid");
+    grid.append(...posts.map(post=>xPostRow(post,remote,version,canGenerate,opened)));
+    group.append(grid);
+    return group;
+  });
+}
+
 function xPostRow(post,remote,version,canGenerate,opened){
-  const row=node("details",null,"x-post-row");
+  const row=node("article",null,"x-post-row");
   row.id="x-post-"+post.id;
-  row.open=opened.has(row.id);
   const display=post.state==="accepted"?(xBufferStatuses[post.buffer_status]||xStates.accepted):xStates[post.state];
-  const summary=node("summary");
-  const primary=node("span",null,"x-post-row-primary");
-  if(!xDesk.themeId&&xDesk.tab!=="draft")primary.append(node("strong",post.title));
-  const opening=(post.body||post.text||"").split(/\r?\n/).find(line=>line.trim())||post.title;
-  primary.append(node("span",opening,"x-opening"));
-  summary.append(primary,node("span",display||post.state,"x-row-state"));
+  const line=node("div",null,"x-post-meta");
+  if(!xDesk.themeId&&xDesk.tab!=="draft"&&xDesk.tab!=="posted")line.append(node("strong",post.title));
+  line.append(node("span",display||post.state,"x-row-state"));
   const date=post.posted_at||post.scheduled_at;
-  summary.append(node("span",date?xDate(date):post.length+"/280","x-row-meta subtle"));
-  row.append(summary,xCard(post,remote,version,canGenerate,opened));
+  if(date)line.append(node("span",xDate(date),"x-row-meta subtle"));
+  line.append(node("span",post.length+"/280","x-row-meta subtle"));
+  row.append(line,xCard(post,remote,version,canGenerate,opened));
   return row;
 }
 

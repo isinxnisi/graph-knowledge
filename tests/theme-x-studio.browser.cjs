@@ -32,6 +32,8 @@ accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer�
             "text":"Bufferへ渡した投稿"}
 drafts = [{**post, "id":"fc330732-a074-4eed-99c2-b03ba4cdaa73", "state":"draft",
            "scheduled_at":None, "body":"保存してある最初の案。"}]
+published = [{**post, "id":"29da321c-f4aa-4195-a61a-5e872ab8919e", "state":"posted", "posted_at":when,
+             "theme_id":"theme:completed", "title":"投稿を完了したテーマ", "body":"公開済みの案。"}]
 videos = [
     {"themeId":"theme:sample", "themeTitle":"隔離試験の固定版", "videoId":"abcdefghijk", "lang":"ja", "status":"ready", "privacy":"public"},
     {"themeId":"theme:another", "themeTitle":"もう一つの公開テーマ", "videoId":"another1111", "lang":"ja", "status":"ready", "privacy":"public"},
@@ -48,7 +50,8 @@ def read(env, query):
     tab = query.get("tab")
     selected = english if query.get("accountId") == english["id"] else account
     upcoming = [post] if post["state"] == "scheduled" else []
-    visible = upcoming + [accepted] if tab == "planned" else drafts if tab == "draft" else [post] if tab == "issues" and post["state"] == "cancelled" else []
+    visible = (upcoming + [accepted] if tab == "planned" else drafts if tab == "draft" else published if tab == "posted"
+               else [post] if tab == "issues" and post["state"] == "cancelled" else [])
     if query.get("themeId"):
         visible = [item for item in visible if item["theme_id"] == query["themeId"]]
     for item in visible:
@@ -124,6 +127,33 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.goto(root+"/#x-posts");
     const heading=page.getByRole("heading",{name:"日本語 · @plunode_isolated · 自動投稿中"});
     await heading.waitFor();
+    const draftGroup=page.locator(".x-draft-group");
+    const original=page.locator("#x-post-fc330732-a074-4eed-99c2-b03ba4cdaa73");
+    await original.locator(".x-preview").waitFor();
+    assert.equal(await original.evaluate(item=>item.tagName),"ARTICLE");
+    assert.equal(await draftGroup.evaluate(item=>item.open),true);
+    assert.equal(await page.getByRole("button",{name:"下書き",exact:true}).getAttribute("aria-pressed"),"true");
+    const draftToggle=draftGroup.locator(":scope > summary");
+    await draftToggle.click();
+    assert.equal(await original.locator(".x-preview").isVisible(),false);
+    await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")&&response.url().includes("tab=draft")),
+      page.getByRole("button",{name:"更新",exact:true}).click()]);
+    assert.equal(await draftGroup.evaluate(item=>item.open),false);
+    await draftToggle.click();
+    await original.locator(".x-preview").waitFor();
+    assert.equal(await draftGroup.getByRole("button",{name:"別案を追加"}).isVisible(),true);
+
+    await page.getByRole("button",{name:"投稿済み",exact:true}).click();
+    const complete=page.locator(".x-completed-group");
+    await complete.locator(":scope > summary").waitFor();
+    assert.equal(await complete.evaluate(item=>item.open),false);
+    assert.equal(await complete.locator(".x-preview").isVisible(),false);
+    await complete.locator(":scope > summary").click();
+    await complete.locator(".x-preview").waitFor();
+    await complete.locator(":scope > summary").click();
+    assert.equal(await complete.locator(".x-preview").isVisible(),false);
+
+    await page.getByRole("button",{name:"テーマ一覧",exact:true}).click();
     const themeList=page.locator(".x-theme-list");
     const theme=themeList.getByRole("link",{name:"隔離試験の固定版"});
     await theme.waitFor();
@@ -141,7 +171,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await openDetails(settings);
     await page.getByText("Buffer投稿先 隔離組織 · @plunode_isolated",{exact:true}).waitFor();
     await page.getByRole("button",{name:"予定",exact:true}).click();
-    await page.locator(".x-post-row summary").filter({hasText:"Bufferで公開処理中"}).waitFor();
+    await page.locator(".x-post-row .x-post-meta").filter({hasText:"Bufferで公開処理中"}).waitFor();
     await openDetails(page.locator("#x-generation-history"));
     await page.getByText(/gpt-6.2-sol ／ 高 · 資料を開く（1回・2件）/).waitFor();
     await page.getByRole("button",{name:"生成済みの案を再送"}).click();
@@ -188,8 +218,8 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await settings.locator(":scope > summary").click();
 
     const row=page.locator("#x-post-729a1e2d-f4be-495b-9bd2-337ef91de9b4");
-    await openDetails(row);
     const preview=row.locator(".x-preview");
+    await preview.waitFor();
     const previewBody=preview.locator(".x-preview-body");
     await row.getByText("本文・日時を変更",{exact:true}).click();
     const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
@@ -209,21 +239,22 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await previewBody.textContent(),editedBody);
     await row.getByText("57/280",{exact:true}).waitFor();
     await row.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
-    await row.getByRole("button",{name:"本文・日時を保存"}).click();
-    await row.locator("summary .x-opening").getByText("編集した新しい本文です。",{exact:true}).waitFor();
+    await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")
+        &&response.request().method()==="GET"),row.getByRole("button",{name:"本文・日時を保存"}).click()]);
+    const saved=await page.request.get(root+"/api/x-posts?tab=planned");
+    assert.equal((await saved.json()).remote.posts.find(item=>item.id.includes("729a1e2d")).body,editedBody);
     assert.equal(await previewBody.textContent(),editedBody);
     assert.equal(await previewBody.evaluate(element=>getComputedStyle(element).whiteSpace),"pre-wrap");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     await row.getByRole("button",{name:"この候補を取消"}).click();
     await row.waitFor({state:"hidden"});
     await page.getByRole("button",{name:"要対応",exact:true}).click();
-    await row.locator("summary .x-row-state").getByText("取消済み",{exact:true}).waitFor();
+    await row.locator(".x-row-state").getByText("取消済み",{exact:true}).waitFor();
 
     await page.getByRole("button",{name:"テーマ一覧",exact:true}).click();
     await theme.click();
     await page.getByRole("heading",{name:"隔離試験の固定版",exact:true}).waitFor();
-    const original=page.locator("#x-post-fc330732-a074-4eed-99c2-b03ba4cdaa73");
-    await original.locator("summary").first().waitFor();
+    await original.locator(".x-preview").waitFor();
     await openDetails(page.locator("#x-theme-options"));
     const exclude=page.getByRole("button",{name:"このテーマを対象外にする"});
     const include=page.getByRole("button",{name:"このテーマの対象除外を解除"});
@@ -243,15 +274,14 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(addition.materialMode,"browse");
     assert.equal(addition.themeId,"theme:sample");
     assert.equal(addition.replace,undefined);
-    await page.locator(".x-post-row .x-opening").getByText("既存案と見どころが違う別案。",{exact:true}).waitFor();
+    await page.locator(".x-post-row .x-preview-body").getByText("既存案と見どころが違う別案。",{exact:true}).waitFor();
     assert.equal(await page.locator(".x-post-row").count(),2);
     assert.equal(await reading.inputValue(),"browse");
-    await openDetails(original);
     const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
     assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:1});
     assert.notEqual(addition.operationId,replacement.operationId);
     await original.waitFor({state:"detached"});
-    await page.locator(".x-post-row .x-opening").getByText("作り直した新しい案。",{exact:true}).waitFor();
+    await page.locator(".x-post-row .x-preview-body").getByText("作り直した新しい案。",{exact:true}).waitFor();
     assert.equal(await page.locator(".x-post-row").count(),2);
   }finally{
     await browser?.close();

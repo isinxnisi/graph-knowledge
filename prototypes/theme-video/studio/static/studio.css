@@ -646,24 +646,34 @@ button.library-thumb { cursor: zoom-in; }
 .x-theme-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.1rem; align-items: baseline;
   gap: .45rem .85rem; padding: .36rem .45rem; border-bottom: 1px solid #dde5e0; }
 .x-theme-line > a { width: fit-content; overflow-wrap: anywhere; }
-.x-theme-line:hover, .x-post-row > summary:hover { background: #eef3ed; }
+.x-theme-line:hover { background: #eef3ed; }
 .x-theme-count { text-align: right; font-variant-numeric: tabular-nums; }
-.x-draft-group + .x-draft-group { margin-top: .55rem; }
-#x-posts-desk .x-draft-group h3 { font-size: .88rem; padding: .22rem .5rem; background: #edf2ee; }
-.x-post-row { min-width: 0; border-bottom: 1px solid #dde5e0; }
-.x-post-row > summary { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr) auto auto; align-items: baseline;
-  gap: .45rem; padding: .36rem .45rem; cursor: pointer; }
-.x-post-row > summary::-webkit-details-marker { display: none; }
-.x-post-row > summary::before { content: "›"; color: #2f6258; font-weight: 700; }
-.x-post-row[open] > summary::before { content: "⌄"; }
-.x-post-row-primary { min-width: 0; display: flex; gap: .55rem; }
-.x-post-row-primary :is(strong, .x-opening) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.x-post-row-primary strong { flex: 0 1 auto; }
-.x-post-row-primary .x-opening { flex: 1 1 12rem; }
+.x-draft-list, .x-post-grid { display: grid; min-width: 0; gap: .65rem; align-items: start; }
+.x-draft-group, .x-completed-group { min-width: 0; }
+.x-group-heading { padding: .32rem .48rem; cursor: pointer; border-bottom: 1px solid #dde5e0;
+  background: #edf2ee; }
+.x-group-heading:hover { background: #e8efe9; }
+.x-group-heading strong { margin-inline: .3rem .55rem; font-size: .88rem; overflow-wrap: anywhere; }
+.x-draft-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .55rem; padding: .25rem .48rem; }
+.x-draft-tools button { min-height: 1.75rem; padding: .18rem .45rem; font-size: .8rem; margin: 0; }
+.x-post-row { min-width: 0; border-bottom: 1px solid #dde5e0; container-type: inline-size; }
+.x-post-meta { display: flex; flex-wrap: wrap; gap: .18rem .55rem; align-items: baseline; padding: .24rem .48rem; }
+.x-post-meta strong { min-width: 0; overflow-wrap: anywhere; }
 .x-row-state, .x-row-meta { font-size: .82rem; white-space: nowrap; }
 .x-row-state { color: #305f57; }
-.x-inspect { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start;
-  gap: .65rem; padding: .45rem; border-top: 1px solid #e2e9e5; min-width: 0; }
+.x-inspect { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: start;
+  gap: .65rem; padding: .25rem .45rem .45rem; min-width: 0; }
+@media (min-width: 1140px) {
+  .x-draft-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .x-draft-list > :is([data-multiple="true"], .x-empty) { grid-column: 1 / -1; }
+  .x-post-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }
+}
+@container (max-width: 31rem) {
+  .x-inspect { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 43rem) {
+  .x-inspect:has(.x-preview[data-width="wide"]) { grid-template-columns: minmax(0, 1fr); }
+}
 .x-card { min-width: 0; display: grid; gap: .35rem; }
 .x-card :is(textarea, pre) { width: 100%; max-width: 100%; box-sizing: border-box; }
 .x-card textarea { resize: vertical; }
@@ -696,7 +706,7 @@ button.library-thumb { cursor: zoom-in; }
 .x-log { font-size: .84rem; padding: .25rem .35rem; overflow-wrap: anywhere; }
 .x-log + .x-log { border-top: 1px solid #dde5e0; }
 @media (min-width: 850px) {
-  .x-inspect .x-preview { width: calc(var(--post-width) + 1.5rem + 2px); zoom: .88; }
+  .x-inspect .x-preview { width: calc(var(--post-width) + 1.5rem + 2px); max-width: 100%; zoom: .88; }
 }
 @media (max-width: 849px) {
   .x-inspect { grid-template-columns: minmax(0, 1fr); }
@@ -706,8 +716,6 @@ button.library-thumb { cursor: zoom-in; }
   .x-toolbar :is(input, select) { min-width: 0; }
   .x-controls label:not(.publishing-check) { flex: 1 1 100%; }
   .x-theme-line { grid-template-columns: minmax(0, 1fr) auto 2.5rem; gap: .35rem; }
-  .x-post-row > summary { grid-template-columns: .65rem minmax(0, 1fr) auto; }
-  .x-row-meta { grid-column: 2 / -1; }
 }
 /* Keep touch form controls readable at the initial page scale on iOS. */
 @media (max-width: 670px), (pointer: coarse) {
