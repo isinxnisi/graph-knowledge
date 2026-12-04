@@ -9,7 +9,9 @@ import uuid
 
 from editor import _DATA_NOTICE, WriterInputTooLarge
 from ledger import Ledger
-from x_posting import EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting
+from x_posting import (
+    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting, resolve_evidence,
+)
 
 ENV = "beta"
 THEME = "theme:grounded-x"
@@ -116,6 +118,35 @@ class XStudioTest(unittest.TestCase):
         self.assertEqual(self.writes[0]["proposal"]["evidence"][0]["excerpt"], "条件Aに限定")
         self.assertEqual(len(self.receipts), 1)
         self.assertEqual(self.service.read(ENV, {"accountId": ACCOUNT})["remote"]["schedule"][0]["postId"], "same-reservation")
+
+    def test_saves_exact_excerpt_with_the_correct_source_after_a_wrong_key(self):
+        row = SNAPSHOT["records"][0]
+        other_source = {"id": "source:other", "revision": 1, "content": {"url": "https://example.org/other"}}
+        record = {**row["record"], "id": "record:other", "content": {"evidence": [{
+            "source": {"id": other_source["id"], "revision": 1}, "stance": "support", "excerpt": "別の話。",
+        }]}}
+        snapshot = {**SNAPSHOT, "records": [row, {"record": record, "sources": [other_source]}]}
+        output = {**OUTPUT, "evidence": [{"key": "2", "excerpt": "条件Aに限定"}]}
+        with patch.object(self.service, "snapshot", return_value=snapshot), \
+             patch.object(self.service, "writer", return_value=(output, MODEL)) as writer:
+            self.enqueue()
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(writer.call_count, 1)
+        pin, = self.writes[0]["proposal"]["evidence"]
+        self.assertEqual((pin["recordId"], pin["sourceId"], pin["excerpt"]),
+                         ("record:test", "source:test", "条件Aに限定"))
+
+    def test_preserves_explicit_exact_match_and_rejects_ambiguous_or_changed_excerpts(self):
+        first = {"sourceId": "source:test", "excerpt": "条件Aに限定。"}
+        options = {
+            "1": first,
+            "2": {"sourceId": "source:other", "excerpt": "条件Aに限定。"},
+            "3": {"sourceId": "source:unrelated", "excerpt": "別の原文。"},
+        }
+        self.assertEqual(resolve_evidence(options, {"key": "1", "excerpt": "条件Aに限定。"}), first)
+        for excerpt in ("条件Aに限定。", "条件Aに適用。", ""):
+            with self.subTest(excerpt=excerpt), self.assertRaisesRegex(ValueError, "出典を公開記録から特定できません"):
+                resolve_evidence(options, {"key": "3", "excerpt": excerpt})
 
     def test_retries_rejected_delivery_with_the_same_generated_command(self):
         request = self.enqueue()
@@ -241,7 +272,7 @@ class XStudioTest(unittest.TestCase):
                         "paragraphs": [" 条件Aでは結果が変わった。 ", "1999年　条件を変更\n2001年　結果を確認", "他の地域は未確認。"]}
         with patch("editor.list_models", return_value=options) as catalogue, \
              patch("editor._call_writer", return_value=(model_output, {"input_tokens": 80})) as writer:
-            output, metadata = self.service._writer({"theme": snapshot, "language": "en",
+            output, metadata = self.service._writer({"theme": snapshot, "language": "en", "evidenceOptions": {"1": [0, 0]},
                                                       "pastPosts": [{"fact": "既出の話"}]})
         expected = {**OUTPUT, "body": "条件Aでは結果が変わった。\n\n1999年　条件を変更\n2001年　結果を確認\n\n他の地域は未確認。"}
         self.assertEqual(output, expected)
@@ -254,7 +285,12 @@ class XStudioTest(unittest.TestCase):
         prompt = writer.call_args.args[0]["prompt"]
         instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
         self.assertEqual(instructions, INSTRUCTION + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["en"]))
-        self.assertEqual(json.loads(data)["pastPosts"], [{"fact": "既出の話"}])
+        payload = json.loads(data)
+        self.assertEqual(payload["pastPosts"], [{"fact": "既出の話"}])
+        evidence = payload["theme"]["records"][0]["record"]["content"]["evidence"]
+        self.assertEqual(evidence[0], {"evidenceKey": "1", **snapshot["records"][0]["record"]["content"]["evidence"][0]})
+        self.assertNotIn("evidenceKey", evidence[1])
+        self.assertNotIn("evidenceKey", snapshot["records"][0]["record"]["content"]["evidence"][0])
         self.assertEqual(metadata["inputHash"], hashlib.sha256(prompt.encode("utf-8")).hexdigest())
         self.assertEqual(set(writer.call_args.args[0]["outputSchema"]["properties"]), {"fact", "paragraphs", "evidence"})
         writer.assert_called_once()

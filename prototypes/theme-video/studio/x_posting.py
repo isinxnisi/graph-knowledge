@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import uuid
+from copy import deepcopy
 
 from theme_media_bridge import ORIGINS
 from youtube_account import WindowsSecrets
@@ -25,7 +26,7 @@ INSTRUCTION = """Plunodeは、出典を辿りながら、知識の意外なつ�
 ・素材は、渡された公開テーマの固定版と、そのStory・年表・個別記録・出典です。事実とつながりは資料に裏付けられ、時期・条件・帰属・例外を保ちます。因果・意図・受け止め・「初」「唯一」も裏付けのある範囲で扱い、解釈は事実と区別して伝えます。動画の内容も、入力から確認できる範囲を扱います。
 ・見本は表現の参考です。今回の事実の根拠はevidenceOptionsから取ります。同じ投稿言語の他アカウント分も含め、履歴にある中心事実・根拠・本文の言い換えは重複として扱います。支持できる新しい発見がなければ、factは空文字、paragraphsとevidenceは空配列を返します。
 ・指定言語の本文をparagraphsに入れます。段落間の空行込みで加重255文字以内です。日本語と絵文字は加重2文字で数えます。URL・メンション・ハッシュタグは本文に含めず、固定リンクは後から付加されます。
-・factは中心となる発見、evidenceはevidenceOptionsのキーと原文に連続する正確な抜粋です。evidenceOptionsの値 [i, j] は theme.records[i].record.content.evidence[j] の位置です（0始まり）。つながりを述べる場合は、その関係まで裏付ける箇所を示します。出力は指定されたJSON形式です。"""
+・factは中心となる発見、evidenceはevidenceOptionsのキーと原文に連続する正確な抜粋です。抜粋のそばにある evidenceKey を、その抜粋のキーとして使います。つながりを述べる場合は、その関係まで裏付ける箇所を示します。出力は指定されたJSON形式です。"""
 
 JAPANESE_LAYOUT_INSTRUCTION = "タイムラインで流し見しても話の区切りが見えるように、改行や空行を使ってください。"
 
@@ -291,13 +292,20 @@ class XPosting:
         choice = next((item for item in models["items"] if item["id"] == selection), None)
         if not choice:
             raise RuntimeError("選択した生成モデルを利用できません。生成モデルの設定とCodex CLIのログインを確認してください。")
-        # The graph snapshot duplicates the fixed theme and records. Original excerpts remain in
-        # the records and evidence options when the display translations are reduced to their text.
+        # The graph snapshot duplicates the fixed theme and records. Keep original excerpts in
+        # the records and label them in the prompt without changing the source snapshot.
         data["theme"] = {key: value for key, value in data["theme"].items() if key != "snapshot"}
         if "displayTranslations" in data["theme"]:
             data["theme"]["displayTranslations"] = [
                 {"target": item["target"], "text": item["text"]} for item in data["theme"]["displayTranslations"]
             ]
+        references = data["evidenceOptions"]
+        if references:
+            records = deepcopy(data["theme"]["records"])
+            for key, (record_index, evidence_index) in references.items():
+                evidence = records[record_index]["record"]["content"]["evidence"]
+                evidence[evidence_index] = {**evidence[evidence_index], "evidenceKey": key}
+            data["theme"]["records"] = records
         string = {"type": "string"}
         shape = _object({
             "fact": string,
@@ -401,13 +409,7 @@ class XPosting:
                            (json.dumps(generation, ensure_ascii=False), row["id"]))
             if not output["body"].strip() or not output["fact"].strip() or not output["evidence"]:
                 raise ValueError("新しい見どころを支える根拠がありません。投稿枠を空けています。")
-            pins = []
-            for found in output["evidence"][:8]:
-                source = options.get(found.get("key"))
-                extract = found.get("excerpt", "").strip()
-                if not source or not extract or extract not in source["excerpt"]:
-                    raise ValueError("生成した原文抜粋が公開記録と一致しません。")
-                pins.append({**source, "excerpt": extract})
+            pins = [resolve_evidence(options, found) for found in output["evidence"][:8]]
             theme = snapshot["theme"]
             proposal = {**preferred, "themeId": ident, "themeRevision": theme["revision"], "title": theme["content"]["title"],
                         "language": lang, "body": output["body"], "fact": output["fact"],
@@ -506,6 +508,17 @@ class XPosting:
             if not worked:
                 self.wake.wait(15)
                 self.wake.clear()
+
+
+def resolve_evidence(options, found):
+    excerpt = found.get("excerpt", "").strip()
+    source = options.get(found.get("key"))
+    if excerpt and (not source or excerpt not in source["excerpt"]):
+        matches = [pin for pin in options.values() if excerpt in pin["excerpt"]]
+        source = matches[0] if len(matches) == 1 else None
+    if not excerpt or not source:
+        raise ValueError("生成した原文抜粋の出典を公開記録から特定できません。")
+    return {**source, "excerpt": excerpt}
 
 
 def evidence_options(snapshot):
