@@ -213,11 +213,14 @@ class XStudioTest(unittest.TestCase):
         snapshot = {**SNAPSHOT, "snapshot": {"duplicate": "x" * 200_000},
                     "displayTranslations": [{"target": {"field": "assertion"}, "text": "English claim",
                                              "originalText": "条件Aでは結果が変わった。", "originalHash": "hash"}]}
+        model_output = {"fact": OUTPUT["fact"], "evidence": OUTPUT["evidence"],
+                        "paragraphs": [" 条件Aでは結果が変わった。 ", "1999年　条件を変更\n2001年　結果を確認", "他の地域は未確認。"]}
         with patch("editor.list_models", return_value=options) as catalogue, \
-             patch("editor._call_writer", return_value=(OUTPUT, {"input_tokens": 80})) as writer:
+             patch("editor._call_writer", return_value=(model_output, {"input_tokens": 80})) as writer:
             output, metadata = self.service._writer({"theme": snapshot})
-        self.assertEqual(output, OUTPUT)
-        self.assertEqual(json.loads(metadata["output"]), OUTPUT)
+        expected = {**OUTPUT, "body": "条件Aでは結果が変わった。\n\n1999年　条件を変更\n2001年　結果を確認\n\n他の地域は未確認。"}
+        self.assertEqual(output, expected)
+        self.assertEqual(json.loads(metadata["output"]), expected)
         self.assertEqual((metadata["model"], metadata["effort"]), ("gpt-6.2-sol", "high"))
         self.assertEqual(metadata["instruction"], "theme-x-v2")
         self.assertEqual(metadata["usage"], {"input_tokens": 80})
@@ -247,8 +250,10 @@ class XStudioTest(unittest.TestCase):
             self.assertEqual(self.service.request(ENV, operation)["state"], "queued")
             self.assertTrue(self.service.work_once())
             self.assertEqual(self.payloads[0]["model"], "gpt-6.2-astra")
-            with patch("editor._call_writer", return_value=(OUTPUT, {})) as writer:
-                _, metadata = self.service._writer(self.payloads[0])
+            model_output = {"fact": OUTPUT["fact"], "evidence": OUTPUT["evidence"], "paragraphs": [OUTPUT["body"]]}
+            with patch("editor._call_writer", return_value=(model_output, {})) as writer:
+                output, metadata = self.service._writer(self.payloads[0])
+            self.assertEqual(output, OUTPUT)
             self.assertEqual(metadata["model"], "gpt-6.2-astra")
             self.assertNotIn('"model": "gpt-6.2-astra"', writer.call_args.args[0]["prompt"])
             with self.assertRaisesRegex(ValueError, "利用可能な生成モデル"):

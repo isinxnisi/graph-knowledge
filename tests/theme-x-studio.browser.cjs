@@ -144,11 +144,15 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByRole("button",{name:"再開",exact:true}).click();
     await heading.waitFor();
     await page.getByText("本文・日時を変更",{exact:true}).click();
-    await page.getByLabel("本文",{exact:true}).fill("編集した新しい本文です。");
+    const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
+    await page.getByLabel("本文",{exact:true}).fill(editedBody);
     await page.getByText("57/280",{exact:true}).waitFor();
     await page.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
     await page.getByRole("button",{name:"本文・日時を保存"}).click();
-    await page.locator(".x-card").getByText("編集した新しい本文です。",{exact:false}).waitFor();
+    const preview=page.locator(".x-card .x-copy").filter({hasText:"編集した新しい本文です。"});
+    await preview.waitFor();
+    assert((await preview.textContent()).startsWith(editedBody+"\n\nhttps://"));
+    assert.equal(await preview.evaluate(element=>getComputedStyle(element).whiteSpace),"pre-wrap");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     await page.getByRole("button",{name:"この候補を取消"}).click();
     await page.getByRole("heading",{name:"隔離試験の固定版 · 予約済み"}).waitFor({state:"hidden"});
