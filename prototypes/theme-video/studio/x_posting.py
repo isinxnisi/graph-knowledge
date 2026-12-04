@@ -25,7 +25,9 @@ INSTRUCTION = """Plunodeは、出典を辿りながら、知識の意外なつ�
 ・素材は、渡された公開テーマの固定版と、そのStory・年表・個別記録・出典です。事実とつながりは資料に裏付けられ、時期・条件・帰属・例外を保ちます。因果・意図・受け止め・「初」「唯一」も裏付けのある範囲で扱い、解釈は事実と区別して伝えます。動画の内容も、入力から確認できる範囲を扱います。
 ・見本は表現の参考です。今回の事実の根拠はevidenceOptionsから取ります。同じ投稿言語の他アカウント分も含め、履歴にある中心事実・根拠・本文の言い換えは重複として扱います。支持できる新しい発見がなければ、factは空文字、paragraphsとevidenceは空配列を返します。
 ・指定言語の本文をparagraphsに入れます。段落間の空行込みで加重255文字以内です。日本語と絵文字は加重2文字で数えます。URL・メンション・ハッシュタグは本文に含めず、固定リンクは後から付加されます。
-・factは中心となる発見、evidenceはevidenceOptionsのキーと原文に連続する正確な抜粋です。つながりを述べる場合は、その関係まで裏付ける箇所を示します。出力は指定されたJSON形式です。"""
+・factは中心となる発見、evidenceはevidenceOptionsのキーと原文に連続する正確な抜粋です。evidenceOptionsの値 [i, j] は theme.records[i].record.content.evidence[j] の位置です（0始まり）。つながりを述べる場合は、その関係まで裏付ける箇所を示します。出力は指定されたJSON形式です。"""
+
+JAPANESE_LAYOUT_INSTRUCTION = "タイムラインで流し見しても話の区切りが見えるように、改行や空行を使ってください。"
 
 EXAMPLES = {
     "ja": (
@@ -303,7 +305,10 @@ class XPosting:
             "evidence": {"type": "array", "items": _object({"key": string, "excerpt": string})},
         })
         examples = "\n\n---\n\n".join(EXAMPLES[data["language"]])
-        instructions = f"{INSTRUCTION}\n\n表現の見本\n\n{examples}"
+        instructions = INSTRUCTION
+        if data["language"] == "ja":
+            instructions += "\n\n" + JAPANESE_LAYOUT_INSTRUCTION
+        instructions += f"\n\n表現の見本\n\n{examples}"
         req = _writer_request(choice["modelId"], choice["effort"], INSTRUCTION_VERSION, instructions, data, shape)
         parsed, usage = _call_writer(req, author_cli=True)
         paragraphs = [paragraph.strip() for paragraph in parsed["paragraphs"]]
@@ -337,6 +342,8 @@ class XPosting:
         return valid
 
     def _generate(self, row):
+        from editor import WriterInputTooLarge
+
         env, request = row["environment"], json.loads(row["request"])
         remote = self.bridge(env, query={"accountId": row["account_id"], "tab": "draft"})
         account = remote.get("account")
@@ -376,14 +383,19 @@ class XPosting:
             except ValueError as err:
                 last = err
                 continue
-            options = evidence_options(snapshot)
+            options, references = evidence_options(snapshot)
             if not options:
                 last = ValueError("公開テーマの記録に原文抜粋付きの出典がありません。")
                 continue
             history = self.bridge(env, query={"themeId": ident, "history": "1", "language": lang})["history"]
-            output, generation = self.writer({"theme": snapshot, "language": lang, "evidenceOptions": options,
-                "pastPosts": history, "link": request["linkKind"], "regenerate": bool(request["replace"]),
-                "model": request.get("model")})
+            try:
+                output, generation = self.writer({"theme": snapshot, "language": lang, "evidenceOptions": references,
+                    "pastPosts": history, "link": request["linkKind"], "regenerate": bool(request["replace"]),
+                    "model": request.get("model")})
+            except WriterInputTooLarge:
+                title = snapshot["theme"]["content"]["title"]
+                last = ValueError(f"「{title}」の資料がX投稿案の入力上限を超えたため、生成前に見送りました。")
+                continue
             with self.ledger.db() as db:
                 db.execute("UPDATE x_studio_delivery SET generation=? WHERE id=?",
                            (json.dumps(generation, ensure_ascii=False), row["id"]))
@@ -498,15 +510,18 @@ class XPosting:
 
 def evidence_options(snapshot):
     result = {}
-    for row in snapshot.get("records", []):
+    references = {}
+    for record_index, row in enumerate(snapshot.get("records", [])):
         record = row["record"]
         sources = {(s["id"], s["revision"]): s["content"] for s in row["sources"]}
-        for item in record["content"].get("evidence", []):
+        for evidence_index, item in enumerate(record["content"].get("evidence", [])):
             pin = item.get("source") or {}
             source = sources.get((pin.get("id"), pin.get("revision")), {})
             excerpt, url = item.get("excerpt"), source.get("url")
             if item.get("stance") == "support" and excerpt and isinstance(url, str) and url.startswith(("http://", "https://")):
-                result[str(len(result) + 1)] = {"recordId": record["id"], "recordRevision": record["revision"],
+                key = str(len(result) + 1)
+                result[key] = {"recordId": record["id"], "recordRevision": record["revision"],
                     "sourceId": pin["id"], "sourceRevision": pin["revision"], "url": url,
                     "locator": item.get("locator") or "", "excerpt": excerpt}
-    return result
+                references[key] = [record_index, evidence_index]
+    return result, references

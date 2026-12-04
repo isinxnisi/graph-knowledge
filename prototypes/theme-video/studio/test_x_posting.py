@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
-from editor import _DATA_NOTICE
+from editor import _DATA_NOTICE, WriterInputTooLarge
 from ledger import Ledger
-from x_posting import EXAMPLES, INSTRUCTION, XBridgeError, XPosting
+from x_posting import EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting
 
 ENV = "beta"
 THEME = "theme:grounded-x"
@@ -103,7 +103,7 @@ class XStudioTest(unittest.TestCase):
         self.assertEqual(payload["theme"], SNAPSHOT)
         self.assertEqual(payload["pastPosts"][0]["body"], "旧版の別の切り口")
         self.assertIn("別地域では未確認。", json.dumps(payload, ensure_ascii=False))
-        self.assertEqual(list(payload["evidenceOptions"]), ["1"])
+        self.assertEqual(payload["evidenceOptions"], {"1": [0, 0]})
         self.assertTrue(self.service.work_once())
         self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "delivery")
         with self.ledger.db() as db:
@@ -139,6 +139,28 @@ class XStudioTest(unittest.TestCase):
         self.assertFalse(self.service.local(ENV)["runs"][0]["canRetryDelivery"])
         with self.assertRaisesRegex(ValueError, "再送できる生成済みの投稿案"):
             self.service.action(ENV, {"action": "retry-delivery", "operationId": request["operationId"]})
+        self.assertFalse(self.writes)
+
+    def test_automatically_selected_theme_over_input_limit_does_not_block_next_theme(self):
+        next_theme = "theme:next"
+        next_snapshot = {**SNAPSHOT, "theme": {**SNAPSHOT["theme"], "id": next_theme}}
+        request = {"operationId": str(uuid.uuid4()), "accountId": ACCOUNT, "language": "ja"}
+        self.service.request(ENV, request)
+        with patch.object(self.service, "candidates", return_value=[(THEME, VIDEO), (next_theme, VIDEO)]), \
+             patch.object(self.service, "snapshot", side_effect=[SNAPSHOT, next_snapshot]), \
+             patch.object(self.service, "writer", side_effect=[WriterInputTooLarge(), (OUTPUT, MODEL)]) as writer:
+            self.assertTrue(self.service.work_once())
+        self.assertEqual(writer.call_count, 2)
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(self.writes[0]["proposal"]["themeId"], next_theme)
+
+    def test_requested_theme_over_input_limit_reports_before_delivery(self):
+        with patch.object(self.service, "writer", side_effect=WriterInputTooLarge()):
+            self.enqueue()
+        run = self.service.local(ENV)["runs"][0]
+        self.assertEqual(run["state"], "failed")
+        self.assertIn("「固定版」の資料がX投稿案の入力上限", run["reason"])
+        self.assertFalse(run["canRetryDelivery"])
         self.assertFalse(self.writes)
 
     def test_skips_ineligible_and_unconfirmed_publication(self):
@@ -266,7 +288,8 @@ class XStudioTest(unittest.TestCase):
             self.assertEqual(metadata["model"], "gpt-6.2-astra")
             prompt = writer.call_args.args[0]["prompt"]
             instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
-            self.assertEqual(instructions, INSTRUCTION + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["ja"]))
+            self.assertEqual(instructions, INSTRUCTION + "\n\n" + JAPANESE_LAYOUT_INSTRUCTION
+                             + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["ja"]))
             payload = json.loads(data)
             self.assertNotIn("model", payload)
             self.assertEqual(payload["evidenceOptions"], self.payloads[0]["evidenceOptions"])

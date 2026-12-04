@@ -814,10 +814,14 @@ def _write_plan(snapshot, brief, model_id, effort, work_dir, language, master_pl
     return plan
 
 
+class WriterInputTooLarge(ValueError):
+    pass
+
+
 def _writer_request(model_id, effort, version, instructions, payload, schema):
     prompt = "\n\n".join((instructions, _DATA_NOTICE, json.dumps(payload, ensure_ascii=False)))
     if len(prompt) > 200_000:
-        raise ValueError("資料と台本がモデル入力の上限を超えました。")
+        raise WriterInputTooLarge("資料と台本がモデル入力の上限を超えました。")
     return {"model": model_id, "effort": effort, "instructionVersion": version, "prompt": prompt, "outputSchema": schema}
 
 
