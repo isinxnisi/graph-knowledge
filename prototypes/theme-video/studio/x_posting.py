@@ -14,6 +14,7 @@ THEME = re.compile(r"theme:[\w.-]{1,160}", re.ASCII)
 STEP = 15 * 60
 DEFAULT_MODEL = "gpt-6.2-sol"
 INSTRUCTION_VERSION = "theme-x-v2"
+GENERATION_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
 INSTRUCTION = """公開テーマを読み、Xの一投稿で初見の読者に届けたい発見を一つ選ぶ。指定された言語で書く。
 出典を比較し、その題材ならではの工夫、数字で見える変化、具体的な転換点、広く知られた話にひとつ具体性を加える発見から、原文で最もよく裏付けられる切り口を選ぶ。
 最初の文で、誰・何の話かと、読者に伝えたい具体的な発見を一緒に示す。続く文では、その発見が何を変えたか、どんな違いが見えるか、根拠が支える具体的な意味を添える。そこまで言えない資料なら、もう一つの具体的な事実で伝える。
@@ -110,7 +111,9 @@ class XPosting:
             row = db.execute("SELECT replenish,problem,synced,checked FROM x_studio WHERE environment=?", (env,)).fetchone()
             preferences = db.execute("SELECT account_id,enabled FROM x_studio_replenish WHERE environment=?", (env,)).fetchall()
             models = dict(db.execute("SELECT account_id,selection FROM x_studio_models WHERE environment=?", (env,)))
-            logs = db.execute("""SELECT id,account_id,state,reason,generation,created FROM x_studio_delivery
+            logs = db.execute("""SELECT id,account_id,state,reason,generation,created,
+                                 command IS NOT NULL AND state IN ('failed','delivery_hold') AS canRetryDelivery
+                                 FROM x_studio_delivery
                                  WHERE environment=? ORDER BY created DESC LIMIT 20""", (env,)).fetchall()
         return {"configured": bool(row), "replenish": bool(row and row["replenish"]),
                 "replenishAccounts": {item["account_id"]: bool(item["enabled"]) for item in preferences},
@@ -140,8 +143,11 @@ class XPosting:
                 if not isinstance(answer, dict):
                     raise ValueError("invalid response")
                 if not res.ok or res.is_redirect:
-                    raise XBridgeError(answer.get("code", "X_BRIDGE"), answer.get("error", "X投稿先の応答を確認してください。"),
-                                       res.status_code >= 500)
+                    code = answer.get("code", "X_BRIDGE")
+                    message = answer.get("error", "X投稿先の応答を確認してください。")
+                    if code == "INVALID_ARGUMENT" and command and command.get("action") == "enqueue":
+                        message = "VPSが投稿案の入力形式を受け付けませんでした。制作室とVPSの対応版を確認してください。"
+                    raise XBridgeError(code, message, res.status_code >= 500)
         except (requests.RequestException, ValueError, OSError):
             raise XBridgeError("X_BRIDGE_UNAVAILABLE", "VPSの応答を確認できません。接続と受領状態を確認します。", True) from None
         with self.ledger.db() as db:
@@ -172,8 +178,12 @@ class XPosting:
             return self.request(env, payload)
         if verb == "retry-delivery":
             with self.ledger.db() as db:
-                db.execute("""UPDATE x_studio_delivery SET state='delivery',attempts=0,next_run=?
-                    WHERE environment=? AND id=? AND state='delivery_hold'""", (time.time(), env, payload.get("operationId")))
+                changed = db.execute("""UPDATE x_studio_delivery SET state='delivery',attempts=0,next_run=?,reason=NULL
+                                     WHERE environment=? AND id=? AND command IS NOT NULL
+                                     AND state IN ('failed','delivery_hold')""",
+                                     (time.time(), env, payload.get("operationId")))
+                if not changed.rowcount:
+                    raise ValueError("再送できる生成済みの投稿案がありません。状態を更新してください。")
             self.wake.set()
             return {"ok": True}
         if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "cancel", "reconcile", "count"):
@@ -235,7 +245,8 @@ class XPosting:
     @staticmethod
     def models():
         from editor import list_models
-        options = [item for item in list_models(author=True, include_claude=False) if item["available"]]
+        options = [item for item in list_models(author=True, include_claude=False)
+                   if item["available"] and item["effort"] in GENERATION_EFFORTS]
         preferred = next((item for item in options if item["id"] == DEFAULT_MODEL), None)
         sol_high = next((item for item in options if item["family"] == "Sol" and item["effort"] == "high"), None)
         sol_medium = next((item for item in options if item["family"] == "Sol" and item["effort"] == "medium"), None)

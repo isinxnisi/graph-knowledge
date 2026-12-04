@@ -43,15 +43,26 @@ export type XSettings = z.infer<typeof settings>;
 export type Target = z.infer<typeof target>;
 export type Evidence = z.infer<typeof evidence>;
 
+const generationDetails = {
+  inputHash:z.string().regex(/^[a-f0-9]{64}$/),
+  output:z.string().max(9000),
+  usage:z.record(z.string(),z.number().int().nonnegative()).nullable(),
+};
+const generation = z.discriminatedUnion("instruction",[
+  z.object({...generationDetails,instruction:z.literal("theme-x-v1"),
+    model:z.string().regex(/^gpt-[\d.]+-sol$/),effort:z.literal("medium")}),
+  z.object({...generationDetails,instruction:z.literal("theme-x-v2"),
+    model:z.string().max(64).regex(/^gpt-\d+(?:\.\d+)*-(?:sol|astra)$/),
+    effort:z.enum(["low","medium","high","xhigh","max","ultra"])}),
+]);
+
 const operation = {operationId:z.uuid(), accountId:xId};
 const versioned = {...operation, postId:z.uuid(), version:z.number().int().positive()};
 const proposal = target.extend({
   title:z.string().trim().min(1).max(500), body:z.string().trim().min(1).max(1500),
   fact:z.string().trim().min(1).max(500), evidence:z.array(evidence).min(1).max(8),
   linkKind:z.enum(["theme","video"]).default("theme"),
-  generation:z.object({model:z.string().regex(/^gpt-[\d.]+-sol$/),effort:z.literal("medium"),
-    inputHash:z.string().regex(/^[a-f0-9]{64}$/),instruction:z.literal("theme-x-v1"),
-    output:z.string().max(9000),usage:z.record(z.string(),z.number().int().nonnegative()).nullable()}),
+  generation,
 });
 export const xCommand = z.discriminatedUnion("action",[
   z.object({action:z.literal("video-check"),videos:z.array(video).max(100)}),

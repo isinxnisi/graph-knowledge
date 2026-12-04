@@ -46,6 +46,26 @@ it("uses X weighting for Japanese, emoji sequences, NFC and the fixed link",()=>
   expect(compose("本文 https://example.org",link).valid).toBe(false);
 });
 
+it("accepts historical generation records and the selectable Sol and Astra records",()=>{
+  const previous=cmd(1);
+  expect(xCommand.parse(previous)).toEqual(previous);
+  for(const model of ["gpt-6.2-sol","gpt-6.2-astra"]){
+    for(const effort of ["low","medium","high","xhigh","max","ultra"]){
+      const request={...previous,proposal:{...previous.proposal,generation:{
+        ...previous.proposal.generation,model,effort,instruction:"theme-x-v2",
+      }}};
+      expect(xCommand.parse(request)).toEqual(request);
+    }
+  }
+  for(const generation of [
+    {...previous.proposal.generation,effort:"high"},
+    {...previous.proposal.generation,instruction:"theme-x-v2",model:"other-model"},
+    {...previous.proposal.generation,instruction:"theme-x-v2",effort:"unknown"},
+  ]){
+    expect(xCommand.safeParse({...previous,proposal:{...previous.proposal,generation}}).success).toBe(false);
+  }
+});
+
 it("accepts only a processed public video in the configured channel",async()=>{
   const old=process.env.PLUNODE_YOUTUBE_CHANNEL_JA;
   process.env.PLUNODE_YOUTUBE_CHANNEL_JA=channel;

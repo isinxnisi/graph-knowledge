@@ -107,6 +107,7 @@ function renderXDesk(data,version){
   const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
   const environment=xDesk.environment;
   const generationOpen=desk.querySelector("#x-post-generation")?.open??false;
+  const historyOpen=desk.querySelector("#x-generation-history")?.open??false;
   desk.replaceChildren();
   const top=node("div",null,"x-controls");
   publishSelect(top,"環境","environment",[["production","正式"],["beta","β"]],xDesk.environment).onchange=async event=>{
@@ -260,7 +261,7 @@ function renderXDesk(data,version){
     if(remote.more)paging.append(publishingButton("次の30件",async()=>{xDesk.offset+=30; await refreshXDesk(version);}));
     desk.append(paging);
   }
-  if(data.local.runs.length)desk.append(xGeneration(data.local.runs,version));
+  if(data.local.runs.length)desk.append(xGeneration(data.local.runs,version,historyOpen));
   clearTimeout(state.poll);
   if(running&&running.state!=="delivery_hold")state.poll=setTimeout(()=>{
     if(!desk.contains(document.activeElement)||document.activeElement.tagName==="SUMMARY")
@@ -404,18 +405,25 @@ function xCard(post,remote,version,canGenerate){
     evidence.append(item);
   }
   const gen=post.generation;
-  if(gen)evidence.append(node("p",gen.model+" ／ 中 · "+(gen.usage?JSON.stringify(gen.usage):"利用量未取得")),node("pre",gen.output));
+  if(gen)evidence.append(node("p",xGenerationDetails(gen)),node("pre",gen.output));
   card.append(evidence);
   return card;
 }
-function xGeneration(runs,version){
+const xEffortLabels={low:"低",medium:"中",high:"高",xhigh:"XHigh",max:"Max",ultra:"Ultra"};
+function xGenerationDetails(gen){
+  const effort=xEffortLabels[gen.effort]||gen.effort||"推論レベル未取得";
+  return gen.model+" ／ "+effort+" · "+(gen.usage?JSON.stringify(gen.usage):"利用量未取得");
+}
+function xGeneration(runs,version,open){
   const panel=node("details",null,"x-panel");
+  panel.id="x-generation-history";
+  panel.open=open;
   panel.append(node("summary","生成・配送履歴"));
   for(const run of runs){
     const row=node("div",null,"x-log");
     row.append(node("p",xDate(run.created*1000)+" · "+xStates[run.state]+(run.reason?" · "+run.reason:"")));
-    if(run.generation)row.append(node("p",run.generation.model+" ／ 中 · "+(run.generation.usage?JSON.stringify(run.generation.usage):"利用量未取得"),"subtle"));
-    if(run.state==="delivery_hold")row.append(publishingButton("同じ操作IDで受領を確認",async()=>{
+    if(run.generation)row.append(node("p",xGenerationDetails(run.generation),"subtle"));
+    if(run.canRetryDelivery)row.append(publishingButton("生成済みの案を再送",async()=>{
       await xPost({action:"retry-delivery",operationId:run.id});
       await refreshXDesk(version);
     }));

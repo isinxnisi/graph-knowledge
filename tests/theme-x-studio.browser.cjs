@@ -31,6 +31,9 @@ accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer�
             "state":"accepted","provider":"buffer","buffer_id":"mock-post-a","buffer_status":"sending","buffer_actions":[],
             "text":"Bufferへ渡した投稿"}
 excluded = []
+failed_run = {"id":"aeffc0b9-9939-4619-a64b-36fa7e0eb561","state":"failed","reason":"VPSが投稿案の入力形式を受け付けませんでした。",
+    "created":datetime.now(timezone.utc).timestamp(),"canRetryDelivery":True,
+    "generation":{"model":"gpt-6.2-sol","effort":"high","usage":{"input_tokens":37}}}
 control = {"paused": False}
 def read(env, query):
     tab = query.get("tab")
@@ -45,11 +48,12 @@ def read(env, query):
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
                                 "url":"https://developers.buffer.com/guides/api-limits.html"}},
-            "local":{"configured":True,"replenish":False,"replenishAccounts":replenish,"runs":[]},"operatorUrl":"https://plunode.net/operations/x-posts",
+            "local":{"configured":True,"replenish":False,"replenishAccounts":replenish,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
             }
 def action(env,data):
     verb=data["action"]
     selected = english if data.get("accountId") == english["id"] else account
+    if verb=="retry-delivery" and data["operationId"]==failed_run["id"]: failed_run.update(state="saved",reason=None,canRetryDelivery=False)
     if verb=="global-pause": control["paused"]=data["paused"]
     if verb=="pause": selected["paused"]=data["paused"]
     if verb=="settings": selected["settings"]=data["settings"]; selected["mode"]=data["mode"]
@@ -64,7 +68,8 @@ def action(env,data):
 server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
 server.ledger = None
 server.access = None
-server.x_posting = SimpleNamespace(read=read,action=action)
+server.x_posting = SimpleNamespace(read=read,action=action,
+    models=lambda: {"items":[{"id":"gpt-6.2-sol","label":"GPT-6.2-Sol ／ 高"}],"defaultId":"gpt-6.2-sol"})
 print("http://127.0.0.1:"+str(server.server_port), flush=True)
 server.serve_forever()
 `;
@@ -93,6 +98,11 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByText("Buffer投稿先 隔離組織 · @plunode_isolated",{exact:true}).waitFor();
     await page.getByRole("heading",{name:"Buffer連携の隔離検証 · Bufferで公開処理中"}).waitFor();
     await page.getByRole("heading",{name:"直近の投稿結果"}).waitFor();
+    await page.getByText("生成・配送履歴",{exact:true}).click();
+    await page.getByText(/gpt-6.2-sol ／ 高/).waitFor();
+    await page.getByRole("button",{name:"生成済みの案を再送"}).click();
+    await page.getByText(/VPSで受領済み/).waitFor();
+
     const japanese=page.getByRole("button",{name:/^日本語 · @plunode_isolated/});
     const english=page.getByRole("button",{name:/^English · @plunode_en_isolated/});
     assert.equal(await japanese.getAttribute("aria-pressed"),"true");
@@ -147,7 +157,6 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.goto(root+"/#x-posts/theme/theme%3Asample");
     await page.getByText("投稿案を生成",{exact:true}).click();
     await page.getByRole("button",{name:"このテーマを対象外にする"}).click();
-    await page.getByText("投稿案を生成",{exact:true}).click();
     await page.getByRole("button",{name:"このテーマの対象除外を解除"}).click();
   }finally{
     await browser?.close();

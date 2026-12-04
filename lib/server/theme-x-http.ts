@@ -29,7 +29,12 @@ export function authorizeStudio(headers:Headers,env:XEnvironment){
 }
 function error(e:unknown){
   if(e instanceof XProblem||e instanceof MediaProblem)return json({error:e.message,code:e.code},e.status);
-  if(e instanceof MemberError)return json({error:"認証・送信元・入力内容を確認してください。",code:e.code},e.status);
+  if(e instanceof MemberError){
+    const message=e.code==="INVALID_ARGUMENT"?"VPSがX投稿の入力形式を受け付けませんでした。制作室とVPSの対応版を確認してください。":
+      e.code==="BODY_TOO_LARGE"?"X投稿の入力がVPSの容量上限を超えました。":
+      "VPSがX投稿の操作を受け付けませんでした。";
+    return json({error:message,code:e.code},e.status);
+  }
   if(e instanceof BufferError)return json({error:"Bufferの認証、投稿先または利用枠を確認してください。",code:e.reason},409);
   if(e&&typeof e==="object"&&"status" in e&&[401,403,404].includes(Number(e.status)))return json({error:"アクセスできません。"},404);
   return json({error:"X投稿の状態を取得できません。サーバーの接続・移行状態を確認してください。",code:"UNAVAILABLE"},503);

@@ -115,6 +115,30 @@ class XStudioTest(unittest.TestCase):
         self.assertEqual(len(self.receipts), 1)
         self.assertEqual(self.service.read(ENV, {"accountId": ACCOUNT})["remote"]["schedule"][0]["postId"], "same-reservation")
 
+    def test_retries_rejected_delivery_with_the_same_generated_command(self):
+        request = self.enqueue()
+        with self.ledger.db() as db:
+            command = json.loads(db.execute("SELECT command FROM x_studio_delivery").fetchone()[0])
+        with patch.object(self.service, "bridge", side_effect=XBridgeError("INVALID_ARGUMENT", "入力を拒否")):
+            self.assertTrue(self.service.work_once())
+        failed = self.service.local(ENV)["runs"][0]
+        self.assertEqual(failed["state"], "failed")
+        self.assertTrue(failed["canRetryDelivery"])
+        self.service = self.studio()
+        self.service.action(ENV, {"action": "retry-delivery", "operationId": request["operationId"]})
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(self.writes, [command])
+        self.assertEqual(len(self.payloads), 1)
+        self.assertFalse(self.service.local(ENV)["runs"][0]["canRetryDelivery"])
+
+    def test_cannot_retry_delivery_when_no_command_was_generated(self):
+        self.writer_error = "モデル応答を取得できませんでした。"
+        request = self.enqueue()
+        self.assertFalse(self.service.local(ENV)["runs"][0]["canRetryDelivery"])
+        with self.assertRaisesRegex(ValueError, "再送できる生成済みの投稿案"):
+            self.service.action(ENV, {"action": "retry-delivery", "operationId": request["operationId"]})
+        self.assertFalse(self.writes)
+
     def test_skips_ineligible_and_unconfirmed_publication(self):
         for status in ("ineligible", "unknown"):
             with self.subTest(status=status):
