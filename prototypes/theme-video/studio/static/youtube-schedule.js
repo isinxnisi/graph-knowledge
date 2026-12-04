@@ -4,7 +4,9 @@ const scheduleFormats = {all:"すべて", landscape:"長尺", short:"ショー�
 const scheduleStatuses = {scheduled:"公開予定", private:"非公開・未予約", public:"公開済み", unlisted:"限定公開",
   unposted:"未投稿", pending:"確認・処理中", missing:"YouTubeで確認できない"};
 const scheduleRunStatuses = {running:"作成中", planned:"予定案を作成", no_changes:"変更なし", failed:"失敗", interrupted:"中断"};
-const scheduleDesk = {lang:"ja", format:"all", filter:"all", timer:null, refreshing:false, channels:{}};
+const defaultScheduleFilter = "active";
+const compactSchedule = matchMedia("(max-width: 670px)");
+const scheduleDesk = {lang:"ja", format:"all", filter:defaultScheduleFilter, timer:null, refreshing:false, channels:{}};
 const scheduleModelKey = "youtube-schedule:model";
 let scheduleModelChoice = "";
 try { scheduleModelChoice = localStorage.getItem(scheduleModelKey) || ""; }
@@ -46,7 +48,9 @@ async function loadYoutubeScheduleHistory(lang, version, before = null) {
   }
 }
 function reuseSchedulePrompt(item, lang, version) {
-  scheduleDesk.channels[lang].prompt = item.prompt;
+  const local = scheduleDesk.channels[lang];
+  local.prompt = item.prompt;
+  local.plannerOpen = true;
   scheduleDesk.format = item.format;
   drawYoutubeSchedule(version);
   $("youtube-schedule-desk").querySelector('[name="schedulePrompt"]')?.focus();
@@ -89,15 +93,15 @@ function drawYoutubeScheduleHistory(lang, version) {
     body.append(publishingButton("前の履歴を表示", () => loadYoutubeScheduleHistory(lang, version, history.nextBefore), "quiet small"));
   }
 }
-function appendYoutubeScheduleHistory(desk, lang, version) {
+function appendYoutubeScheduleHistory(tools, lang, version) {
   const history = scheduleDesk.channels[lang].history;
-  const panel = node("details", null, "panel");
+  const panel = node("details", null, "panel schedule-tool");
   panel.open = history.open;
   panel.ontoggle = () => { if (panel.isConnected) history.open = panel.open; };
   const body = node("div", null, "panel-body");
   body.id = "youtube-schedule-history";
   panel.append(node("summary", "プロンプトの実行履歴"), body);
-  desk.append(panel);
+  tools.append(panel);
   drawYoutubeScheduleHistory(lang, version);
 }
 function scheduleStatus(item) {
@@ -131,7 +135,7 @@ function readScheduleResult(lang) {
     delete local.pending[id];
   }
   for (const item of local.data.items) {
-    if (item.observed && !local.pending[item.id] && (isRecordedMissing(item) ||
+    if (item.observed && !local.pending[item.id] && (isRecordedMissing(item) || scheduleStatus(item) === "public" ||
         item.publishAt && local.changes[item.id]?.publishAt === item.publishAt)) {
       delete local.changes[item.id];
       delete local.errors[item.id];
@@ -228,15 +232,18 @@ function drawYoutubeSchedule(version) {
     tab.dataset.scheduleLang = language;
     tabs.append(tab);
   }
-  const reload = publishingButton(scheduleDesk.refreshing ? "YouTubeから更新中…" : "日英をYouTubeから更新",
+  const reload = publishingButton(scheduleDesk.refreshing ? "更新中…" : "日英を更新",
     () => refreshYoutubeChannels(version), "quiet small");
+  reload.setAttribute("aria-label", scheduleDesk.refreshing ? "更新中（YouTube）" : "日英を更新（YouTube）");
   reload.disabled = scheduleDesk.refreshing;
   const toolbar = node("div", null, "schedule-toolbar");
   toolbar.append(tabs, reload);
   desk.replaceChildren(toolbar);
   if (!local.data) {
     desk.append(node("p", "YouTubeの公開状態を読み込み中", "subtle"));
-    appendYoutubeScheduleHistory(desk, lang, version);
+    const tools = node("div", null, "schedule-tools");
+    desk.append(tools);
+    appendYoutubeScheduleHistory(tools, lang, version);
     return;
   }
   const {items, channel, readError} = local.data;
@@ -246,22 +253,37 @@ function drawYoutubeSchedule(version) {
     desk.append(node("p", channel ? "公開予約の反映にはチャンネルの管理権限が必要です。" : "チャンネルの接続が必要です。", "subtle"), settings);
   }
   if (readError) desk.append(node("p", readError, "notice error"));
-  const filters = node("div", null, "schedule-toolbar");
-  const formats = node("div", null, "inline");
+  const filters = node("div", null, "schedule-toolbar schedule-filters");
+  const formats = node("div", null, "schedule-formats inline");
   formats.setAttribute("role", "group");
   formats.setAttribute("aria-label", "動画の形式");
   for (const [value, label] of Object.entries(scheduleFormats)) {
-    const button = publishingButton(label, () => { scheduleDesk.format = value; drawYoutubeSchedule(version); }, "quiet small");
+    const button = publishingButton(label, () => {
+      scheduleDesk.format = value;
+      drawYoutubeSchedule(version);
+      desk.querySelector('.schedule-formats [aria-pressed="true"]').focus({preventScroll:true});
+    }, "quiet small");
     button.setAttribute("aria-pressed", String(scheduleDesk.format === value));
     formats.append(button);
   }
   filters.append(formats);
-  const status = publishSelect(filters, "状態", "scheduleStatus", [["all","通常一覧"], ...Object.entries(scheduleStatuses)], scheduleDesk.filter);
-  status.onchange = () => { scheduleDesk.filter = status.value; drawYoutubeSchedule(version); };
+  const status = publishSelect(filters, "状態", "scheduleStatus", [
+    [defaultScheduleFilter, "公開済みを除く"], ["all", "公開済みを含む"], ...Object.entries(scheduleStatuses),
+  ], scheduleDesk.filter);
+  status.onchange = () => {
+    scheduleDesk.filter = status.value;
+    drawYoutubeSchedule(version);
+    desk.querySelector('[name="scheduleStatus"]').focus({preventScroll:true});
+  };
   desk.append(filters);
 
-  const planner = node("form", null, "schedule-planner panel");
-  const prompt = publishField(planner, "一括で予定を組む", "schedulePrompt", node("textarea"));
+  const tools = node("div", null, "schedule-tools");
+  const plannerPanel = node("details", null, "panel schedule-tool");
+  plannerPanel.open = local.plannerOpen ?? !compactSchedule.matches;
+  const plannerSummary = node("summary", "一括で予定を組む");
+  plannerSummary.onclick = () => { local.plannerOpen = !plannerPanel.open; };
+  const planner = node("form", null, "schedule-planner panel-body");
+  const prompt = publishField(planner, "指示", "schedulePrompt", node("textarea"));
   prompt.rows = 2;
   prompt.placeholder = "いい感じの案でスケジュールして";
   prompt.value = local.prompt;
@@ -311,7 +333,7 @@ function drawYoutubeSchedule(version) {
       }
       local.message = result.message;
       if (version === state.routeVersion && lang === scheduleDesk.lang && result.changes.length) {
-        scheduleDesk.filter = "all";
+        scheduleDesk.filter = defaultScheduleFilter;
         if (result.changes.some(change => items.some(item => item.id === change.id && item.format !== scheduleDesk.format))) {
           scheduleDesk.format = "all";
         }
@@ -329,25 +351,33 @@ function drawYoutubeSchedule(version) {
   planner.onsubmit = event => {event.preventDefault(); plan.click();};
   planButtons.append(examples, plan);
   planner.append(planButtons);
+  plannerPanel.append(plannerSummary, planner);
+  tools.append(plannerPanel);
+  desk.append(tools);
+  appendYoutubeScheduleHistory(tools, lang, version);
   if (local.message) {
     const message = node("p", local.message, "subtle");
     message.setAttribute("role", "status");
-    planner.append(message);
+    desk.append(message);
   }
-  desk.append(planner);
-  appendYoutubeScheduleHistory(desk, lang, version);
 
-  const heading = node("div", null, "schedule-toolbar");
-  heading.append(node("h2", "動画の公開状態"), node("span", "日本時間（JST）", "subtle"));
-  desk.append(heading);
   const list = node("div", null, "schedule-list");
   list.setAttribute("role", "list");
   const planned = item => local.changes[item.id]?.publishAt || item.publishAt || "";
   const visible = items.filter(item => scheduleDesk.format === "all" || scheduleDesk.format === item.format)
-    .filter(item => scheduleDesk.filter === "all" ? !isRecordedMissing(item) : scheduleStatus(item) === scheduleDesk.filter);
+    .filter(item => {
+      const status = scheduleStatus(item);
+      if (scheduleDesk.filter === defaultScheduleFilter) return status !== "public" && !isRecordedMissing(item);
+      if (scheduleDesk.filter === "all") return !isRecordedMissing(item);
+      return status === scheduleDesk.filter;
+    });
   const chronological = item => planned(item) ? Date.parse(planned(item)) : Number.MAX_SAFE_INTEGER;
   visible.sort((a, b) => chronological(a) - chronological(b));
-  desk.append(list);
+  const heading = node("div", null, "schedule-toolbar schedule-heading");
+  const resultCount = node("span", visible.length + "件 ・ 日本時間（JST）", "subtle");
+  resultCount.setAttribute("role", "status");
+  heading.append(node("h2", "動画の公開状態"), resultCount);
+  desk.append(heading, list);
 
   const footer = node("div", null, "schedule-toolbar schedule-footer");
   const count = node("span", null, "subtle");
@@ -419,22 +449,30 @@ function drawYoutubeSchedule(version) {
   for (const item of visible) {
     const line = node("div", null, "schedule-row");
     line.setAttribute("role", "listitem");
-    const work = node("div");
+    const work = node("div", null, "schedule-work");
     const name = node("a", item.title, "text-link");
     name.href = caseHash(item.caseId) + "/" + item.runId + "/" + lang;
-    work.append(name, node("small", [scheduleFormats[item.format], item.attempt && "試行 " + item.attempt,
-      item.themeTitle].filter(Boolean).join(" ・ "), "subtle"));
-    if (item.videoId) work.append(externalLink("https://studio.youtube.com/video/" + item.videoId + "/edit", "YouTube Studio ↗"));
+    work.append(name);
+    const workInfo = [item.attempt && "試行 " + item.attempt, item.themeTitle].filter(Boolean).join(" ・ ");
+    if (workInfo) work.append(node("small", workInfo, "subtle"));
     const scheduling = item.action === "schedule" || local.pending[item.id];
-    const status = node("div", null, "schedule-status");
-    status.append(node("div", scheduling ? "反映中" : scheduleStatuses[scheduleStatus(item)]));
-    if (item.videoId && item.channelId === channel?.id) {
-      const sync = youtubeSyncButton(item, channel, () => loadYoutubeSchedule(lang, version), "制作室に状態を反映");
-      sync.disabled ||= Boolean(scheduling || local.busy);
-      status.append(sync);
+    const meta = node("div", null, "schedule-row-meta");
+    meta.append(node("span", scheduleFormats[item.format], "schedule-format schedule-format--" + item.format),
+      node("span", scheduling ? "反映中" : scheduleStatuses[scheduleStatus(item)], "schedule-status"));
+    line.append(work, meta);
+    if (item.videoId) {
+      const actions = node("details", null, "schedule-row-actions");
+      const summary = node("summary", "操作");
+      summary.setAttribute("aria-label", "操作: " + item.title);
+      actions.append(summary, externalLink("https://studio.youtube.com/video/" + item.videoId + "/edit", "YouTube Studio ↗"));
+      if (item.channelId === channel?.id) {
+        const sync = youtubeSyncButton(item, channel, () => loadYoutubeSchedule(lang, version), "制作室に状態を反映");
+        sync.disabled ||= Boolean(scheduling || local.busy);
+        actions.append(sync);
+      }
+      line.append(actions);
     }
-    line.append(work, status);
-    const time = node("div");
+    const time = node("div", null, "schedule-time");
     const change = local.changes[item.id];
     if (item.canSchedule || change) {
       const input = node("input");

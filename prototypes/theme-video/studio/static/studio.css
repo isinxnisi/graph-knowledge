@@ -521,30 +521,90 @@ button.library-thumb { cursor: zoom-in; }
 
 .theme-video-distribution small { display: block; color: var(--muted); font-size: 10px; }
 
-#youtube-schedule-desk { display: grid; gap: 12px; max-width: 1180px; }
+#youtube-schedule-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 1180px; margin-top: 8px; }
 .schedule-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .schedule-toolbar h2 { margin: 0; font-size: 1.05rem; }
 .schedule-toolbar label { display: flex; align-items: center; gap: 8px; margin: 0; }
-.schedule-toolbar button[aria-pressed="true"] { background: var(--paper); color: var(--ink); border-color: currentColor; }
+.schedule-toolbar button[aria-pressed="true"] { background: var(--active); color: var(--teal); border-color: var(--teal); }
+.schedule-tabs, .schedule-formats { gap: 4px; }
+.schedule-filters label { min-width: 0; white-space: nowrap; }
+.schedule-filters select { min-width: 0; max-width: 100%; }
+.schedule-tools { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.schedule-tool { min-width: 0; flex: 1 1 auto; }
+.schedule-tool[open] { flex-basis: 100%; }
+.schedule-tool > summary { font-size: 13px; }
+.schedule-planner > label { margin-top: 0; }
 .schedule-planner { display: grid; gap: 8px; }
 .schedule-planner textarea { width: 100%; }
-.schedule-planner p { margin: 0; }
 .schedule-planner .inline { flex-wrap: wrap; }
 .schedule-history-run { padding: 8px 0; border-top: 1px solid var(--line); }
 .schedule-history-run summary { cursor: pointer; }
 .schedule-history-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
-.schedule-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(84px, .45fr) minmax(0, 1fr); gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.schedule-heading { gap: 5px; }
+.schedule-heading .subtle { font-size: 12px; }
+.schedule-list { border-top: 1px solid var(--line); }
+.schedule-list > p { padding: 8px 4px; }
+.schedule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(132px, .45fr) minmax(170px, .5fr);
+  grid-template-areas: "work meta time" "work actions time";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 3px 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .schedule-row:last-child { border-bottom: 0; }
-.schedule-row small, .schedule-row div > a { display: block; overflow-wrap: anywhere; }
-.schedule-row div > a + small { margin-top: 2px; }
-.schedule-row div > a:last-child:not(:first-child) { font-size: .85rem; }
-.schedule-row input { max-width: 100%; }
+.schedule-work { grid-area: work; min-width: 0; }
+.schedule-work > a { font-size: 14px; font-weight: 650; }
+.schedule-work small, .schedule-date-notes small { display: block; font-size: 12px; }
+.schedule-work small { margin-top: 2px; }
+.schedule-row-meta { grid-area: meta; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-height: 26px; }
+.schedule-format { border-radius: 4px; padding: 2px 7px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+.schedule-format--landscape { background: #dceafb; color: #1b4a7c; }
+.schedule-format--short { background: #f8e0d6; color: #863a25; }
+.schedule-status { color: var(--muted); font-size: 12px; font-weight: 650; }
+.schedule-row-actions { grid-area: actions; justify-self: start; max-width: 100%; }
+.schedule-row-actions > summary { min-height: 26px; padding: 4px 0; color: var(--teal); font-size: 12px; }
+.schedule-row-actions > a, .schedule-row-actions > button { display: block; margin-bottom: 3px; font-size: 12px; }
+.schedule-time { grid-area: time; min-width: 0; font-variant-numeric: tabular-nums; }
+.schedule-time:has(> .schedule-date-notes:only-child:empty) { display: none; }
+.schedule-time input { width: min(100%, 215px); }
 .schedule-date-notes:not(:empty) { margin-top: 4px; }
 .schedule-error { color: #a14627; }
 .schedule-footer { border-top: 1px solid var(--line); padding-top: 8px; }
-@media (max-width: 600px) {
-  .schedule-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; }
-  .schedule-row > :last-child { grid-column: 1 / -1; }
+@media (max-width: 780px) {
+  .schedule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "work work" "meta actions" "time time";
+    grid-template-rows: auto;
+    gap: 2px 8px;
+    padding: 6px 2px;
+  }
+  .schedule-row-actions { justify-self: end; max-width: 9rem; }
+  .schedule-row-actions > summary { text-align: right; }
+}
+@media (max-width: 670px) {
+  main:has(#youtube-schedule-view:not([hidden])) { padding: 9px 12px 28px; }
+  #youtube-schedule-view h1 { font-size: 22px; }
+  #youtube-schedule-desk { gap: 6px; }
+  .schedule-toolbar, .schedule-footer .inline { gap: 4px 6px; }
+  .schedule-toolbar .small { min-height: 34px; padding: 4px 7px; font-size: 12px; }
+  .schedule-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .schedule-filters label { gap: 4px; font-size: 12px; }
+  .schedule-filters select { flex: 1; min-height: 34px; padding: 3px 4px; }
+  .schedule-tool > summary { padding-block: 7px; }
+  .schedule-tool > summary::after { top: 5px; }
+  .schedule-planner .schedule-toolbar label { flex-wrap: wrap; min-width: 0; }
+  .schedule-planner select { max-width: 100%; }
+  .schedule-row-actions > summary { min-width: 44px; }
+  .schedule-time input { min-height: 34px; padding: 3px 6px; }
+}
+@media (max-width: 360px) {
+  .schedule-filters { grid-template-columns: minmax(0, 1fr); }
+  .schedule-formats { justify-content: start; }
 }
 
 #x-posts-desk { display: grid; gap: 1rem; min-width: 0; }
@@ -562,4 +622,16 @@ button.library-thumb { cursor: zoom-in; }
   .x-controls label:not(.publishing-check) { flex: 1 1 100%; }
   .x-controls button { min-height: 44px; }
   .x-panel { padding: .8rem; }
+}
+
+/* Keep touch form controls readable at the initial page scale on iOS. */
+@media (max-width: 670px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"]), select, textarea,
+  .monitor-tools select, .library-filters :is(input:not([type="checkbox"], [type="radio"]), select) {
+    font-size: max(16px, 1em);
+  }
+  .library-filters :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 34px;
+    height: auto;
+  }
 }
