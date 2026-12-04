@@ -68,3 +68,11 @@ VPSの保全先は `/root/plunode-buffer-7d0ebda9bf87-2654a400e7e9`。切替資�
 正式候補は現行の正式ソース `7d0ebda9bf87c37be62135cb4eed24eff6bd6917` に日英変更だけを適用した `589af11dd2af6d3a9fcd96d5d979939076330139`。Web build は `c-H1IfCfo0e8zxU8WLUFQ`、ワーカーも同じソース。正式相当の隔離Webで接続済み2アカウント、選んだ言語だけの予約、停止状態、認証を確認した。2チャンネル設定でワーカーを隔離起動し、ハートビートと外部送信試行0件を確認した。
 
 候補、追加SQL、β証跡、日英の接続設定を `.local/theme-x-buffer-dual-formal-20261204.uGHTEpwu/` に保持した。封印は `981b3ec3fc0367c679786df2e072993c130e96fdc9e019429834b24407ebfd08`。正式VPSは従来の build `ykaqyE2DIDhkNxwXMAGQK` で全体停止中、予約0件。VPSの空きは約2.1 GiB。正式切替の承認後に、会員DB保存とイメージ展開に必要な容量を再照合する。同じ個人APIキーを使って英語チャンネルを照合してから運用を始める。今回の検証による実X送信は0件。
+
+## VPSの容量整理完了・日英版は正式未反映
+
+2026年12月4日 JST。反映許可、正式候補の転送とSHA-256照合は完了した。VPS管理者認証後に切替が始まる。正式HTTPSの現行buildは `ykaqyE2DIDhkNxwXMAGQK`。正式TOP、データセット、公開世代と検索2ページを再確認した。3200とHTTPS βのbuildは `SVQY1q6I7zIUn0ryFPB-O`。
+
+VPSのルート領域は空き **1.7 GiB → 15.5 GiB**、使用率 **100%表示 → 92%**。旧配備用イメージの重複5組をSHA-256と属性で照合し、パスと内容を保ったまま同じファイルにまとめた。過去の配送用アーカイブ21件（12,264,239,811 bytes）はVPS外の `F:/PlunodeBackup/vps-release-archives-20261204` に保管し、SHA-256が一致したVPS側の配送コピーを整理した。配備状態の記録とDBダンプは復旧資材として保全した。
+
+Fドライブの保管先に `recovery-manifest.json` と `extra-tar-manifest.json` がある。必要時は各レコードの `recoveryPath` から元の `vpsPath` へ戻し、`mode` と `sha256` を照合する。適用記録の `*.applied.jsonl` と重複整理の `merged.log` も同じ場所に保管した。今後の配送用コピーの片付けと容量確認は共通本番公開手順に記録した。
