@@ -1,162 +1,219 @@
-import {createCipheriv,createDecipheriv,randomBytes} from "node:crypto";
 import type {Pool} from "pg";
 import {z} from "zod";
 import {postgresTransaction} from "./postgres-transaction";
-import {hash,xId,X_CALLBACK,X_ORIGINS,X_SCOPES,XProblem,type XEnvironment} from "./theme-x-contract";
+import {bufferId,DAY,XProblem,type XEnvironment} from "./theme-x-contract";
 
-const tokenResponse=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1),expires_in:z.number().positive().max(31_536_000),scope:z.string()});
-const person=z.object({id:xId,username:z.string().regex(/^\w{1,15}$/)});
-const fields="id,text,author_id,created_at,entities";
-const metricFields="public_metrics,non_public_metrics";
-export type Access={token:string;ciphertext:string};
-export type XRemotePost={id:string;author_id?:string;text?:string;created_at?:string;
-  entities?:{urls?:{url:string;expanded_url?:string}[]};
-  public_metrics?:Record<string,unknown>;non_public_metrics?:Record<string,unknown>};
-export type XIdentity={id:string;username:string};
-const retryDefault=60_000;
+export const BUFFER_REQUEST_LIMIT=800;
+export const BUFFER_FREE_REQUESTS=1000;
+export const BUFFER_FREE_QUEUE=10;
+export const BUFFER_LIMIT_URL="https://developers.buffer.com/guides/api-limits.html";
+const CLOSED="BUFFER_DISCONNECTED";
+const RATE="BUFFER_RATE";
+const GRAPHQL="BUFFER_GRAPHQL";
+export type BufferConfig={key:string;organizationId:string;channelId:string;handle:string};
+export type BufferTarget={environment:XEnvironment;account_id:string;organization_id:string;buffer_channel_id:string;
+  handle:string;organization_name:string;checked_at:Date};
+const id=bufferId;
+const date=z.string().refine(value=>Number.isFinite(Date.parse(value)));
+const remotePost=z.object({
+  id,channelId:id,status:z.enum(["draft","needs_approval","scheduled","sending","sent","error"]),
+  text:z.string(),createdAt:date,sentAt:date.nullable(),externalLink:z.string().nullable(),
+  shareMode:z.string(),schedulingType:z.string().nullable(),allowedActions:z.array(z.string()),
+});
+export type BufferPost=z.infer<typeof remotePost>;
+const metric=z.object({type:z.string(),name:z.string(),value:z.number().finite(),unit:z.string()});
+const metricPost=z.object({id,channelId:id,metrics:z.array(metric).nullable(),metricsUpdatedAt:date.nullable()});
+export type BufferMetrics=z.infer<typeof metricPost>;
+type GraphError={path?:(string|number)[];extensions?:{code?:string}};
+const fields="id channelId status text createdAt sentAt externalLink shareMode schedulingType allowedActions";
+const mutationType=(operation:string)=>"mutation Operation($input:"+operation+"Input!){";
+const postResult=" { __typename ... on PostActionSuccess { post { "+fields+" } } ... on MutationError { message } } }";
 
-export class XRemoteError extends Error {
-  constructor(public status:number,public reason:string,public retryAt?:number){super(reason);}
+export class BufferError extends Error {
+  constructor(public reason:string,public status:number,public definitive=false,public retryAt?:number){super(reason);}
 }
-export function retryTime(headers:Headers,now:number){
-  const raw=headers.get("retry-after"), reset=headers.get("x-rate-limit-reset");
-  const wait=raw&&/^\d+$/.test(raw)?now+Number(raw)*1000:Date.parse(raw??"");
-  return Math.max(now+30_000,Number.isFinite(wait)?wait:0,reset&&/^\d+$/.test(reset)?Number(reset)*1000:0,
-    !raw&&!reset?now+retryDefault:0);
+export function bufferConfig(env:XEnvironment){
+  const key=process.env.PLUNODE_BUFFER_API_KEY;
+  const organization=id.safeParse(process.env.PLUNODE_BUFFER_ORGANIZATION_ID);
+  const channel=id.safeParse(process.env.PLUNODE_BUFFER_CHANNEL_ID);
+  const handle=process.env.PLUNODE_BUFFER_X_HANDLE?.replace(/^@/,"");
+  if(process.env.PLUNODE_BUFFER_ENVIRONMENT!==env||!key||!organization.success||!channel.success||!handle||!/^\w{1,15}$/.test(handle)){
+    throw new XProblem(503,"BUFFER_CONFIG","この環境のBuffer個人APIキー・組織・Xチャンネルを確認してください。");
+  }
+  return {key,organizationId:organization.data,channelId:channel.data,handle};
 }
-export class ThemeXAPI {
-  constructor(private fetcher:typeof fetch=fetch,private now:()=>number=Date.now){}
-  private async request(path:string,init:RequestInit={}){
-    try{
-      return await this.fetcher("https://api.x.com/2"+path,{...init,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12_000)});
-    }catch{throw new XRemoteError(0,"communication");}
-  }
-  private async checked(response:Response,expected:number){
-    const data=await response.json().catch(()=>null);
-    if(response.status===expected&&data!==null)return data;
-    const type=typeof data?.type==="string"?data.type:"";
-    const reason=type.endsWith("/usage-capped")||type.endsWith("/credits-depleted")||response.status===402?"credits":
-      response.status===429?"rate":response.status===401?"auth":response.status===403?"permission":
-      response.status===404?"missing":response.status===400||response.status===422?"text":"communication";
-    throw new XRemoteError(response.status,reason,reason==="rate"?retryTime(response.headers,this.now()):undefined);
-  }
-  async exchange(parameters:Record<string,string>,settings:OAuthConfig){
-    const response=await this.request("/oauth2/token",{method:"POST",headers:{
-      authorization:"Basic "+Buffer.from(encodeURIComponent(settings.clientId)+":"+encodeURIComponent(settings.clientSecret)).toString("base64"),
-      "content-type":"application/x-www-form-urlencoded",
-    },body:new URLSearchParams(parameters)});
-    const tokens=tokenResponse.safeParse(await this.checked(response,200));
-    if(!tokens.success||!X_SCOPES.every(s=>tokens.data.scope.split(/\s+/).includes(s)))throw new XRemoteError(200,"permission");
-    return tokens.data;
-  }
-  async identity(token:string):Promise<XIdentity>{
-    const data=await this.checked(await this.request("/users/me",{headers:this.auth(token)}),200);
-    return person.parse(data.data);
-  }
-  private auth(token:string){return {authorization:"Bearer "+token};}
-  async send(token:string,text:string){
-    const response=await this.request("/tweets",{method:"POST",headers:{...this.auth(token),"content-type":"application/json"},body:JSON.stringify({text})});
-    const result=xId.safeParse((await this.checked(response,201))?.data?.id);
-    if(!result.success)throw new XRemoteError(201,"communication");
-    return result.data;
-  }
-  async timeline(token:string,account:string,start:Date,end:Date):Promise<XRemotePost[]>{
-    const q=new URLSearchParams({"tweet.fields":fields,start_time:start.toISOString(),end_time:end.toISOString(),max_results:"25"});
-    const data=await this.checked(await this.request("/users/"+account+"/tweets?"+q,{headers:this.auth(token)}),200);
-    // Densely populated windows and partial responses are ambiguous.
-    return data.meta?.next_token||data.errors?.length?[]:Array.isArray(data.data)?data.data:[];
-  }
-  async post(token:string,id:string,metrics=false,privateMetrics=true):Promise<XRemotePost|null>{
-    const q=new URLSearchParams({"tweet.fields":metrics?(privateMetrics?metricFields:"public_metrics"):fields});
-    const data=await this.checked(await this.request("/tweets/"+id+"?"+q,{headers:this.auth(token)}),200);
-    return data.data?.id===id?data.data:null;
-  }
+export function verifiedTarget(config:BufferConfig,row:BufferTarget|null|undefined){
+  return Boolean(row&&row.organization_id===config.organizationId&&row.buffer_channel_id===config.channelId&&
+    row.handle.toLowerCase()===config.handle.toLowerCase());
 }
-export type OAuthConfig={clientId:string;clientSecret:string;key:Buffer;callback:string};
-export function oauthConfig(env:XEnvironment):OAuthConfig{
-  const clientId=process.env.PLUNODE_X_CLIENT_ID,clientSecret=process.env.PLUNODE_X_CLIENT_SECRET;
-  const key=Buffer.from(process.env.PLUNODE_X_ENCRYPTION_KEY??"","base64");
-  if(!clientId||!clientSecret||key.length!==32||process.env.PLUNODE_X_ENVIRONMENT!==env)
-    throw new XProblem(503,"OAUTH_CONFIG","XアプリのVPS設定と接続先を確認してください。");
-  return {clientId,clientSecret,key,callback:X_ORIGINS[env]+X_CALLBACK};
+export function readTarget(pool:Pool,environment:XEnvironment){
+  return pool.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1",[environment]).then(r=>r.rows[0]??null);
 }
-function seal(value:string,key:Buffer,aad:string){
-  const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",key,iv);
-  cipher.setAAD(Buffer.from(aad));
-  return Buffer.concat([iv,cipher.update(value,"utf8"),cipher.final(),cipher.getAuthTag()]).toString("base64");
+export function postUrl(value:string|null){
+  if(!value)return null;
+  try{
+    const url=new URL(value);
+    return url.protocol==="https:"&&!url.username&&!url.password&&["x.com","twitter.com","www.x.com","www.twitter.com"].includes(url.hostname)&&
+      /^\/(?:\w+\/status|i\/web\/status)\/[0-9]+\/?$/.test(url.pathname)?url.origin+url.pathname:null;
+  }catch{return null;}
 }
-function unseal(value:string,key:Buffer,aad:string){
-  const bytes=Buffer.from(value,"base64");
-  const decipher=createDecipheriv("aes-256-gcm",key,bytes.subarray(0,12));
-  decipher.setAAD(Buffer.from(aad));
-  decipher.setAuthTag(bytes.subarray(-16));
-  return Buffer.concat([decipher.update(bytes.subarray(12,-16)),decipher.final()]).toString("utf8");
+function limits(headers:Headers,now:number){
+  const entries=[...(headers.get("ratelimit")??"").matchAll(/;\s*r=(\d+)\s*;\s*t=(\d+)/g)];
+  const remaining=entries.length?Math.min(...entries.map(entry=>Number(entry[1]))):null;
+  const after=headers.get("retry-after"), seconds=after&&/^\d+$/.test(after)?Number(after):0;
+  const blocked=entries.filter(entry=>entry[1]==="0").map(entry=>Number(entry[2]));
+  const wait=Math.min(31*86400,Math.max(seconds,...blocked,0));
+  return {remaining,retryAt:wait?now+(wait+1)*1000:null};
 }
-const reconnect=new XProblem(409,"RECONNECT","Xの接続設定を開き、同じアカウントで再接続してください。");
-type Tokens=z.infer<typeof tokenResponse>;
-type Credential={ciphertext:string;expires_at:Date;reconnect:boolean;refresh_until:Date|null};
-export class ThemeXCredentials {
-  constructor(private pool:Pool,private env:XEnvironment,private api:ThemeXAPI,private config:OAuthConfig,
-    private now:()=>number=Date.now){}
-  async begin(actor:string,account:string|null){
-    if(account&&!(await this.pool.query("SELECT 1 FROM theme_x.accounts WHERE environment=$1 AND id=$2",[this.env,account])).rowCount)
-      throw new XProblem(404,"ACCOUNT","接続先のXアカウントを選んでください。");
-    await this.pool.query("DELETE FROM theme_x.oauth_states WHERE expires_at<=now()");
-    const state=randomBytes(32).toString("base64url"),verifier=randomBytes(48).toString("base64url"),digest=hash(state);
-    await this.pool.query("INSERT INTO theme_x.oauth_states(digest,environment,actor,account_id,verifier,expires_at) VALUES($1,$2,$3,$4,$5,$6)",
-      [digest,this.env,actor,account,seal(verifier,this.config.key,this.env+":"+digest),new Date(this.now()+10*60_000)]);
-    const url=new URL("https://x.com/i/oauth2/authorize");
-    url.search=new URLSearchParams({client_id:this.config.clientId,response_type:"code",redirect_uri:this.config.callback,
-      scope:X_SCOPES.join(" "),state,code_challenge:Buffer.from(hash(verifier),"hex").toString("base64url"),code_challenge_method:"S256"}).toString();
-    return url.toString();
-  }
-  async finish(actor:string,state:string,code:string){
-    const digest=hash(state);
-    const {rows}=await this.pool.query("DELETE FROM theme_x.oauth_states WHERE digest=$1 AND actor=$2 AND environment=$3 AND expires_at>now() RETURNING account_id,verifier",[digest,actor,this.env]);
-    if(!rows.length||!code)throw new XProblem(400,"OAUTH_STATE","接続操作の有効期限または許可結果を確認してください。");
-    const tokens=await this.api.exchange({grant_type:"authorization_code",code,redirect_uri:this.config.callback,
-      code_verifier:unseal(rows[0].verifier,this.config.key,this.env+":"+digest)},this.config);
-    const account=await this.api.identity(tokens.access_token);
-    if(rows[0].account_id&&rows[0].account_id!==account.id)
-      throw new XProblem(409,"ACCOUNT_MISMATCH","接続したXアカウントが以前のアカウントと異なります。");
-    await postgresTransaction(this.pool,async c=>{
-      await c.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,$3) ON CONFLICT(environment,id) DO UPDATE SET username=EXCLUDED.username",
-        [this.env,account.id,account.username]);
-      const [ciphertext,expires]=this.encrypt(account.id,tokens);
-      await c.query("INSERT INTO theme_x.credentials(environment,account_id,ciphertext,expires_at) VALUES($1,$2,$3,$4) ON CONFLICT(environment,account_id) DO UPDATE SET ciphertext=$3,expires_at=$4,reconnect=false,refresh_until=NULL",
-        [this.env,account.id,ciphertext,expires]);
+function errorCode(errors:GraphError[]){
+  const codes=errors.map(error=>error.extensions?.code?.toUpperCase());
+  if(codes.some(code=>code&&/^(UNAUTHENTICATED|UNAUTHORIZED|FORBIDDEN|ACCESS_DENIED|PERMISSION_DENIED|NOT_ENTITLED|PLAN_REQUIRED)$/.test(code)))return "BUFFER_ACCESS";
+  if(codes.some(code=>code==="RATE_LIMITED"||code==="TOO_MANY_REQUESTS"))return RATE;
+  return GRAPHQL;
+}
+function mutationFailure(result:{__typename?:string;message?:string},status:number){
+  const type=result.__typename??"",message=result.message??"";
+  if(/limit|quota|queue.+full/i.test(type+" "+message))return new BufferError("BUFFER_QUEUE_LIMIT",status,true);
+  if(/unauthorized|forbidden|permission denied|not entitled/i.test(type+" "+message))return new BufferError("BUFFER_ACCESS",status,true);
+  if(/disconnect|reconnect|locked|channel.*(not found|permission)/i.test(type+" "+message))return new BufferError(CLOSED,status,true);
+  if(/invalidinput|invalid input|duplicate|not.?deletable|notfound/i.test(type))return new BufferError("BUFFER_REJECTED",status,true);
+  // A generic proxy failure does not prove that the mutation did not reach Buffer.
+  return new BufferError("BUFFER_MUTATION",status);
+}
+export class ThemeBufferAPI {
+  constructor(private pool:Pool,readonly env:XEnvironment,readonly config:BufferConfig,
+    private fetcher:typeof fetch=fetch,private now:()=>number=Date.now){}
+  private async reserve(write:boolean){
+    const delayed=await postgresTransaction(this.pool,async c=>{
+      await c.query("INSERT INTO theme_x.buffer_gate(environment) VALUES($1) ON CONFLICT DO NOTHING",[this.env]);
+      const row=(await c.query("SELECT retry_at FROM theme_x.buffer_gate WHERE environment=$1 FOR UPDATE",[this.env])).rows[0];
+      if(row.retry_at&&+row.retry_at>this.now())return +row.retry_at;
+      const {used}=(await c.query("SELECT coalesce(sum(reads+writes),0)::int AS used FROM theme_x.buffer_usage "+
+        "WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[this.env])).rows[0];
+      if(used>=BUFFER_REQUEST_LIMIT){
+        const next=this.now()+DAY;
+        await c.query("UPDATE theme_x.buffer_gate SET retry_at=$2,problem=$3,updated_at=now() WHERE environment=$1",
+          [this.env,new Date(next),RATE]);
+        return next;
+      }
+      await c.query("INSERT INTO theme_x.buffer_usage(environment,day,reads,writes) VALUES($1,(now() AT TIME ZONE 'Asia/Tokyo')::date,$2,$3) "+
+        "ON CONFLICT(environment,day) DO UPDATE SET reads=theme_x.buffer_usage.reads+$2,writes=theme_x.buffer_usage.writes+$3",
+        [this.env,write?0:1,write?1:0]);
+      return null;
     });
-    return account;
+    if(delayed)throw new BufferError(RATE,429,true,delayed);
   }
-  private encrypt(account:string,tokens:Tokens):[string,Date]{
-    return [seal(JSON.stringify({access:tokens.access_token,refresh:tokens.refresh_token}),this.config.key,this.env+":"+account),
-      new Date(this.now()+tokens.expires_in*1000)];
-  }
-  async access(account:string):Promise<Access>{
-    const claim=await postgresTransaction(this.pool,async c=>{
-      const row=(await c.query<Credential>("SELECT * FROM theme_x.credentials WHERE environment=$1 AND account_id=$2 FOR UPDATE",[this.env,account])).rows[0];
-      if(row?.refresh_until&&+row.refresh_until>this.now())throw new XProblem(503,"REFRESHING","Xの接続を更新中です。");
-      if(!row||row.reconnect)throw reconnect;
-      const tokens=JSON.parse(unseal(row.ciphertext,this.config.key,this.env+":"+account)) as {access:string;refresh:string};
-      const refresh=+row.expires_at<=this.now()+60_000;
-      if(refresh)await c.query("UPDATE theme_x.credentials SET reconnect=true,refresh_until=now()+interval '30 seconds' WHERE environment=$1 AND account_id=$2",[this.env,account]);
-      return {ciphertext:row.ciphertext,tokens,refresh};
-    });
-    if(!claim.refresh)return {ciphertext:claim.ciphertext,token:claim.tokens.access};
+  private async request(query:string,variables:Record<string,unknown>,write=false,partial=false){
+    await this.reserve(write);
+    let response:Response;
     try{
-      const tokens=await this.api.exchange({grant_type:"refresh_token",refresh_token:claim.tokens.refresh},this.config);
-      const [ciphertext,expires]=this.encrypt(account,tokens);
-      const saved=await this.pool.query("UPDATE theme_x.credentials SET ciphertext=$3,expires_at=$4,reconnect=false,refresh_until=NULL WHERE environment=$1 AND account_id=$2 AND ciphertext=$5",
-        [this.env,account,ciphertext,expires,claim.ciphertext]);
-      if(saved.rowCount)return {ciphertext,token:tokens.access_token};
-      // A new connection was saved while the old token was rotating.
-      return await this.access(account);
-    }catch{
-      await this.fail(account,claim.ciphertext);
-      throw reconnect;
+      response=await this.fetcher("https://api.buffer.com",{method:"POST",redirect:"error",cache:"no-store",
+        signal:AbortSignal.timeout(12_000),headers:{Authorization:"Bearer "+this.config.key,"Content-Type":"application/json"},
+        body:JSON.stringify({query,variables})});
+    }catch{throw new BufferError("BUFFER_COMMUNICATION",0);}
+    const body=await response.json().catch(()=>null) as {data?:Record<string,unknown>;errors?:GraphError[]}|null;
+    const errors=Array.isArray(body?.errors)?body.errors:[];
+    const quota=limits(response.headers,this.now());
+    const reason=response.status===429?RATE:response.status===401||response.status===403?"BUFFER_ACCESS":errors.length?errorCode(errors):null;
+    const retryAt=quota.retryAt??(reason===RATE?this.now()+60_000:null);
+    await this.pool.query("UPDATE theme_x.buffer_gate SET remaining=$2,problem=$3,updated_at=now(),"+
+      "retry_at=CASE WHEN retry_at>now() THEN greatest(retry_at,$4) ELSE $4 END WHERE environment=$1",
+      [this.env,quota.remaining,reason,new Date(retryAt??0)]);
+    if(!response.ok||!body?.data||errors.length&&!partial){
+      const code=reason??(!response.ok?"BUFFER_COMMUNICATION":GRAPHQL);
+      const definitive=[401,403,429].includes(response.status)||
+        errors.length>0&&errors.every(e=>["GRAPHQL_VALIDATION_FAILED","BAD_USER_INPUT"].includes(e.extensions?.code??""));
+      throw new BufferError(code,response.status,definitive,retryAt??undefined);
     }
+    return {data:body.data,errors,status:response.status};
   }
-  async fail(account:string,ciphertext:string){
-    await this.pool.query("UPDATE theme_x.credentials SET reconnect=true,refresh_until=NULL WHERE environment=$1 AND account_id=$2 AND ciphertext=$3",[this.env,account,ciphertext]);
+  async channel(){
+    const query="query Destination($input:ChannelsInput!){ account { organizations { id name } } "+
+      "channels(input:$input){ id organizationId name service serviceId isDisconnected isLocked isQueuePaused allowedActions } }";
+    const {data}=await this.request(query,{input:{organizationId:this.config.organizationId}});
+    const shape=z.object({account:z.object({organizations:z.array(z.object({id,name:z.string()}))}),
+      channels:z.array(z.object({id,organizationId:id,name:z.string(),service:z.string(),serviceId:z.string(),
+        isDisconnected:z.boolean(),isLocked:z.boolean(),isQueuePaused:z.boolean(),allowedActions:z.array(z.string())}))});
+    const parsed=shape.safeParse(data);
+    if(!parsed.success)throw new BufferError(GRAPHQL,200,true);
+    const organization=parsed.data.account.organizations.find(item=>item.id===this.config.organizationId);
+    const channel=parsed.data.channels.find(item=>item.id===this.config.channelId);
+    if(!organization||!channel||channel.organizationId!==organization.id||channel.service!=="twitter"||
+      channel.name.replace(/^@/,"").toLowerCase()!==this.config.handle.toLowerCase()||!/^\d{1,30}$/.test(channel.serviceId)){
+      throw new BufferError("BUFFER_DESTINATION",409,true);
+    }
+    if(channel.isDisconnected||channel.isLocked||channel.isQueuePaused)throw new BufferError(CLOSED,409,true);
+    if(!channel.allowedActions.includes("scheduleUpdates"))throw new BufferError("BUFFER_ACCESS",403,true);
+    return {accountId:channel.serviceId,organizationName:organization.name,handle:channel.name.replace(/^@/,"")};
+  }
+  async register(){
+    const actual=await this.channel();
+    return postgresTransaction(this.pool,async c=>{
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('theme-x-buffer-target'))");
+      const current=(await c.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1 OR buffer_channel_id=$2",
+        [this.env,this.config.channelId])).rows;
+      if(current.some(row=>row.environment!==this.env||row.account_id!==actual.accountId||!verifiedTarget(this.config,row))){
+        throw new BufferError("BUFFER_DESTINATION",409,true);
+      }
+      await c.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,$3) "+
+        "ON CONFLICT(environment,id) DO UPDATE SET username=EXCLUDED.username", [this.env,actual.accountId,actual.handle]);
+      await c.query("INSERT INTO theme_x.buffer_targets(environment,account_id,organization_id,buffer_channel_id,handle,organization_name) "+
+        "VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(environment) DO UPDATE SET handle=$5,organization_name=$6,checked_at=now()",
+        [this.env,actual.accountId,this.config.organizationId,this.config.channelId,actual.handle,actual.organizationName]);
+      return actual;
+    });
+  }
+  async create(text:string){
+    const {data,status}=await this.request(mutationType("CreatePost")+" createPost(input:$input)"+postResult,{
+      input:{channelId:this.config.channelId,text,mode:"shareNow",schedulingType:"automatic",assets:[],needsApproval:false,aiAssisted:true},
+    },true);
+    const result=data.createPost as {__typename?:string;post?:unknown;message?:string}|undefined;
+    if(!result)throw new BufferError(GRAPHQL,status);
+    if(result.__typename!=="PostActionSuccess")throw mutationFailure(result,status);
+    return {post:this.checkPost(result.post),httpStatus:status};
+  }
+  private checkPost(value:unknown){
+    const parsed=remotePost.safeParse(value);
+    if(!parsed.success||parsed.data.channelId!==this.config.channelId)throw new BufferError("BUFFER_RESPONSE",200);
+    return parsed.data;
+  }
+  async post(id:string){
+    const {data}=await this.request("query Result($input:PostInput!){post(input:$input){"+fields+"}}",{input:{id}});
+    const result=this.checkPost(data.post);
+    if(result.id!==id)throw new BufferError("BUFFER_RESPONSE",200);
+    return result;
+  }
+  async recent(start:Date,end:Date){
+    const {data}=await this.request("query Find($input:PostsInput!){posts(input:$input,first:50){pageInfo{hasNextPage} edges{node{"+fields+"}}}}",{
+      input:{organizationId:this.config.organizationId,filter:{channelIds:[this.config.channelId],startDate:start.toISOString(),endDate:end.toISOString()}},
+    });
+    const listed=z.object({pageInfo:z.object({hasNextPage:z.boolean()}),edges:z.array(z.object({node:z.unknown()}))}).safeParse(data.posts);
+    if(!listed.success)throw new BufferError(GRAPHQL,200);
+    return listed.data.pageInfo.hasNextPage?null:listed.data.edges.map(edge=>this.checkPost(edge.node));
+  }
+  async cancel(post:BufferPost){
+    if(post.channelId!==this.config.channelId||!["scheduled","draft","needs_approval"].includes(post.status)||!post.allowedActions.includes("deletePost"))
+      throw new BufferError("BUFFER_CANCEL_UNAVAILABLE",409,true);
+    const {data,status}=await this.request(mutationType("DeletePost")+
+      "deletePost(input:$input){__typename ... on DeletePostSuccess{id} ... on MutationError{message}}}",{input:{id:post.id}},true);
+    const result=data.deletePost as {__typename?:string;id?:string;message?:string}|undefined;
+    if(!result)throw new BufferError(GRAPHQL,status);
+    if(result.__typename!=="DeletePostSuccess")throw mutationFailure(result,status);
+    if(result.id!==post.id)throw new BufferError("BUFFER_RESPONSE",status);
+  }
+  async metrics(ids:string[]){
+    const selected=[...new Set(ids)].slice(0,10);
+    const vars=Object.fromEntries(selected.map((id,i)=>["p"+i,{id}]));
+    const query="query Metrics("+selected.map((_,i)=>"$p"+i+":PostInput!").join(",")+"){"+
+      selected.map((_,i)=>"p"+i+":post(input:$p"+i+"){id channelId metrics{type name value unit} metricsUpdatedAt}").join(" ")+"}";
+    const {data,errors}=await this.request(query,vars,false,true);
+    return new Map<string,{problem:string|null;value:BufferMetrics|null}>(selected.map((id,i)=>{
+      const error=errors.find(e=>!e.path||e.path[0]==="p"+i);
+      const parsed=metricPost.safeParse(data["p"+i]);
+      if(error||!parsed.success||parsed.data.id!==id||parsed.data.channelId!==this.config.channelId){
+        return [id,{problem:error?errorCode([error]):GRAPHQL,value:null}] as const;
+      }
+      return [id,{problem:null,value:parsed.data}] as const;
+    }));
   }
 }

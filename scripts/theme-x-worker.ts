@@ -1,6 +1,6 @@
 import {setTimeout as wait} from "node:timers/promises";
 import {Pool} from "pg";
-import {oauthConfig,ThemeXAPI,ThemeXCredentials} from "../lib/server/theme-x-api";
+import {bufferConfig,ThemeBufferAPI} from "../lib/server/theme-x-api";
 import {X_ORIGINS,type XEnvironment} from "../lib/server/theme-x-contract";
 import {publicThemeXVerifier} from "../lib/server/theme-x-publication";
 import {ThemeXWorker} from "../lib/server/theme-x-worker";
@@ -14,8 +14,8 @@ async function main(){
   const stop=new AbortController();
   for(const event of ["SIGTERM","SIGINT"] as const)process.once(event,()=>stop.abort());
   try{
-    const api=new ThemeXAPI(),credentials=new ThemeXCredentials(pool,env,api,oauthConfig(env));
-    const worker=new ThemeXWorker(pool,env,api,credentials,publicThemeXVerifier(env));
+    const api=new ThemeBufferAPI(pool,env,bufferConfig(env));
+    const worker=new ThemeXWorker(pool,env,api,publicThemeXVerifier(env));
     while(!stop.signal.aborted){
       try{
         await worker.expireLeases();

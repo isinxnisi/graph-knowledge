@@ -2,7 +2,7 @@
 services:
   web:
     env_file:
-      - ./theme-x-oauth.env
+      - ./theme-x-buffer.env
       - ./theme-x-studio.env
     environment:
       PLUNODE_X_ENABLED: "1"
@@ -18,7 +18,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     env_file:
-      - ./theme-x-oauth.env
+      - ./theme-x-buffer.env
       - ./theme-x-worker.env
     environment:
       MEMBER_ORIGIN: https://plunode.net

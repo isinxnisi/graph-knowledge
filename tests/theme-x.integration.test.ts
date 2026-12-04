@@ -2,12 +2,13 @@ import {afterAll,beforeAll,describe,expect,it} from "vitest";
 import {createServer,type IncomingMessage,type ServerResponse} from "node:http";
 import {Buffer} from "node:buffer";
 import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
 import {Pool} from "pg";
 import {migrateMemberDatabase} from "../lib/server/member/migrate";
-import {compose,hash,themeXLink,type XMutation,type XProposal} from "../lib/server/theme-x-contract";
-import {ThemeXAPI,ThemeXCredentials,type OAuthConfig} from "../lib/server/theme-x-api";
+import {canonical,compose,hash,themeXLink,xCommand,type XMutation,type XProposal} from "../lib/server/theme-x-contract";
+import {ThemeBufferAPI,type BufferConfig,type BufferPost} from "../lib/server/theme-x-api";
 import {ThemeXStore} from "../lib/server/theme-x-store";
-import {ThemeXWorker,snapshotMetrics} from "../lib/server/theme-x-worker";
+import {ThemeXWorker} from "../lib/server/theme-x-worker";
 import type {ThemeXVerifier} from "../lib/server/theme-x-publication";
 import {publicVideoStates} from "../lib/server/theme-media-youtube";
 
@@ -15,9 +16,7 @@ const dsn=process.env.PLUNODE_X_TEST_DB;
 const env="beta";
 const account="11693197799442432001",other="11693197799442432002";
 const channel="UC"+"a".repeat(22);
-const config:OAuthConfig={clientId:"mock-client",clientSecret:"mock-secret",key:Buffer.alloc(32,8),
-  callback:"https://graph-beta.isinxnisi.com/api/site-operations/theme-x/callback"};
-const date=()=>new Date();
+const config:BufferConfig={key:"isolated-buffer-key",organizationId:"mock-org",channelId:"mock-channel",handle:"Plunode"};
 const proposal=(i:number):XProposal=>({
   themeId:"theme:test-"+i,themeRevision:1,title:"テーマ "+i,language:"ja",videoLanguage:"ja",videoId:"abcdefghijk",channelId:channel,
   body:"."+"あいうえおかきくけこ".slice(i,i+2)+" "+String(i),fact:"根拠 "+i,
@@ -46,11 +45,6 @@ it("uses X weighting for Japanese, emoji sequences, NFC and the fixed link",()=>
   expect(compose("本文 https://example.org",link).valid).toBe(false);
 });
 
-it("distinguishes missing observations from genuine zeroes",()=>{
-  expect(snapshotMetrics({id:"1",public_metrics:{like_count:0},non_public_metrics:{}})).toEqual({
-    impressions:null,likes:0,reposts:null,replies:null,urlClicks:null,
-  });
-});
 it("accepts only a processed public video in the configured channel",async()=>{
   const old=process.env.PLUNODE_YOUTUBE_CHANNEL_JA;
   process.env.PLUNODE_YOUTUBE_CHANNEL_JA=channel;
@@ -72,205 +66,264 @@ it("accepts only a processed public video in the configured channel",async()=>{
   }
 });
 
-describe.skipIf(!dsn)("X posting with isolated PostgreSQL and mock X over HTTP",()=>{
+
+describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
   const pool=new Pool({connectionString:dsn});
-  let sendCalls=0,refreshCalls=0,accessId=account,failRefresh=false,loseResponse=false;
-  let remote:Record<string,unknown>|null=null,verifierState:"public"|"ineligible"|"unknown"="public",allowTheme=true;
+  const posts=new Map<string,BufferPost>();
+  let writes=0,deletes=0,disconnected=false,serviceId=account;
+  let sendError:"lost"|"graphql"|"rejected"|"rate"|null=null,metricsMode:"zero"|"empty"|"permission"="zero";
+  let deleteLost=false;
+  let verifierState:"public"|"ineligible"|"unknown"="public",allowTheme=true;
   let inCheck:(()=>Promise<void>)|null=null;
+  const legacy=cmd(31);
+  const legacyReceipt={ok:true,postId:randomUUID(),state:"scheduled",scheduledAt:null};
+  const directUnknown=randomUUID(),directPosted=randomUUID(),directSending=randomUUID();
   async function handle(req:IncomingMessage,res:ServerResponse){
-    const url=new URL(req.url!,"http://localhost");
-    const parts=[];
-    for await(const chunk of req)parts.push(chunk);
-    const raw=Buffer.concat(parts).toString();
-    if(url.pathname==="/2/oauth2/token"){
-      expect(req.headers.authorization?.startsWith("Basic ")).toBe(true);
-      if(new URLSearchParams(raw).get("grant_type")==="refresh_token"){
-        refreshCalls++;
-        await new Promise(resolve=>setTimeout(resolve,80));
-        if(failRefresh){req.socket.destroy();return;}
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const {query,variables}=JSON.parse(Buffer.concat(chunks).toString());
+    expect(req.url).toBe("/");
+    expect(req.headers.authorization).toBe("Bearer "+config.key);
+    if(query.startsWith("query Destination")){
+      return emit(res,200,{data:{account:{organizations:[{id:config.organizationId,name:"Mock"}]},
+        channels:[{id:config.channelId,organizationId:config.organizationId,name:"Plunode",service:"twitter",serviceId,
+          allowedActions:["scheduleUpdates"],isDisconnected:disconnected,isLocked:false,isQueuePaused:false}]}});
+    }
+    if(query.includes("createPost(")){
+      expect(variables.input).toMatchObject({channelId:config.channelId,mode:"shareNow",schedulingType:"automatic",assets:[],needsApproval:false});
+      expect(variables.input.dueAt).toBeUndefined();
+      writes++;
+      if(sendError==="rate"){
+        res.setHeader("Retry-After","120");
+        return emit(res,429,{errors:[{extensions:{code:"RATE_LIMITED"}}]});
       }
-      return emit(res,200,{access_token:"mock-access",refresh_token:"mock-refresh-"+refreshCalls,
-        scope:"tweet.read tweet.write users.read offline.access",expires_in:3600});
+      if(sendError==="rejected")return emit(res,200,{data:{createPost:{__typename:"LimitReachedError",message:"Queue limit"}}});
+      if(sendError==="graphql")return emit(res,200,{errors:[{extensions:{code:"INTERNAL_SERVER_ERROR"}}]});
+      const id="buffer-post-"+writes;
+      const post:BufferPost={id,channelId:config.channelId,status:"scheduled",text:variables.input.text,
+        createdAt:new Date().toISOString(),sentAt:null,externalLink:null,shareMode:"shareNow",schedulingType:"automatic",allowedActions:["deletePost"]};
+      posts.set(id,post);
+      if(sendError==="lost"){req.socket.destroy();return;}
+      return emit(res,200,{data:{createPost:{__typename:"PostActionSuccess",post}}});
     }
-    if(url.pathname==="/2/users/me")return emit(res,200,{data:{id:accessId,username:"mock_plunode"}});
-    expect(req.headers.authorization).toBe("Bearer mock-access");
-    if(req.method==="POST"&&url.pathname==="/2/tweets"){
-      sendCalls++;
-      const final=JSON.parse(raw).text as string;
-      expect(Object.keys(JSON.parse(raw))).toEqual(["text"]);
-      const link=final.split("\n\n").at(-1)!;
-      const id="1900488197789000000"+sendCalls;
-      remote={id,author_id:account,text:final.replace(link,"https://t.co/mock"),created_at:date().toISOString(),
-        entities:{urls:[{url:"https://t.co/mock",expanded_url:link}]}};
-      if(loseResponse){req.socket.destroy();return;}
-      return emit(res,201,{data:{id}});
+    if(query.includes("deletePost(")){
+      deletes++;
+      const id=variables.input.id;
+      expect(posts.get(id)?.allowedActions).toContain("deletePost");
+      posts.delete(id);
+      if(deleteLost){req.socket.destroy();return;}
+      return emit(res,200,{data:{deletePost:{__typename:"DeletePostSuccess",id}}});
     }
-    if(url.pathname.endsWith("/tweets"))return emit(res,200,{data:remote?[remote]:[],meta:{result_count:remote?1:0}});
-    return emit(res,200,{data:{...remote,public_metrics:{impression_count:0,like_count:0,retweet_count:0,reply_count:0}}});
+    if(query.startsWith("query Find")){
+      expect(variables.input).toMatchObject({organizationId:config.organizationId,filter:{channelIds:[config.channelId]}});
+      return emit(res,200,{data:{posts:{pageInfo:{hasNextPage:false},edges:[...posts.values()].map(node=>({node}))}}});
+    }
+    if(query.startsWith("query Metrics")){
+      const data=Object.fromEntries(Object.entries(variables as Record<string,{id:string}>).map(([alias,{id}])=>[alias,{
+        id,channelId:config.channelId,metrics:metricsMode==="zero"?[{type:"impressions",name:"Impressions",value:0,unit:"count"}]:[],
+        metricsUpdatedAt:new Date().toISOString(),
+      }]));
+      if(metricsMode==="permission")return emit(res,200,{data:null,errors:[{path:["p0","metrics"],extensions:{code:"FORBIDDEN"}}]});
+      return emit(res,200,{data});
+    }
+    if(query.startsWith("query Result")){
+      const post=posts.get(variables.input.id);
+      return emit(res,200,post?{data:{post}}:{errors:[{extensions:{code:"NOT_FOUND"}}]});
+    }
+    throw Error("Unexpected operation");
   }
   const server=createServer((req,res)=>{void handle(req,res).catch(()=>res.destroy());});
-  const api=new ThemeXAPI((url,init)=>{
-    const path=new URL(String(url));
+  const fetcher:typeof fetch=(url,init)=>{
+    expect(String(url)).toBe("https://api.buffer.com");
     const port=(server.address() as {port:number}).port;
-    expect(path.origin).toBe("https://api.x.com");
-    return fetch("http://127.0.0.1:"+port+path.pathname+path.search,init);
-  });
-  const credentials=new ThemeXCredentials(pool,env,api,config);
+    return fetch("http://127.0.0.1:"+port,init);
+  };
+  const api=new ThemeBufferAPI(pool,env,config,fetcher);
   const verifier:ThemeXVerifier={async checkVideos(items,read,fresh){
     if(fresh&&inCheck){const hook=inCheck;inCheck=null;await hook();}
     return items.map(item=>({...item,state:verifierState}));
   },async theme(target){return allowTheme?published(proposal(Number(target.themeId.split("-").at(-1)))):null;}};
-  const store=new ThemeXStore(pool,env,verifier), worker=new ThemeXWorker(pool,env,api,credentials,verifier);
+  const store=new ThemeXStore(pool,env,verifier),worker=new ThemeXWorker(pool,env,api,verifier);
+  const stage=Array(40).fill(false);stage[0]=true;stage[1]=true;
   beforeAll(async()=>{
     if(!(await pool.query("SELECT current_database() AS db")).rows[0].db.startsWith("plunode_x_test_"))
       throw Error("An isolated plunode_x_test_ database is required");
-    const stages=Array(40).fill(false);stages[0]=true;stages[1]=true;stages[39]=true;
-    await migrateMemberDatabase(pool,...stages);
-    await migrateMemberDatabase(pool,...stages);
+    await migrateMemberDatabase(pool,...stage);
+    for(const name of ["054-theme-x-posts.sql","055-theme-x-global-control.sql"]){
+      const sql=await readFile(new URL("../db/member/"+name,import.meta.url),"utf8");
+      await pool.query(sql);
+      await pool.query("INSERT INTO member_migration(name,checksum) VALUES($1,$2)",[name,hash(sql)]);
+    }
+    await pool.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,'Plunode')",[env,account]);
+    for(const [id,state,xid,when] of [
+      [legacyReceipt.postId,"scheduled",null,"2 days"],[directUnknown,"uncertain",null,"-2 days"],
+      [directPosted,"posted","1357924680","-3 days"],[directSending,"sending",null,"-4 days"],
+    ]){
+      await pool.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,"+
+        "body,link,fact,evidence,generation,x_id,scheduled_at,posted_at,lease_until) "+
+        "VALUES($1,$2,$3,$4,'theme:legacy',1,'旧予約','ja','ja','abcdefghijk',$5,'既存の本文','https://example.org','既存の事実','[]','{}',$6,"+
+        "now()+$7::interval,CASE WHEN $6::text IS NOT NULL THEN now()+$7::interval END,now()-interval '1 minute')",
+        [id,env,account,state,channel,xid,when]);
+      if(state!=="scheduled")await pool.query("INSERT INTO theme_x.attempts(id,post_id,revision,text,content_hash,estimated_cents,result,x_id,started_at) "+
+        "VALUES($1,$2,1,'legacy','legacy',20,$3,$4,now()-interval '3 days')",[randomUUID(),id,state==="sending"?"started":state,xid]);
+    }
+    await pool.query("INSERT INTO theme_x.operations(environment,operation_id,content_hash,response) VALUES($1,$2,$3,$4)",
+      [env,legacy.operationId,hash(canonical(xCommand.parse(legacy))),legacyReceipt]);
+    stage[39]=true;
+    await migrateMemberDatabase(pool,...stage);
+    await migrateMemberDatabase(pool,...stage);
     await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
-  });
+  },30_000);
   afterAll(async()=>{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await pool.end();});
 
-  async function connect(id:string|null=null){
-    const url=new URL(await credentials.begin("operator",id));
-    expect(url.origin).toBe("https://x.com");
-    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
-    const state=url.searchParams.get("state")!;
-    await expect(credentials.finish("someone-else",state,"test")).rejects.toMatchObject({code:"OAUTH_STATE"});
-    return {state,finish:()=>credentials.finish("operator",state,"test")};
-  }
   async function mutate(command:Omit<XMutation,"operationId"> & Record<string,unknown>){
     return store.mutate({operationId:randomUUID(),...command} as XMutation);
   }
   const state=async(id:string)=>(await pool.query("SELECT * FROM theme_x.posts WHERE id=$1",[id])).rows[0];
   const setDue=(id:string)=>pool.query("UPDATE theme_x.posts SET scheduled_at=now()-interval '10 seconds',state='scheduled' WHERE id=$1",[id]);
-  const pause=(paused:boolean)=>mutate({action:"pause",accountId:account,paused});
-  const queued=async(i:number)=>{
+  const synchronize=async(id:string)=>{
+    await pool.query("UPDATE theme_x.posts SET next_check=now() WHERE id=$1",[id]);
+    await worker.reconcileOnce();
+  };
+  const queue=async(i:number)=>{
     const result=await store.mutate(cmd(i));
     await setDue(result.postId);
     return result.postId as string;
   };
+  const age=()=>pool.query("UPDATE theme_x.attempts SET started_at=now()-interval '40 minutes' WHERE provider='buffer'");
 
-  it("connects with one-use state, preserves identity on reconnect and rotates tokens once",async()=>{
-    const initial=await connect();
-    await expect(initial.finish()).resolves.toMatchObject({id:account});
-    await expect(initial.finish()).rejects.toMatchObject({code:"OAUTH_STATE"});
-    accessId=other;
-    await expect((await connect(account)).finish()).rejects.toMatchObject({code:"ACCOUNT_MISMATCH"});
-    accessId=account;
-    await pool.query("UPDATE theme_x.credentials SET expires_at=now()");
-    const access=await Promise.allSettled([credentials.access(account),credentials.access(account)]);
-    expect(access.filter(r=>r.status==="fulfilled")).toHaveLength(1);
-    expect(refreshCalls).toBe(1);
-    expect((await pool.query("SELECT ciphertext FROM theme_x.credentials")).rows[0].ciphertext).not.toContain("mock-refresh");
-    await pool.query("UPDATE theme_x.credentials SET expires_at=now()");
-    failRefresh=true;
-    await expect(credentials.access(account)).rejects.toMatchObject({code:"RECONNECT"});
-    await expect(credentials.access(account)).rejects.toMatchObject({code:"RECONNECT"});
-    expect(refreshCalls).toBe(2);
-    failRefresh=false;
-    await (await connect(account)).finish();
-    await pool.query("UPDATE theme_x.accounts SET mode='auto',paused=false,settings=settings||'{\"intervalMinutes\":30,\"daily\":8,\"budgetCents\":5000}'");
+  it("migrates a scheduled delivery in place and fences the old sender",async()=>{
+    expect(await store.mutate(legacy)).toEqual(legacyReceipt);
+    expect(await state(legacyReceipt.postId)).toMatchObject({state:"scheduled",provider:"buffer",body:"既存の本文"});
+    expect(await state(directPosted)).toMatchObject({state:"posted",provider:"direct",x_id:"1357924680"});
+    expect(await state(directUnknown)).toMatchObject({state:"uncertain",provider:"direct"});
+    await worker.expireLeases();
+    expect(await state(directSending)).toMatchObject({state:"sending",provider:"direct"});
+    await expect(pool.query("INSERT INTO theme_x.attempts(id,post_id,revision,text,content_hash,estimated_cents) VALUES($1,$2,1,'legacy','legacy',20)",
+      [randomUUID(),legacyReceipt.postId])).rejects.toThrow("direct X delivery route");
+    expect((await pool.query("SELECT estimated_cents FROM theme_x.attempts WHERE post_id=$1",[directPosted])).rows[0].estimated_cents).toBe(20);
+    expect(writes).toBe(0);
   });
 
-  it("replays a lost receipt, rejects conflicting content and sends once with the PC absent",async()=>{
+  it("binds the configured Buffer channel to the X service ID and one environment",async()=>{
+    await expect(new ThemeBufferAPI(pool,env,{...config,organizationId:"other-org"},fetcher).register()).rejects.toMatchObject({reason:"BUFFER_DESTINATION"});
+    await expect(new ThemeBufferAPI(pool,env,{...config,channelId:"other-channel"},fetcher).register()).rejects.toMatchObject({reason:"BUFFER_DESTINATION"});
+    expect(await api.register()).toMatchObject({accountId:account});
+    serviceId=other;
+    await expect(api.register()).rejects.toMatchObject({reason:"BUFFER_DESTINATION"});
+    serviceId=account;
+    await expect(new ThemeBufferAPI(pool,"production",config,fetcher).register()).rejects.toMatchObject({reason:"BUFFER_DESTINATION"});
+    await pool.query("UPDATE theme_x.accounts SET mode='auto',paused=false,settings=settings||'{\"intervalMinutes\":30,\"daily\":8,\"budgetCents\":20}'");
+  });
+
+  it("records acceptance first, confirms delivery by Buffer ID, and preserves actual zero metrics",async()=>{
     const request=cmd(1);
     const [first,replay]=await Promise.all([store.mutate(request),store.mutate(request)]);
     expect(first).toEqual(replay);
-    expect(first.state).toBe("scheduled");
     await expect(store.mutate({...request,proposal:{...request.proposal,body:"別の本文"}})).rejects.toMatchObject({code:"OPERATION_CONFLICT"});
     await setDue(first.postId);
-    await Promise.all([worker.sendOnce(),new ThemeXWorker(pool,env,api,credentials,verifier).sendOnce()]);
-    const saved=await state(first.postId);
-    expect(saved.state).toBe("posted");
-    expect(saved.x_id).toBe("19004881977890000001");
-    expect((await pool.query("SELECT http_status FROM theme_x.attempts WHERE post_id=$1",[first.postId])).rows[0].http_status).toBe(201);
-    expect(sendCalls).toBe(1);
-    await expect(store.mutate({...cmd(9),proposal:{...proposal(1),themeRevision:2}})).rejects.toMatchObject({code:"DUPLICATE"});
+    await Promise.all([worker.sendOnce(),new ThemeXWorker(pool,env,api,verifier).sendOnce()]);
+    expect(await state(first.postId)).toMatchObject({state:"accepted",buffer_id:"buffer-post-1",buffer_status:"scheduled",x_id:null,posted_at:null});
+    const remote=posts.get("buffer-post-1")!;
+    remote.status="sending";remote.allowedActions=[];
+    await synchronize(first.postId);
+    expect(await state(first.postId)).toMatchObject({state:"accepted",buffer_status:"sending"});
+    remote.status="sent";remote.sentAt=new Date().toISOString();remote.externalLink="https://x.com/Plunode/status/123456";
+    await synchronize(first.postId);
+    expect(await state(first.postId)).toMatchObject({state:"posted",buffer_id:"buffer-post-1",x_id:null,published_url:remote.externalLink});
+    expect(writes).toBe(1);
     await pool.query("UPDATE theme_x.observations SET next_check=now() WHERE post_id=$1 AND hours=24",[first.postId]);
     await worker.metricsOnce();
-    expect((await pool.query("SELECT status,metrics FROM theme_x.observations WHERE post_id=$1 AND hours=24",[first.postId])).rows[0])
-      .toMatchObject({status:"partial",metrics:{impressions:0,urlClicks:null}});
-    await pool.query("UPDATE theme_x.attempts SET started_at=now()-interval '40 minutes'");
+    const metric=(await pool.query("SELECT * FROM theme_x.observations WHERE post_id=$1 AND hours=24",[first.postId])).rows[0];
+    expect(metric).toMatchObject({status:"observed",metrics:[{type:"impressions",value:0}]});
+    expect(metric.provider_updated_at).toBeInstanceOf(Date);
+    metricsMode="permission";
+    await pool.query("UPDATE theme_x.observations SET next_check=now() WHERE post_id=$1 AND hours=168",[first.postId]);
+    await worker.metricsOnce();
+    expect((await pool.query("SELECT status,metrics FROM theme_x.observations WHERE post_id=$1 AND hours=168",[first.postId])).rows[0])
+      .toMatchObject({status:"permission",metrics:null});
+    metricsMode="empty";
+    await pool.query("UPDATE theme_x.observations SET status='pending',next_check=now() WHERE post_id=$1 AND hours=168",[first.postId]);
+    await worker.metricsOnce();
+    expect((await pool.query("SELECT status,metrics FROM theme_x.observations WHERE post_id=$1 AND hours=168",[first.postId])).rows[0])
+      .toMatchObject({status:"unsupported",metrics:null});
+    await age();
   });
 
-  it("rechecks publication and serialized edits, cancellation and pause before sending",async()=>{
-    const invalid=await queued(2);
-    verifierState="ineligible";
-    await worker.sendOnce();
+  it("rechecks publication, destination, edits, cancellation and stop before sending",async()=>{
+    const invalid=await queue(2);
+    verifierState="ineligible";await worker.sendOnce();verifierState="public";
     expect(await state(invalid)).toMatchObject({state:"blocked",reason:"VIDEO_INELIGIBLE"});
-    verifierState="public";
-    const takenDown=await queued(3);
-    allowTheme=false;
-    await worker.sendOnce();
+    const takenDown=await queue(3);
+    allowTheme=false;await worker.sendOnce();allowTheme=true;
     expect(await state(takenDown)).toMatchObject({state:"blocked",reason:"THEME_UNPUBLISHED"});
-    allowTheme=true;
-    const changing=await queued(4);
-    inCheck=async()=>{
-      const {version}=await state(changing);
-      await mutate({action:"edit",accountId:account,postId:changing,version,body:"本文の新しい版"});
-    };
+    const unlinked=await queue(4);
+    disconnected=true;await worker.sendOnce();disconnected=false;
+    expect(await state(unlinked)).toMatchObject({state:"blocked",reason:"BUFFER_DISCONNECTED"});
+    const changing=await queue(5);
+    inCheck=async()=>{await mutate({action:"edit",accountId:account,postId:changing,version:(await state(changing)).version,body:"本文の新版を保存"});};
     await worker.sendOnce();
-    expect(await state(changing)).toMatchObject({body:"本文の新しい版"});
+    expect(await state(changing)).toMatchObject({body:"本文の新版を保存"});
     await setDue(changing);
-    inCheck=async()=>{
-      const {version}=await state(changing);
-      await mutate({action:"cancel",accountId:account,postId:changing,version});
-    };
+    inCheck=async()=>{await mutate({action:"cancel",accountId:account,postId:changing,version:(await state(changing)).version});};
     await worker.sendOnce();
     expect(await state(changing)).toMatchObject({state:"cancelled"});
-    const pausing=await queued(5);
-    inCheck=async()=>{await pause(true);};
-    await worker.sendOnce();
-    expect(await state(pausing)).toMatchObject({state:"scheduled",reason:"paused"});
-    expect(sendCalls).toBe(1);
-    await pause(false);
-    expect(await state(pausing)).toMatchObject({state:"expired"});
-  });
-
-  it("reconciles a lost X response and a sending lease without a new POST",async()=>{
-    const pending=await queued(6);
-    loseResponse=true;
-    await worker.sendOnce();
-    loseResponse=false;
-    expect(await state(pending)).toMatchObject({state:"uncertain"});
-    await pool.query("UPDATE theme_x.posts SET state='sending',lease_until=now()-interval '5 minutes' WHERE id=$1",[pending]);
-    await worker.expireLeases();
-    expect((await state(pending)).state).toBe("uncertain");
-    await worker.sendOnce();
-    expect(sendCalls).toBe(2);
-    await pool.query("UPDATE theme_x.attempts SET started_at=now()-interval '15 seconds' WHERE post_id=$1",[pending]);
-    // Move the mock timeline timestamp inside the elapsed query interval.
-    remote!.created_at=new Date(Date.now()-5000).toISOString();
-    await worker.reconcileOnce();
-    expect(await state(pending)).toMatchObject({state:"posted",x_id:"19004881977890000002"});
-    expect((await pool.query("SELECT http_status FROM theme_x.attempts WHERE post_id=$1",[pending])).rows[0].http_status).toBeNull();
-    expect(sendCalls).toBe(2);
-  });
-
-  it("applies the environment-wide stop before sending and preserves per-account stops",async()=>{
-    const pending=await queued(9);
-    await pool.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,'isolated_second')",[env,other]);
+    const stopping=await queue(6);
     inCheck=async()=>{await store.mutate({action:"global-pause",operationId:randomUUID(),paused:true});};
     await worker.sendOnce();
-    expect(await state(pending)).toMatchObject({state:"scheduled",reason:"paused"});
+    expect(await state(stopping)).toMatchObject({state:"scheduled",reason:"paused"});
     expect(await worker.sendOnce()).toBe(false);
     await store.mutate({action:"global-pause",operationId:randomUUID(),paused:false});
-    expect(await state(pending)).toMatchObject({state:"expired"});
-    const accounts=(await pool.query("SELECT id,paused FROM theme_x.accounts ORDER BY id")).rows;
-    expect(accounts).toEqual([{id:account,paused:false},{id:other,paused:true}]);
-    expect(sendCalls).toBe(2);
+    expect(await state(stopping)).toMatchObject({state:"expired"});
+    expect(writes).toBe(1);
   });
 
-  it("expires past slots and enforces the account budget before any additional X request",async()=>{
-    const budget=await queued(7);
-    await pool.query("UPDATE theme_x.accounts SET settings=settings||'{\"budgetCents\":20}'");
-    await worker.sendOnce();
-    expect(await state(budget)).toMatchObject({state:"blocked",reason:"limit"});
-    const past=await queued(8);
-    await pool.query("UPDATE theme_x.posts SET scheduled_at=now()-interval '3 hours' WHERE id=$1",[past]);
+  it("recovers an accepted mutation after losing the response, even across a lease loss",async()=>{
+    const pending=await queue(7);
+    sendError="lost";await worker.sendOnce();sendError=null;
+    expect(await state(pending)).toMatchObject({state:"uncertain",buffer_id:null});
+    await pool.query("UPDATE theme_x.posts SET state='sending',lease_until=now()-interval '1 minute' WHERE id=$1",[pending]);
     await worker.expireLeases();
-    expect(await state(past)).toMatchObject({state:"expired"});
-    expect(sendCalls).toBe(2);
+    expect(await state(pending)).toMatchObject({state:"uncertain"});
+    await new ThemeXWorker(pool,env,api,verifier).reconcileOnce();
+    expect(await state(pending)).toMatchObject({state:"accepted",buffer_id:"buffer-post-2"});
+    expect((await pool.query("SELECT http_status FROM theme_x.attempts WHERE post_id=$1",[pending])).rows[0].http_status).toBeNull();
+    expect(writes).toBe(2);
+    await mutate({action:"cancel",accountId:account,postId:pending,version:(await state(pending)).version});
+    expect(await state(pending)).toMatchObject({state:"accepted",buffer_cancel_requested:true});
+    await synchronize(pending);
+    expect(await state(pending)).toMatchObject({state:"cancelled",buffer_status:"deleted"});
+    expect(deletes).toBe(1);
+    await age();
+  });
+
+  it("keeps an ambiguous external cancellation open without deleting again",async()=>{
+    const pending=await queue(8);
+    await worker.sendOnce();
+    await mutate({action:"cancel",accountId:account,postId:pending,version:(await state(pending)).version});
+    deleteLost=true;await synchronize(pending);deleteLost=false;
+    expect(await state(pending)).toMatchObject({state:"accepted",reason:"BUFFER_CANCEL_UNKNOWN"});
+    await synchronize(pending);
+    expect(await state(pending)).toMatchObject({state:"accepted",reason:"BUFFER_CANCEL_UNKNOWN"});
+    expect(deletes).toBe(2);
+    await age();
+  });
+
+  it("separates GraphQL errors, confirmed queue rejection and shared rate limiting",async()=>{
+    const rejected=await queue(9);
+    sendError="rejected";await worker.sendOnce();
+    expect(await state(rejected)).toMatchObject({state:"blocked",reason:"BUFFER_QUEUE_LIMIT"});
+    const graphql=await queue(10);
+    sendError="graphql";await worker.sendOnce();
+    expect(await state(graphql)).toMatchObject({state:"uncertain",reason:"BUFFER_GRAPHQL"});
+    await age();
+    const limited=await queue(11);
+    sendError="rate";await worker.sendOnce();sendError=null;
+    expect(await state(limited)).toMatchObject({state:"blocked",reason:"BUFFER_RATE"});
+    await expect(api.channel()).rejects.toMatchObject({reason:"BUFFER_RATE"});
+    const blocked=await queue(12);
+    expect(await worker.sendOnce()).toBe(false);
+    expect(await state(blocked)).toMatchObject({state:"scheduled"});
+    expect(writes).toBe(6);
   });
 });

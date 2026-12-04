@@ -127,7 +127,7 @@ class XPosting:
                 issue = str(exc)
         local["runs"] = [row for row in local["runs"] if not query.get("accountId") or row["account_id"] == query["accountId"]]
         return {"local": local, "remote": remote, "connectionError": issue,
-                "operatorUrl": origin + "/operations/x-posts", "callback": origin + API + "/callback"}
+                "operatorUrl": origin + "/operations/x-posts"}
 
     def action(self, env, payload):
         self._environment(env)
@@ -347,11 +347,10 @@ class XPosting:
                     goal = limit * account["settings"]["horizon"] if account["mode"] == "auto" else limit
                     if len(remote["schedule"]) + remote["draftCount"] >= goal or remote["draftCount"] >= 2 * limit:
                         continue
-                    if account.get("reconnect"):
+                    if not account.get("buffer_ready"):
                         continue
-                    use = remote.get("usage") or {}
-                    if account["mode"] == "auto" and (use.get("writes_confirmed", 0) >= account["settings"]["monthly"] or
-                            use.get("estimated_cents", 0) + remote["pricing"]["perPostCents"] > account["settings"]["budgetCents"]):
+                    gate = (remote.get("buffer") or {}).get("gate") or {}
+                    if account["mode"] == "auto" and gate.get("problem") in ("BUFFER_ACCESS", "BUFFER_DISCONNECTED"):
                         continue
                     with self.ledger.db() as db:
                         last = db.execute("""SELECT reason,created FROM x_studio_delivery WHERE environment=? AND account_id=?

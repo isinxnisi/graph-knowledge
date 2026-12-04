@@ -3,23 +3,34 @@
 const xDesk = {environment:"production", accountId:"", tab:"planned", offset:0, themeId:"", serial:0};
 const xTabs = [["planned","予定"],["draft","下書き"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
-  uncertain:"投稿結果を確認中",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
+  uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
   queued:"生成待ち",generating:"生成中",delivery:"VPSの受領を確認中",delivery_hold:"受領の再確認が必要",
   saved:"VPSで受領済み",failed:"生成・配送の要確認"};
 const xReasons = {
   VIDEO_UNKNOWN:"YouTubeの照合設定・接続を確認",VIDEO_INELIGIBLE:"YouTubeで処理済みの公開動画か確認",
   THEME_UNKNOWN:"公開テーマの読み取り接続を確認",THEME_UNPUBLISHED:"正式テーマと固定版の公開状態を確認",
-  EVIDENCE:"根拠を見直して再生成",RECONNECT:"接続ページから同じアカウントで再接続",
-  REFRESHING:"Xの接続を更新中",auth:"同じXアカウントで再接続",permission:"Xアプリの権限を確認",
-  credits:"X Developer Consoleのクレジット・支出上限を確認",text:"本文と加重文字数を確認",
-  POST_TEXT:"本文と加重文字数を確認",communication:"通信状態を確認",rate:"Xの送信制限で待機",
-  limit:"件数または概算予算の上限に到達",interval:"投稿間隔の下限に到達",
+  EVIDENCE:"根拠を見直して再生成",BUFFER_CONFIG:"VPSでBufferの投稿先を確認",
+  BUFFER_ACCESS:"Buffer個人APIキー・権限を確認",BUFFER_DESTINATION:"設定した組織・チャンネル・Xアカウントを確認",
+  BUFFER_RATE:"BufferのAPI利用枠で待機",BUFFER_QUEUE_LIMIT:"Bufferの同時予約枠や投稿上限を確認",
+  BUFFER_DISCONNECTED:"BufferでXチャンネルの接続・ロック・停止を確認",
+  BUFFER_REJECTED:"Bufferが操作を拒否しました。現在の状態を確認",
+  BUFFER_COMMUNICATION:"Bufferとの通信状態を確認",BUFFER_GRAPHQL:"Buffer APIがエラーを返しました",
+  BUFFER_MUTATION:"Buffer作成結果を照合中",BUFFER_RESPONSE:"Buffer応答と設定した投稿先を確認",
+  BUFFER_APPROVAL:"Bufferで下書き・承認待ちになっています。チャンネル設定を確認",
+  BUFFER_PUBLISH_FAILED:"Buffer受付後に公開失敗。Bufferの対象投稿を確認",
+  BUFFER_CANCEL_UNAVAILABLE:"Bufferの公開段階では取消できません",
+  BUFFER_CANCEL_REJECTED:"Bufferが取消を拒否しました。現在の投稿状態を確認",
+  BUFFER_CANCEL_UNKNOWN:"Bufferで取消結果を確認してください",
+  POST_TEXT:"本文と加重文字数を確認",limit:"投稿件数の上限に到達",interval:"投稿間隔の下限に到達",
   missed_slot:"投稿枠を経過",paused:"自動投稿を停止中",excluded:"テーマを対象から除外",
-  result_unknown:"Xで投稿を特定できたら投稿IDを入力",ambiguous_result:"候補が複数あります。Xで対象の投稿IDを確認",
+  result_unknown:"Bufferで投稿を特定できたら投稿IDを入力",ambiguous_result:"照合候補を絞れません。Bufferで対象の投稿IDを確認",
   consecutive_theme:"直前と同じテーマです。次の別テーマを待機",replaced:"切り口を変えた案に置き換え",operator:"取消を受領",
 };
-const xMetricStates = {pending:"観測待ち",partial:"一部取得不可",observed:"取得済み",permission:"権限・接続を確認",
-  not_observed:"観測期限を経過",missing:"対象を取得できません",credits:"Xクレジットを確認",unavailable:"指標を取得できません"};
+const xMetricStates = {pending:"更新待ち",partial:"一部取得不可",observed:"取得済み",permission:"契約・APIキーの権限で取得不可",
+  not_observed:"未取得",unsupported:"対象チャンネルで取得可能な値がありません",missing:"対象を取得できません",
+  unavailable:"指標を取得できません"};
+const xBufferStatuses = {scheduled:"Buffer受付済み",sending:"Bufferで公開処理中",sent:"X公開を照合中",
+  draft:"Bufferで下書き",needs_approval:"Bufferで承認待ち",error:"Bufferで公開失敗",deleted:"Bufferで取消済み"};
 const xMoney = cents=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
 const xDate = raw=>raw?new Date(raw).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"medium",timeStyle:"short"})+" JST":"—";
 const xLocalInput = raw=>raw?new Date(Date.parse(raw)+9*3600000).toISOString().slice(0,16):"";
@@ -73,7 +84,7 @@ async function refreshXOverview(query,remote,version,serial){
     const overview=$("x-post-overview");
     if(!overview)return;
     const last=posted?.[0];
-    const issue=issues?.find(post=>["uncertain","blocked","expired"].includes(post.state));
+    const issue=issues?.find(post=>(["uncertain","blocked","expired"].includes(post.state)||post.state==="accepted"&&post.reason));
     overview.append(node("h3","直近の投稿結果"),
       node("p",last?xDate(last.posted_at)+" · "+last.title:posted?"投稿済みの履歴はありません。":"結果を取得できません。"));
     if(last?.xUrl)overview.append(externalLink(last.xUrl,"Xで直近の投稿を見る"));
@@ -119,8 +130,8 @@ function renderXDesk(data,version){
     await xPost({action:"configure",environment,secret:key.value.trim(),replenish:replenish.checked});
     await refreshXDesk(version);
   }));
-  connection.append(setup,node("p","Callback URL"),node("code",data.callback),node("p"),
-    externalLink(data.operatorUrl,"VPSでXアカウントを接続・緊急停止"));
+  connection.append(setup,node("p","Buffer個人APIキーはVPSで設定します。"),
+    externalLink(data.operatorUrl,"VPSでBuffer投稿先を確認・緊急停止"));
   desk.append(connection);
   if(data.connectionError)desk.append(node("p",data.connectionError,"error"));
   if(!account){
@@ -135,7 +146,6 @@ function renderXDesk(data,version){
   controls.append(xMutation(account.paused?"再開":"自動投稿を停止","pause",()=>({paused:!account.paused}),version,"primary small"));
   controls.append(xMutation(remote.globalPaused?"全体停止を解除":"全アカウントの自動投稿を停止","global-pause",
     ()=>({paused:!remote.globalPaused}),version));
-  if(account.reconnect)controls.append(externalLink(data.operatorUrl,"同じアカウントで再接続"));
   header.append(controls);
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));
   const days=new Set(reserved.map(post=>xLocalInput(post.scheduled_at).slice(0,10)));
@@ -147,8 +157,14 @@ function renderXDesk(data,version){
   header.append(node("p","生成側 "+(running?xStates[running.state]:data.local.replenish?"自動補充待機":"手動生成")+
     " · 送信側 "+(health?.problem?"要確認":online?"稼働中":"未接続・停止")+
     " · 最終同期 "+xDate(remote.syncedAt),"subtle"));
-  if(data.local.problem||health?.problem||account.reconnect)
-    header.append(node("p",data.local.problem|| (health?.problem?"VPSのワーカーとDBの状態を確認してください。":"Xの接続を確認してください。"),"error"));
+  const buffer=remote.buffer;
+  if(buffer?.target)header.append(node("p","Buffer投稿先 "+buffer.target.organization_name+" · @"+buffer.target.handle));
+  const problem=buffer?.gate?.problem;
+  if(problem&&xReasons[problem])header.append(node("p",xReasons[problem]+(buffer.gate.retry_at&&Date.parse(buffer.gate.retry_at)>Date.now()?
+    " · 次回確認 "+xDate(buffer.gate.retry_at):""),"error"));
+  if(!account.buffer_ready)header.append(node("p","このアカウントは履歴表示中です。Bufferの投稿先を確認してください。","subtle"));
+  if(data.local.problem||health?.problem)
+    header.append(node("p",data.local.problem||"VPSのワーカーとDBの状態を確認してください。","error"));
   const overview=node("div"); overview.id="x-post-overview";
   header.append(overview);
   desk.append(header,xSettings(remote,version));
@@ -184,7 +200,6 @@ function renderXDesk(data,version){
     desk.append(paging);
   }
   if(data.local.runs.length)desk.append(xGeneration(data.local.runs,version));
-  desk.append(xCohorts(remote));
   clearTimeout(state.poll);
   if(running&&running.state!=="delivery_hold")state.poll=setTimeout(()=>{
     if(!desk.contains(document.activeElement)||document.activeElement.tagName==="SUMMARY")
@@ -192,43 +207,48 @@ function renderXDesk(data,version){
   },4000);
 }
 function xSettings(remote,version){
-  const {account,pricing,usage}=remote, s=account.settings;
+  const {account,buffer,legacyUsage}=remote, s=account.settings;
   const panel=node("details",null,"x-panel");
-  panel.append(node("summary","頻度・費用・動作設定"));
+  panel.append(node("summary","頻度・利用枠・動作設定"));
   const form=node("div",null,"x-controls");
   const mode=publishSelect(form,"動作","mode",[["draft","下書きのみ"],["auto","自動投稿"]],account.mode);
   const times=xField(form,"投稿時刻（JST、空白区切り）",s.times.join(" "));
   const daily=xField(form,"1日の上限",s.daily,"number"), monthly=xField(form,"月間投稿の上限",s.monthly,"number");
   const horizon=xField(form,"先何日分まで補充",s.horizon,"number"), interval=xField(form,"投稿間隔の下限（分）",s.intervalMinutes,"number");
-  const budget=xField(form,"投稿作成の月間概算上限（USD）",(s.budgetCents/100).toFixed(2),"number");
-  budget.step="0.01";
   const ja=publishCheck(form,"日本語","ja",s.languages.includes("ja")),en=publishCheck(form,"英語","en",s.languages.includes("en"));
-  const estimate=node("p");
-  const updated=()=>{estimate.textContent="投稿作成の月額見込み（30日、URL付き） "+
-    xMoney(pricing.perPostCents*Math.max(0,Math.min(Number(daily.value)*30, times.value.trim().split(/\s+/).filter(Boolean).length*30,
-      Number(monthly.value),Math.floor(Number(budget.value)*100/pricing.perPostCents))))+"。時刻の初期例は09:00・20:00 JST。";};
-  form.addEventListener("input",updated); updated();
   form.append(xMutation("VPSへ設定を保存","settings",()=>({version:account.version,mode:mode.value,settings:{
     times:times.value.trim().split(/\s+/),daily:Number(daily.value),monthly:Number(monthly.value),horizon:Number(horizon.value),
-    intervalMinutes:Number(interval.value),budgetCents:Math.round(Number(budget.value)*100),
+    intervalMinutes:Number(interval.value),
     languages:[ja.checked&&"ja",en.checked&&"en"].filter(Boolean)}}),version));
-  panel.append(form,estimate,node("p","設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"),
-    node("p","当月のX投稿作成 "+usage.writes+"試行・"+usage.writes_confirmed+"件確認済み。送信試行分の概算 "+xMoney(usage.estimated_cents)+"。"),
-    node("p","当月の指標・照合読取 "+usage.reads+"回・"+usage.reads_confirmed+"回成功。請求額はX Developer Consoleを参照。"),
-    node("p","文章生成の利用量は生成履歴に表示。料金確認日 "+pricing.checkedAt+"。"),
-    externalLink(pricing.url,"X APIの公式料金"));
+  panel.append(form,node("p","設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"));
+  if(buffer){
+    panel.append(node("p","直近約30日のVPS使用量 · Buffer作成・取消 "+buffer.usage.writes+"回、読取 "+buffer.usage.reads+
+      "回。VPSの運用上限 "+buffer.requestLimit+"回。"),
+      node("p","Buffer Freeは1チャンネル当たり30日 "+buffer.freeRequests+"リクエスト、Bufferの同時予約 "+buffer.freeQueue+
+        "件。MCPなどの利用も同じBuffer枠に含まれます。Plunodeの将来予約はVPSで管理します。"),
+      externalLink(buffer.url,"Bufferの公式API利用枠"));
+    if(Number.isInteger(buffer.gate?.remaining))panel.append(node("p","Bufferが返した最少残枠 "+buffer.gate.remaining+
+      " · 確認 "+xDate(buffer.gate.updated_at)));
+  }
+  if(legacyUsage?.direct_attempts)panel.append(node("p","旧X直接送信の記録 "+legacyUsage.direct_attempts+"試行 · 当時の概算 "+
+    xMoney(legacyUsage.direct_estimated_cents)+"。"));
   return panel;
 }
 function xCard(post,remote,version){
   const card=node("article",null,"x-panel x-card");
-  card.append(node("h3",post.title+" · "+(xStates[post.state]||post.state)),
+  const display=post.state==="accepted"?(xBufferStatuses[post.buffer_status]||xStates.accepted):xStates[post.state];
+  card.append(node("h3",post.title+" · "+(display||post.state)),
     node("p",post.text,"x-copy"),
     node("p",xDate(post.posted_at||post.scheduled_at)+" · "+post.length+"/280 · "+languageName[post.language],"subtle"));
-  if(post.reason)card.append(node("p",xReasons[post.reason]||"状態を更新して履歴を確認してください。"));
+  if(post.provider==="direct")card.append(node("p","旧X直接送信"+(post.x_id?" · X投稿ID "+post.x_id:""),"subtle"));
+  if(post.buffer_id)card.append(node("p","Buffer投稿ID "+post.buffer_id,"subtle"));
+  if(post.buffer_cancel_requested)card.append(node("p","Bufferへ取消を依頼中"));
+  if(post.reason&&!(post.provider==="direct"&&post.state==="uncertain"))
+    card.append(node("p",xReasons[post.reason]||"状態を更新して履歴を確認してください。"));
   if(post.xUrl)card.append(externalLink(post.xUrl,"Xで投稿を見る"));
   const payload={postId:post.id,version:post.version};
   const editables=["draft","scheduled","checking","blocked"];
-  if(editables.includes(post.state)){
+  if(editables.includes(post.state)&&!post.buffer_id){
     const edit=node("details",null,"x-panel"), form=node("div",null,"x-controls");
     edit.append(node("summary","本文・日時を変更"));
     const text=node("textarea"); text.value=post.body; text.rows=5; text.maxLength=1500;
@@ -258,18 +278,33 @@ function xCard(post,remote,version){
       xMutation("この候補を取消","cancel",()=>payload,version));
     card.append(edit,controls);
   }
-  if(post.state==="uncertain"){
+  if(post.state==="uncertain"&&post.provider==="direct")
+    card.append(node("p","旧X直接送信の結果をX上で確認してください。"));
+  if(post.provider==="buffer"&&["uncertain","accepted"].includes(post.state)&&!post.buffer_cancel_requested){
     const recover=node("div",null,"x-controls");
-    const id=xField(recover,"Xの投稿ID","");
-    id.inputMode="numeric";
-    recover.append(xMutation("投稿IDで照合","reconcile",()=>({...payload,xId:id.value.trim()}),version));
+    if(!post.buffer_id){
+      const id=xField(recover,"Buffer投稿ID","");
+      recover.append(xMutation("Buffer投稿IDで照合","reconcile",()=>({...payload,bufferId:id.value.trim()}),version));
+    }else{
+      recover.append(xMutation("Bufferの結果確認を依頼","reconcile",()=>payload,version));
+      if(!post.buffer_cancel_started_at&&["scheduled","draft","needs_approval"].includes(post.buffer_status)&&
+        post.buffer_actions?.includes("deletePost"))
+        recover.append(xMutation("Bufferの公開を取り消す","cancel",()=>payload,version));
+    }
     card.append(recover);
   }
   for(const observation of post.observations){
+    if(post.provider==="buffer"){
+      const values=Array.isArray(observation.metrics)?observation.metrics:[];
+      const labels={reactions:"反応",comments:"返信",reposts:"リポスト",impressions:"表示",clicks:"クリック（Buffer集計）"};
+      card.append(node("p",(observation.hours===24?"初回":"約7日後")+"のBuffer観測 · "+(xMetricStates[observation.status]||observation.status)+
+        (observation.provider_updated_at?" · Buffer更新 "+xDate(observation.provider_updated_at):"")+
+        (values.length?" · "+values.map(metric=>(labels[metric.type]||metric.name)+" "+metric.value).join("、"):"")));
+      continue;
+    }
     const metrics=observation.metrics??{};
     const values=[["表示",metrics.impressions],["いいね",metrics.likes],["リポスト",metrics.reposts],["返信",metrics.replies],["URLクリック",metrics.urlClicks]];
-    card.append(node("p",(observation.hours===24?"24時間":"7日")+"の観測 · "+xMetricStates[observation.status]+
-      (observation.sampled_at?" · "+xDate(observation.sampled_at)+"（"+(observation.elapsed_seconds/3600).toFixed(1)+"時間後）":"")+
+    card.append(node("p","旧X直接取得 · "+(observation.hours===24?"24時間":"7日")+" · "+(xMetricStates[observation.status]||observation.status)+
       " · "+values.map(([label,value])=>label+" "+(value??"未取得")).join("、")));
   }
   const evidence=node("details");
@@ -297,17 +332,6 @@ function xGeneration(runs,version){
       await refreshXDesk(version);
     }));
     panel.append(row);
-  }
-  return panel;
-}
-function xCohorts(remote){
-  const panel=node("details",null,"x-panel");
-  panel.append(node("summary","投稿後24時間の反応と表示回数"));
-  panel.append(node("p","この機能で管理した投稿を投稿日（JST）別に集計します。反応はいいね・リポスト・返信の合計です。"));
-  for(const day of remote.cohorts){
-    panel.append(node("p",day.day+" · 投稿 "+day.posts+"件 · 表示回数合計 "+(day.impressions??"未取得")+
-      "（観測 "+day.observed+"件） · 1件あたり反応 平均 "+(day.reaction_mean?.toFixed(1)??"未取得")+
-      "、中央値 "+(day.reaction_median??"未取得")+"（観測 "+day.reaction_samples+"件）"));
   }
   return panel;
 }

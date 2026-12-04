@@ -8,11 +8,6 @@ import twitterText from "twitter-text";
 
 export const X_ORIGINS = {production:"https://plunode.net",beta:"https://graph-beta.isinxnisi.com"} as const;
 export type XEnvironment = keyof typeof X_ORIGINS;
-export const X_CALLBACK = "/api/site-operations/theme-x/callback";
-export const X_PRICE_CENTS = 20;
-export const X_PRICE_CHECKED = "2026-12-04";
-export const X_PRICE_URL = "https://docs.x.com/x-api/getting-started/pricing";
-export const X_SCOPES = ["tweet.read","tweet.write","users.read","offline.access"];
 export const POST_GRACE_MS = 20 * 60_000;
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -23,6 +18,7 @@ export class XProblem extends Error {
 }
 export const language = z.enum(["ja","en"]);
 export const xId = z.string().regex(/^[0-9]{1,30}$/);
+export const bufferId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const themeId = knowledgeIdSchema.refine(id=>id.startsWith("theme:"));
 export const video = z.object({
   videoId:z.string().regex(/^[\w-]{11}$/), channelId:z.string().regex(/^UC[\w-]{22}$/), videoLanguage:language,
@@ -37,7 +33,7 @@ export const settings = z.object({
   languages:z.array(language).min(1).max(2),
   times:z.array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)).min(1).max(8),
   daily:z.number().int().min(1).max(8), monthly:z.number().int().min(1).max(240),
-  budgetCents:z.number().int().min(X_PRICE_CENTS).max(100_000),
+  budgetCents:z.number().int().min(20).max(100_000).optional(),
   horizon:z.number().int().min(1).max(14), intervalMinutes:z.number().int().min(30).max(1440),
 }).superRefine((v,ctx)=>{
   if(new Set(v.languages).size!==v.languages.length||new Set(v.times).size!==v.times.length)
@@ -67,7 +63,7 @@ export const xCommand = z.discriminatedUnion("action",[
   z.object({action:z.literal("exclude"),...operation,themeId,excluded:z.boolean()}),
   z.object({action:z.literal("edit"),...versioned,body:z.string().min(1).max(1500),scheduledAt:z.iso.datetime().optional()}),
   z.object({action:z.literal("cancel"),...versioned}),
-  z.object({action:z.literal("reconcile"),...versioned,xId}),
+  z.object({action:z.literal("reconcile"),...versioned,xId:xId.optional(),bufferId:bufferId.optional()}),
 ]);
 export type XCommand = z.infer<typeof xCommand>;
 export type XProposal = z.infer<typeof proposal>;
