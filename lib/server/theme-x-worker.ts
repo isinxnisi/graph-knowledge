@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import type {Pool} from "pg";
-import {memberTransaction} from "./member/operations";
+import {postgresTransaction} from "./postgres-transaction";
 import {DAY,HOUR,JST,POST_GRACE_MS,X_PRICE_CENTS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
 import {ThemeXAPI,ThemeXCredentials,XRemoteError,type Access,type XRemotePost} from "./theme-x-api";
 import {getPost,lockGlobalSend,lockedAccount,excluded,latestAttempt,postTarget,recordPosted,type Post,type Attempt} from "./theme-x-store";
@@ -54,7 +54,7 @@ export class ThemeXWorker {
     return rows[0];
   }
   private async beforeSend(post:Post){
-    return memberTransaction(this.pool,async c=>{
+    return postgresTransaction(this.pool,async c=>{
       const globalPaused=await lockGlobalSend(c,this.env);
       const account=await lockedAccount(c,this.env,post.account_id);
       const current=await getPost(c,this.env,post.account_id,post.id,true);
@@ -119,7 +119,7 @@ export class ThemeXWorker {
       return true;
     }
     // If persisting this response fails, keep the external-send boundary; the lease sweeper reconciles it.
-    await memberTransaction(this.pool,async c=>{
+    await postgresTransaction(this.pool,async c=>{
       const current=await getPost(c,this.env,post.account_id,post.id,true);
       if(current.state==="posted"){
         await c.query("UPDATE theme_x.attempts SET x_id=coalesce(x_id,$2),http_status=201 WHERE id=$1",[attempt!.id,id]);
@@ -135,7 +135,7 @@ export class ThemeXWorker {
     const rejected=["auth","permission","credits","text","rate"].includes(reason);
     const retryAt=error instanceof XRemoteError?error.retryAt:undefined;
     const retry=rejected&&reason==="rate"&&post.failures<2&&retryAt&&post.scheduled_at&&retryAt<=+post.scheduled_at+POST_GRACE_MS;
-    await memberTransaction(this.pool,async c=>{
+    await postgresTransaction(this.pool,async c=>{
       await lockedAccount(c,this.env,post.account_id);
       const current=await getPost(c,this.env,post.account_id,post.id,true);
       if(current.state==="posted")return;
@@ -186,7 +186,7 @@ export class ThemeXWorker {
       reason=resultReason(error);
       if(error instanceof XRemoteError)notBefore=error.retryAt??0;
     }
-    await memberTransaction(this.pool,async c=>{
+    await postgresTransaction(this.pool,async c=>{
       const current=await getPost(c,this.env,post.account_id,post.id,true);
       if(current.state!=="uncertain"||current.lease_id!==post.lease_id)return;
       if(attempt&&matches.length===1){await recordPosted(c,current,attempt.id,matches[0].id,matches[0].date);return;}

@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
-import {memberTransaction} from "./member/operations";
+import {postgresTransaction} from "./postgres-transaction";
 import {canonical,hash,jstDay,plannedTimes,requireText,similar,themeXLink,XProblem,
   X_PRICE_CENTS,type Evidence,type Target,type XEnvironment,type XMutation,type XSettings} from "./theme-x-contract";
 import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
@@ -131,7 +131,7 @@ export class ThemeXStore {
       if(!date)throw new XProblem(409,"NO_MATCH","投稿者・日時・本文・リンクが一致するX投稿を確認できません。");
       recovered={attempt:attempt.id,date};
     }
-    return memberTransaction(this.pool,async c=>{
+    return postgresTransaction(this.pool,async c=>{
       // Environment-wide lock prevents duplicate content across managed X accounts.
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",["theme-x-operations",env]);
       const existing=await this.receipt(c,operationId,digest);

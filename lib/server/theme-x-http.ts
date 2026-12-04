@@ -6,7 +6,7 @@ import {knowledgeReadGuard} from "./knowledge-read-runtime";
 import {compose,themeXLink,xCommand,themeId,xId,X_ORIGINS,X_CALLBACK,X_PRICE_CENTS,X_PRICE_CHECKED,
   X_PRICE_URL,X_SCOPES,XProblem,type XEnvironment} from "./theme-x-contract";
 import {ThemeXAPI,ThemeXCredentials,oauthConfig,XRemoteError} from "./theme-x-api";
-import {memberTransaction} from "./member/operations";
+import {postgresTransaction} from "./postgres-transaction";
 import {setGlobalPause,ThemeXStore,type Account,type Post} from "./theme-x-store";
 import {ThemeXWorker} from "./theme-x-worker";
 import {publicThemeXVerifier} from "./theme-x-publication";
@@ -130,7 +130,7 @@ export async function operatorXAction(request:Request,callback=false){
         throw new XProblem(400,"INPUT","運営画面から操作してください。");
       const form=await request.formData();
       if(form.get("action")==="global-pause"){
-        await memberTransaction(pool,c=>setGlobalPause(c,env,true));
+        await postgresTransaction(pool,c=>setGlobalPause(c,env,true));
         return go(config.origin,"global-paused");
       }
       if(form.get("action")==="pause"){

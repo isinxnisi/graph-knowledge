@@ -3,6 +3,7 @@ import { revokeCommunityMember } from "./community";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { MemberError } from "./http";
+import {postgresTransaction} from "../postgres-transaction";
 
 export const memberOperationSchema = z.strictObject({
   action: z.enum(["suspend-user", "resume-user", "block-sharing", "hide-post"]),
@@ -13,10 +14,12 @@ export const memberOperationSchema = z.strictObject({
 export type MemberOperation = z.infer<typeof memberOperationSchema>;
 
 export async function memberTransaction<T>(pool: Pool, action: (client: PoolClient) => Promise<T>) {
-  const client = await pool.connect();
-  try { await client.query("BEGIN"); await assertThemeProductionLease(client); const result = await action(client); await assertThemeProductionLease(client); await client.query("COMMIT"); return result; }
-  catch (error) { await client.query("ROLLBACK"); throw error; }
-  finally { client.release(); }
+  return postgresTransaction(pool,async client=>{
+    await assertThemeProductionLease(client);
+    const result=await action(client);
+    await assertThemeProductionLease(client);
+    return result;
+  });
 }
 export async function activeMember(client: PoolClient, userId: string) {
   const result = await client.query('SELECT active FROM "user" WHERE id=$1 FOR SHARE', [userId]);

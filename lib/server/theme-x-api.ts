@@ -1,7 +1,7 @@
 import {createCipheriv,createDecipheriv,randomBytes} from "node:crypto";
 import type {Pool} from "pg";
 import {z} from "zod";
-import {memberTransaction} from "./member/operations";
+import {postgresTransaction} from "./postgres-transaction";
 import {hash,xId,X_CALLBACK,X_ORIGINS,X_SCOPES,XProblem,type XEnvironment} from "./theme-x-contract";
 
 const tokenResponse=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1),expires_in:z.number().positive().max(31_536_000),scope:z.string()});
@@ -119,7 +119,7 @@ export class ThemeXCredentials {
     const account=await this.api.identity(tokens.access_token);
     if(rows[0].account_id&&rows[0].account_id!==account.id)
       throw new XProblem(409,"ACCOUNT_MISMATCH","接続したXアカウントが以前のアカウントと異なります。");
-    await memberTransaction(this.pool,async c=>{
+    await postgresTransaction(this.pool,async c=>{
       await c.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,$3) ON CONFLICT(environment,id) DO UPDATE SET username=EXCLUDED.username",
         [this.env,account.id,account.username]);
       const [ciphertext,expires]=this.encrypt(account.id,tokens);
@@ -133,7 +133,7 @@ export class ThemeXCredentials {
       new Date(this.now()+tokens.expires_in*1000)];
   }
   async access(account:string):Promise<Access>{
-    const claim=await memberTransaction(this.pool,async c=>{
+    const claim=await postgresTransaction(this.pool,async c=>{
       const row=(await c.query<Credential>("SELECT * FROM theme_x.credentials WHERE environment=$1 AND account_id=$2 FOR UPDATE",[this.env,account])).rows[0];
       if(row?.refresh_until&&+row.refresh_until>this.now())throw new XProblem(503,"REFRESHING","Xの接続を更新中です。");
       if(!row||row.reconnect)throw reconnect;
