@@ -818,8 +818,8 @@ class WriterInputTooLarge(ValueError):
     pass
 
 
-def _writer_request(model_id, effort, version, instructions, payload, schema):
-    prompt = "\n\n".join((instructions, _DATA_NOTICE, json.dumps(payload, ensure_ascii=False)))
+def _writer_request(model_id, effort, version, instructions, payload, schema, *, data_notice=_DATA_NOTICE):
+    prompt = "\n\n".join((instructions, data_notice, json.dumps(payload, ensure_ascii=False)))
     if len(prompt) > 200_000:
         raise WriterInputTooLarge("資料と台本がモデル入力の上限を超えました。")
     return {"model": model_id, "effort": effort, "instructionVersion": version, "prompt": prompt, "outputSchema": schema}
@@ -842,7 +842,9 @@ def _cli_event_error(research, event, item=None, action=None):
     return RuntimeError(f"制作室の許可範囲外のCLIイベントを検出しました。{scope}（{' / '.join(labels)}）。")
 
 
-def _writer_events(events, research):
+def _writer_events(events, research, *, material_access=False):
+    from x_posting_materials import SERVER, TOOL
+
     messages = []
     searched = False
     for event in events:
@@ -859,6 +861,8 @@ def _writer_events(events, research):
         if kind == "agent_message":
             if phase == "item.completed":
                 messages.append(item["text"])
+            continue
+        if material_access and kind == "mcp_tool_call" and item.get("server") == SERVER and item.get("tool") == TOOL:
             continue
         if kind != "web_search" or not research:
             raise _cli_event_error(research, phase, kind or "unknown")
@@ -884,7 +888,7 @@ def _writer_events(events, research):
     return json.loads(messages[-1])
 
 
-def _call_writer(request, *, research=False, image_path=None, author_cli=False):
+def _call_writer(request, *, research=False, image_path=None, author_cli=False, materials=None):
     model_id, effort = request["model"], request["effort"]
     schema, prompt = request["outputSchema"], request["prompt"]
     with tempfile.TemporaryDirectory(prefix="plunode-editor-") as fresh:
@@ -906,12 +910,30 @@ def _call_writer(request, *, research=False, image_path=None, author_cli=False):
         for feature in ("shell_tool", "unified_exec", "code_mode", "multi_agent", "multi_agent_v2", "plugins",
                         "apps", "hooks", "image_generation", "view_image", "shell_snapshot"):
             args.extend(["--disable", feature])
+        if materials is not None:
+            from x_posting_materials import SERVER, TOOL
+
+            if not author_cli or research:
+                raise ValueError("固定版資料の読み取りはX投稿案の生成で利用できます。")
+            _save_json(folder / "theme-materials.json", materials)
+            reader = linux_path(Path(__file__).with_name("x_posting_materials.py"))
+            reader_args = ["-I", reader, work_dir + "/theme-materials.json", work_dir + "/material-reads.jsonl"]
+            server = "mcp_servers." + SERVER
+            args.extend([
+                "-c", server + '.command="/usr/bin/python3"',
+                "-c", server + ".args=" + json.dumps(reader_args),
+                "-c", server + ".required=true",
+                "-c", server + ".enabled_tools=" + json.dumps([TOOL]),
+                "-c", server + ".tools." + TOOL + '.approval_mode="approve"',
+            ])
         if image_path is not None:
             args.extend(["--image", str(Path(image_path).resolve(strict=True))])
         try:
             result = _run(args + ["-"], cwd=folder, input=prompt, timeout=1200 if effort in ("xhigh", "max", "ultra") else 420)
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError("脚本生成が制限時間を超えました。案件は残っています。") from exc
+        trace = folder / "material-reads.jsonl"
+        reads = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()] if trace.is_file() else []
     events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
     completed = next((e for e in events if e.get("type") == "turn.completed"), None)
     if result.returncode or not completed:
@@ -922,4 +944,7 @@ def _call_writer(request, *, research=False, image_path=None, author_cli=False):
         if "model_not_found" in failure:
             raise RuntimeError("このアカウントでは指定モデルを利用できません。モデルを選び直してください。")
         raise RuntimeError("Codex の脚本生成が完了しませんでした。接続・ログイン状態を確認してください。")
-    return _writer_events(events, research), completed.get("usage")
+    output = _writer_events(events, research, material_access=materials is not None)
+    if materials is not None:
+        output["materialReads"] = reads
+    return output, completed.get("usage")

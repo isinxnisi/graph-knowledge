@@ -33,7 +33,8 @@ accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer�
 excluded = []
 failed_run = {"id":"aeffc0b9-9939-4619-a64b-36fa7e0eb561","state":"failed","reason":"VPSが投稿案の入力形式を受け付けませんでした。",
     "created":datetime.now(timezone.utc).timestamp(),"canRetryDelivery":True,
-    "generation":{"model":"gpt-6.2-sol","effort":"high","usage":{"input_tokens":37}}}
+    "materialMode":"browse", "generation":{"model":"gpt-6.2-sol","effort":"high","usage":{"input_tokens":37},
+        "output":'{"materialAccess":{"calls":1,"records":2}}'}}
 control = {"paused": False}
 def read(env, query):
     tab = query.get("tab")
@@ -99,7 +100,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByRole("heading",{name:"Buffer連携の隔離検証 · Bufferで公開処理中"}).waitFor();
     await page.getByRole("heading",{name:"直近の投稿結果"}).waitFor();
     await page.getByText("生成・配送履歴",{exact:true}).click();
-    await page.getByText(/gpt-6.2-sol ／ 高/).waitFor();
+    await page.getByText(/gpt-6.2-sol ／ 高 · 資料を開く（1回・2件）/).waitFor();
     await page.getByRole("button",{name:"生成済みの案を再送"}).click();
     await page.getByText(/VPSで受領済み/).waitFor();
 
@@ -162,6 +163,17 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByText("投稿案を生成",{exact:true}).click();
     await page.getByRole("button",{name:"このテーマを対象外にする"}).click();
     await page.getByRole("button",{name:"このテーマの対象除外を解除"}).click();
+    const reading=page.getByLabel("資料の読み方");
+    await reading.selectOption("気になる資料を開く（試用）");
+    const [generation]=await Promise.all([
+      page.waitForRequest(request=>request.method()==="POST"&&request.url().endsWith("/api/x-posts")
+        &&request.postDataJSON().action==="generate"),
+      page.getByRole("button",{name:"案を生成",exact:true}).click(),
+    ]);
+    assert.equal(generation.postDataJSON().materialMode,"browse");
+    assert.equal(generation.postDataJSON().themeId,"theme:sample");
+    await reading.waitFor();
+    assert.equal(await reading.inputValue(),"browse");
   }finally{
     await browser?.close();
     python.kill();

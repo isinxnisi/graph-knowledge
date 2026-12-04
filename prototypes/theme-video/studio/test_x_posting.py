@@ -7,11 +7,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
-from editor import _DATA_NOTICE, WriterInputTooLarge
+from editor import _DATA_NOTICE, _writer_events, WriterInputTooLarge
 from ledger import Ledger
 from x_posting import (
-    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting, resolve_evidence, writing_context,
+    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, MATERIAL_DATA_NOTICE,
+    XBridgeError, XPosting, resolve_evidence, writing_context,
 )
+from x_posting_materials import _read_records, reading_package
 
 ENV = "beta"
 THEME = "theme:grounded-x"
@@ -324,6 +326,69 @@ class XStudioTest(unittest.TestCase):
         self.assertIn("根拠の読解に必要な文脈", prompt)
         self.assertNotIn('"duplicate"', prompt)
         self.assertNotIn('"originalHash"', prompt)
+
+    def test_browse_generation_uses_an_outline_and_keeps_the_read_record_counts(self):
+        options = [{"id": "gpt-6.2-sol", "modelId": "gpt-6.2-sol", "family": "Sol", "effort": "high", "available": True}]
+        model_output = {"fact": OUTPUT["fact"], "evidence": OUTPUT["evidence"],
+                        "paragraphs": [OUTPUT["body"]], "materialReads": [["R01"]]}
+        with patch("editor.list_models", return_value=options), \
+             patch("editor._call_writer", return_value=(model_output, {})) as writer:
+            output, metadata = self.service._writer({"theme": SNAPSHOT, "language": "ja",
+                                                       "evidenceOptions": {"1": [0, 0]}, "materialMode": "browse"})
+        prompt = writer.call_args.args[0]["prompt"]
+        payload = json.loads(prompt.split("\n\n" + MATERIAL_DATA_NOTICE + "\n\n", 1)[1])
+        self.assertEqual(payload["theme"]["records"], [{"id": "R01", "kind": None}])
+        self.assertNotIn(_DATA_NOTICE, prompt)
+        self.assertNotIn("原文は条件Aに限定。", prompt)
+        materials = writer.call_args.kwargs["materials"]
+        ident, text = _read_records(materials, {"ids": ["R01"]})
+        self.assertEqual(ident, ["R01"])
+        evidence = json.loads(text)["records"][0]["record"]["content"]["evidence"]
+        self.assertEqual(evidence[0]["evidenceKey"], "1")
+        self.assertEqual(evidence[0]["excerpt"], "原文は条件Aに限定。")
+        self.assertEqual(output["openedRecords"], [0])
+        self.assertEqual(json.loads(metadata["output"])["materialAccess"], {"calls": 1, "records": 1})
+
+    def test_reading_tool_opens_disjoint_records_and_preserves_the_fixed_background(self):
+        row = SNAPSHOT["records"][0]
+        snapshot = {**SNAPSHOT, "records": [row, row, row]}
+        overview, materials = reading_package(writing_context(snapshot, {"1": [0, 0]}))
+        self.assertEqual([item["id"] for item in overview["records"]], ["R01", "R02", "R03"])
+        ids, text = _read_records(materials, {"ids": ["R03", "R01"], "background": True})
+        data = json.loads(text)
+        self.assertEqual(ids, ["R03", "R01"])
+        self.assertEqual([item["id"] for item in data["records"]], ids)
+        self.assertEqual(data["background"]["presentation"], SNAPSHOT["presentation"])
+        self.assertEqual(_read_records(materials, {})[0], ["R01", "R02", "R03"])
+        with self.assertRaisesRegex(ValueError, "記録ID"):
+            _read_records(materials, {"ids": ["R04"]})
+
+    def test_browse_request_replay_preserves_mode_and_blocks_unopened_evidence(self):
+        request = {"operationId": str(uuid.uuid4()), "accountId": ACCOUNT, "themeId": THEME,
+                   "language": "ja", "materialMode": "browse"}
+        self.assertTrue(self.service.request(ENV, request)["queued"])
+        self.assertEqual(self.service.request(ENV, request)["state"], "queued")
+        with self.assertRaisesRegex(ValueError, "操作ID"):
+            self.service.request(ENV, {**request, "materialMode": "standard"})
+        with patch.object(self.service, "writer", return_value=({**OUTPUT, "openedRecords": []}, MODEL)) as writer:
+            self.assertTrue(self.service.work_once())
+        self.assertEqual(writer.call_args.args[0]["materialMode"], "browse")
+        run = self.service.local(ENV)["runs"][0]
+        self.assertEqual((run["state"], run["materialMode"]), ("failed", "browse"))
+        self.assertFalse(run["canRetryDelivery"])
+        self.assertFalse(self.writes)
+
+    def test_writer_events_allow_only_the_fixed_material_tool_in_browse_mode(self):
+        opened = {"type": "item.completed", "item": {"type": "mcp_tool_call", "server": "x_materials",
+                  "tool": "read_records"}}
+        result = {"type": "item.completed", "item": {"type": "agent_message", "text": "{}"}}
+        self.assertEqual(_writer_events([opened, result], False, material_access=True), {})
+        with self.assertRaisesRegex(RuntimeError, "許可範囲外"):
+            _writer_events([opened, result], False)
+        for item in ({"type": "mcp_tool_call", "server": "another_server", "tool": "read_records"},
+                     {"type": "command_execution"}):
+            with self.assertRaisesRegex(RuntimeError, "許可範囲外"):
+                _writer_events([{"type": "item.completed", "item": item}, result], False, material_access=True)
 
     def test_model_preference_persists_and_replayed_requests_keep_the_queued_choice(self):
         english = "1869472122270123457"

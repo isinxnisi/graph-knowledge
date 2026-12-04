@@ -2,6 +2,7 @@
 
 const xDesk = {environment:"production", accountId:"", tab:"planned", offset:0, themeId:"", serial:0};
 let xModelCatalogue = null;
+let xMaterialMode = "standard";
 const xTabs = [["planned","予定"],["draft","下書き"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
@@ -210,8 +211,11 @@ function renderXDesk(data,version){
   model.title="この投稿先の新規生成・再生成・自動補充に使います";
   const language=account.buffer_language?null:publishSelect(form,"投稿言語","language",account.settings.languages.map(lang=>[lang,languageName[lang]]));
   const target=publishSelect(form,"投稿に載せるリンク","target",[["theme","Plunodeのテーマ固定版"],["video","YouTubeの動画"]]);
+  const reading=publishSelect(form,"資料の読み方","materialMode",
+    [["standard","資料をまとめて渡す"],["browse","気になる資料を開く（試用）"]],xMaterialMode);
+  reading.onchange=()=>{ xMaterialMode=reading.value; };
   const generateButton=xMutation("案を生成","generate",()=>({
-    themeId:theme.value.trim(),language:account.buffer_language||language?.value,linkKind:target.value,
+    themeId:theme.value.trim(),language:account.buffer_language||language?.value,linkKind:target.value,materialMode:xMaterialMode,
   }),version);
   const canGenerate=account.buffer_ready&&Boolean(selectedModel);
   generateButton.disabled=!canGenerate;
@@ -362,8 +366,9 @@ function xCard(post,remote,version,canGenerate){
     edit.append(form);
     const controls=node("div",null,"x-controls");
     const regenerate=xMutation("切り口を変えて再生成","generate",()=>({themeId:post.theme_id,language:post.language,
-      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload}),version);
+      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload,materialMode:xMaterialMode}),version);
     regenerate.disabled=!canGenerate;
+    regenerate.title="「投稿案を生成」で選んだ資料の読み方を使います";
     controls.append(regenerate,xMutation("この候補を取消","cancel",()=>payload,version));
     card.append(edit,controls);
   }
@@ -412,7 +417,10 @@ function xCard(post,remote,version,canGenerate){
 const xEffortLabels={low:"低",medium:"中",high:"高",xhigh:"XHigh",max:"Max",ultra:"Ultra"};
 function xGenerationDetails(gen){
   const effort=xEffortLabels[gen.effort]||gen.effort||"推論レベル未取得";
-  return gen.model+" ／ "+effort+" · "+(gen.usage?JSON.stringify(gen.usage):"利用量未取得");
+  let access;
+  try{ access=JSON.parse(gen.output??"null")?.materialAccess; }catch{ /* Older records can hold plain text. */ }
+  const reading=access?" · 資料を開く（"+access.calls+"回・"+access.records+"件）":"";
+  return gen.model+" ／ "+effort+reading+" · "+(gen.usage?JSON.stringify(gen.usage):"利用量未取得");
 }
 function xGeneration(runs,version,open){
   const panel=node("details",null,"x-panel");
@@ -421,7 +429,8 @@ function xGeneration(runs,version,open){
   panel.append(node("summary","生成・配送履歴"));
   for(const run of runs){
     const row=node("div",null,"x-log");
-    row.append(node("p",xDate(run.created*1000)+" · "+xStates[run.state]+(run.reason?" · "+run.reason:"")));
+    const reading=run.materialMode==="browse"?" · 資料を開く（試用）":"";
+    row.append(node("p",xDate(run.created*1000)+" · "+xStates[run.state]+reading+(run.reason?" · "+run.reason:"")));
     if(run.generation)row.append(node("p",xGenerationDetails(run.generation),"subtle"));
     if(run.canRetryDelivery)row.append(publishingButton("生成済みの案を再送",async()=>{
       await xPost({action:"retry-delivery",operationId:run.id});
