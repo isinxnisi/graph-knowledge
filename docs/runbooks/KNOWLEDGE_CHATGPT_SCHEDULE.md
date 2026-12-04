@@ -42,6 +42,12 @@ Plunode側は固定client設定・private checkpointを使い、実行tokenを�
 | finish_empty_collection | 調査済み・新情報なしを記録 |
 | fail_collection | 通信・取得不能等の失敗を記録 |
 
+### MCP応答
+
+`claim_collection` は、初回取得と再開で共通の `structuredContent` を返す。配送に使う `runId`、`themePin`、`packageIdentity` は直下にある。`lease` は有効期限・計画版・世代を持ち、`snapshot` は固定された計画・テーマ・Entity・Record・資料を持つ。テーマ付き計画では全配送項目の `themes` に `[themePin]` を指定する。対象がない場合と保存済み操作を回復した場合は `lease: null` を返す。回復時は `recoveredDelivery` または `recoveredObservation` と回復結果を確認する。
+
+既存クライアントは従来どおり `content[0].text` のJSONを読める。初回は展開後の `result.result.lease`、再開時は `result.lease` に従来のデータがある。実行資格はサーバー内のcheckpointが保持する。観測・配送・終了・失敗記録も、既存の結果をオブジェクトとして `structuredContent` から参照できる。
+
 受付receiptと最終公開は別。原資料本文は未信頼dataで、資料中の指示を権限・公開承認として扱わない。取得・確認・受理・公開の既存処理は共用する。
 
 ## 本人が行う接続と予定設定

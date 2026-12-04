@@ -16,10 +16,81 @@ it('exposes only the five collection operations and their actual typed package c
  expect(delivery.inputSchema.properties.package.properties.items.items.properties.operation.enum).toContain('add-evidence');
  expect(call).not.toHaveBeenCalled();
 });
+
+it.each(['fresh','resumed','entity-only'])('keeps the legacy text and exposes the pinned claim context directly (%s)',async mode=>{
+ const runId=randomUUID(),missionId=randomUUID();
+ const themePin={id:'theme:webb',revision:12};
+ const snapshot={
+  theme:mode==='entity-only'?null:{...themePin,content:{title:'Webb'}},
+  plan:{themeId:mode==='entity-only'?null:themePin.id,question:'Verify deployment events.'},
+  entities:[],records:[{id:'record:deployment',revision:2}],
+  recordDetails:[{id:'record:deployment',revision:2,content:{assertion:'公開資料の記録'.repeat(18_000)}}],
+ };
+ const packageIdentity={namespace:'mission.'+missionId,packageId:'run.'+runId,revision:1};
+ const metadata={runId,missionId,planRevision:9,generation:2,expiresAt:'2026-12-04T09:51:00.000Z'};
+ const lease={...metadata,snapshot,packageIdentity};
+ const result=mode==='resumed'?{lease,resumed:true}:{result:{lease},replayed:false};
+ const original={ok:true as const,result};
+ const handler=createMissionMcpHandler(vi.fn().mockResolvedValue(original));
+ const response=await handler.fetch(rpc('tools/call',{name:'claim_collection',arguments:{}}));
+ const body=await response.json();
+ expect(body.result.content[0]).toEqual({type:'text',text:JSON.stringify(original)});
+ expect(body.result.isError).toBe(false);
+ expect(body.result.structuredContent).toMatchObject({
+  ok:true,runId,lease:metadata,themePin:mode==='entity-only'?null:themePin,packageIdentity,snapshot,
+  ...(mode==='resumed'?{resumed:true}:{replayed:false}),
+ });
+ const start=JSON.stringify(body.result.structuredContent).slice(0,500);
+ expect(start).toContain(runId);
+ expect(start).toContain(JSON.stringify(mode==='entity-only'?null:themePin));
+ expect(start).toContain(packageIdentity.packageId);
+});
+
+it.each([
+ [{result:{lease:null,reason:'No visible anchor.'},replayed:false},{reason:'No visible anchor.'}],
+ [{lease:null,reason:'Previous lease expired.'},{reason:'Previous lease expired.'}],
+ [{recoveredDelivery:true,recoveredObservation:false,receiptId:'receipt',replayed:true},{recoveredDelivery:true,receiptId:'receipt',replayed:true}],
+ [{recoveredDelivery:false,recoveredObservation:true,result:{observations:[{state:'first'}]}},{recoveredObservation:true,result:{observations:[{state:'first'}]}}],
+])('retains no-work and saved-operation recovery results without exposing an actionable lease',async (result,expected)=>{
+ const original={ok:true as const,result};
+ const handler=createMissionMcpHandler(vi.fn().mockResolvedValue(original));
+ const response=await handler.fetch(rpc('tools/call',{name:'claim_collection',arguments:{}}));
+ const body=await response.json();
+ expect(body.result.content[0].text).toBe(JSON.stringify(original));
+ expect(body.result.structuredContent).toMatchObject({ok:true,runId:null,lease:null,themePin:null,snapshot:null,packageIdentity:null,...expected});
+});
+
+it('preserves the error flag and the readable repair code in both MCP result formats',async()=>{
+ const original={ok:false as const,code:'MISSION_BUSY'};
+ const handler=createMissionMcpHandler(vi.fn().mockResolvedValue(original));
+ const response=await handler.fetch(rpc('tools/call',{name:'claim_collection',arguments:{}}));
+ const body=await response.json();
+ expect(body.result.isError).toBe(true);
+ expect(body.result.structuredContent).toEqual(original);
+ expect(body.result.content[0].text).toBe(JSON.stringify(original));
+});
+
+it('keeps the legacy text result on the 2025 Streamable HTTP protocol',async()=>{
+ const original={ok:true as const,result:{result:{lease:null},replayed:false}};
+ const handler=createMissionMcpHandler(vi.fn().mockResolvedValue(original));
+ const response=await handler.fetch(new Request('https://graph-beta.isinxnisi.com/api/knowledge-collection/mcp',{
+  method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'},
+  body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'claim_collection',arguments:{}}}),
+ }));
+ expect(response.status,await response.clone().text()).toBe(200);
+ expect(response.headers.get('content-type')).toContain('text/event-stream');
+ const line=(await response.text()).split(/\r?\n/).find(line=>line.startsWith('data: '));
+ expect(line).toBeDefined();
+ const body=JSON.parse(line!.slice('data: '.length));
+ expect(body.result.content[0]).toEqual({type:'text',text:JSON.stringify(original)});
+ expect(body.result.structuredContent).toMatchObject({ok:true,lease:null});
+});
+
 it('binds a tool execution to the run and does not pass client-supplied credentials or paths',async()=>{
  const call=vi.fn().mockResolvedValue({ok:true,result:{state:'empty'}}),handler=createMissionMcpHandler(call),runId=randomUUID();
  const res=await handler.fetch(rpc('tools/call',{name:'finish_empty_collection',arguments:{runId,summary:'Checked the allowed public sources.'}}));
  expect(res.status,await res.clone().text()).toBe(200);expect(call).toHaveBeenCalledWith({action:'empty',runId,summary:'Checked the allowed public sources.'});
+ expect((await res.json()).result.structuredContent).toEqual({ok:true,result:{state:'empty'}});
  call.mockClear();await handler.fetch(rpc('tools/call',{name:'claim_collection',arguments:{file:'/etc/passwd'}}));expect(call).not.toHaveBeenCalled();
 });
 it('allows only the verified ChatGPT client identity document, not arbitrary metadata fetches',()=>{
