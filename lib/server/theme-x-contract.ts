@@ -51,7 +51,7 @@ const generationDetails = {
 const generation = z.discriminatedUnion("instruction",[
   z.object({...generationDetails,instruction:z.literal("theme-x-v1"),
     model:z.string().regex(/^gpt-[\d.]+-sol$/),effort:z.literal("medium")}),
-  z.object({...generationDetails,instruction:z.literal("theme-x-v2"),
+  z.object({...generationDetails,instruction:z.literal(["theme-x-v2","theme-x-v3"]),
     model:z.string().max(64).regex(/^gpt-\d+(?:\.\d+)*-(?:sol|astra)$/),
     effort:z.enum(["low","medium","high","xhigh","max","ultra"])}),
 ]);

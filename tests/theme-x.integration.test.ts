@@ -46,21 +46,24 @@ it("uses X weighting for Japanese, emoji sequences, NFC and the fixed link",()=>
   expect(compose("本文 https://example.org",link).valid).toBe(false);
 });
 
-it("accepts historical generation records and the selectable Sol and Astra records",()=>{
+it("accepts historical and current generation records with the supported models and effort",()=>{
   const previous=cmd(1);
   expect(xCommand.parse(previous)).toEqual(previous);
   for(const model of ["gpt-6.2-sol","gpt-6.2-astra"]){
     for(const effort of ["low","medium","high","xhigh","max","ultra"]){
-      const request={...previous,proposal:{...previous.proposal,generation:{
-        ...previous.proposal.generation,model,effort,instruction:"theme-x-v2",
-      }}};
-      expect(xCommand.parse(request)).toEqual(request);
+      for(const instruction of ["theme-x-v2","theme-x-v3"]){
+        const request={...previous,proposal:{...previous.proposal,generation:{
+          ...previous.proposal.generation,model,effort,instruction,
+        }}};
+        expect(xCommand.parse(request)).toEqual(request);
+      }
     }
   }
   for(const generation of [
     {...previous.proposal.generation,effort:"high"},
     {...previous.proposal.generation,instruction:"theme-x-v2",model:"other-model"},
-    {...previous.proposal.generation,instruction:"theme-x-v2",effort:"unknown"},
+    {...previous.proposal.generation,instruction:"theme-x-v3",effort:"unknown"},
+    {...previous.proposal.generation,instruction:"theme-x-v4"},
   ]){
     expect(xCommand.safeParse({...previous,proposal:{...previous.proposal,generation}}).success).toBe(false);
   }
@@ -250,6 +253,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
 
   it("records acceptance first, confirms delivery by Buffer ID, and preserves actual zero metrics",async()=>{
     const request=cmd(1);
+    request.proposal.generation={...request.proposal.generation,instruction:"theme-x-v3",effort:"high"};
     const [first,replay]=await Promise.all([store.mutate(request),store.mutate(request)]);
     expect(first).toEqual(replay);
     await expect(store.mutate({...request,proposal:{...request.proposal,body:"別の本文"}})).rejects.toMatchObject({code:"OPERATION_CONFLICT"});

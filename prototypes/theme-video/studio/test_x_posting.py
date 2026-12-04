@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -6,8 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
+from editor import _DATA_NOTICE
 from ledger import Ledger
-from x_posting import XBridgeError, XPosting
+from x_posting import EXAMPLES, INSTRUCTION, XBridgeError, XPosting
 
 ENV = "beta"
 THEME = "theme:grounded-x"
@@ -217,17 +219,24 @@ class XStudioTest(unittest.TestCase):
                         "paragraphs": [" 条件Aでは結果が変わった。 ", "1999年　条件を変更\n2001年　結果を確認", "他の地域は未確認。"]}
         with patch("editor.list_models", return_value=options) as catalogue, \
              patch("editor._call_writer", return_value=(model_output, {"input_tokens": 80})) as writer:
-            output, metadata = self.service._writer({"theme": snapshot})
+            output, metadata = self.service._writer({"theme": snapshot, "language": "en",
+                                                      "pastPosts": [{"fact": "既出の話"}]})
         expected = {**OUTPUT, "body": "条件Aでは結果が変わった。\n\n1999年　条件を変更\n2001年　結果を確認\n\n他の地域は未確認。"}
         self.assertEqual(output, expected)
         self.assertEqual(json.loads(metadata["output"]), expected)
         self.assertEqual((metadata["model"], metadata["effort"]), ("gpt-6.2-sol", "high"))
-        self.assertEqual(metadata["instruction"], "theme-x-v2")
+        self.assertEqual(metadata["instruction"], "theme-x-v3")
         self.assertEqual(metadata["usage"], {"input_tokens": 80})
         catalogue.assert_called_once_with(author=True, include_claude=False)
         self.assertTrue(writer.call_args.kwargs["author_cli"])
         prompt = writer.call_args.args[0]["prompt"]
-        self.assertIn("English claim", prompt)
+        instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
+        self.assertEqual(instructions, INSTRUCTION + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["en"]))
+        self.assertEqual(json.loads(data)["pastPosts"], [{"fact": "既出の話"}])
+        self.assertEqual(metadata["inputHash"], hashlib.sha256(prompt.encode("utf-8")).hexdigest())
+        self.assertEqual(set(writer.call_args.args[0]["outputSchema"]["properties"]), {"fact", "paragraphs", "evidence"})
+        writer.assert_called_once()
+        self.assertIn("English claim", data)
         self.assertIn("別地域では未確認。", prompt)
         self.assertIn("根拠の読解に必要な文脈", prompt)
         self.assertNotIn('"duplicate"', prompt)
@@ -255,7 +264,13 @@ class XStudioTest(unittest.TestCase):
                 output, metadata = self.service._writer(self.payloads[0])
             self.assertEqual(output, OUTPUT)
             self.assertEqual(metadata["model"], "gpt-6.2-astra")
-            self.assertNotIn('"model": "gpt-6.2-astra"', writer.call_args.args[0]["prompt"])
+            prompt = writer.call_args.args[0]["prompt"]
+            instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
+            self.assertEqual(instructions, INSTRUCTION + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["ja"]))
+            payload = json.loads(data)
+            self.assertNotIn("model", payload)
+            self.assertEqual(payload["evidenceOptions"], self.payloads[0]["evidenceOptions"])
+            self.assertEqual(payload["pastPosts"], self.payloads[0]["pastPosts"])
             with self.assertRaisesRegex(ValueError, "利用可能な生成モデル"):
                 self.service.configure(ENV, {"accountId": ACCOUNT, "model": "not-available"})
 
