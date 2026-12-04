@@ -1,0 +1,38 @@
+# 制作室のBuffer投稿と正式配備候補
+
+2026年12月4日 JST。調査基準と作業開始時のmainは `b11c34b043a57a49ec2e0c28dd7c14dddd0f234c`。今回の実装ソースは `2420a030546e2c4be987661a1ef138a5e9187add`。直接X API版の `b39b5896bbb7513b96d0e6c9bb3034811fbc207d` は配備前の履歴として保管した。 [直接X版の検証記録](THEME_X_POSTING_20261204.md)
+
+## 実装とデータの引継ぎ
+
+- 制作室の見どころ抽出、固定版の本文・根拠、投稿案の生成、動画とテーマの公開再確認、予約・編集・停止・取消・除外、投稿間隔と重複防止を継続。PC停止中も、VPSのPostgreSQLとワーカーが予約と結果照合を進める。
+- BufferのGraphQL `createPost` を予約時刻に `shareNow`／`automatic` で呼ぶ。受付と公開を別々に保存し、公開はBuffer投稿IDで照合する。作成の結果が不明なら組織・チャンネル・時刻・本文・公開方式を照合し、曖昧なら確認中に置く。取消はBufferの公開段階と `allowedActions` に従う。 [Bufferの投稿と予約](https://developers.buffer.com/guides/posts-and-scheduling.html)
+- 054・055はそのまま、056を追加。未送信の予約IDと保存済み操作の受領結果を維持し、直接Xで投稿済み・送信中・結果不明の履歴には元の方式・識別子・費用概算を残す。旧ワーカーからの新規直接送信試行は056で拒否する。
+- 低頻度の結果照会、指標のまとめ取得、VPSの800リクエスト運用枠とBuffer応答による待機を実装。指標はBufferが返した値・元データ更新日時を表示し、未取得、利用不可、非対応、0を区別する。初回は公開から約30時間後で、日次更新の遅延を含む。 [利用枠](https://developers.buffer.com/guides/api-limits.html) [指標の契約](https://developers.buffer.com/examples/get-post-metrics.html)
+
+## 検証
+
+- 隔離PostgreSQLとHTTPの模擬Bufferで9件、既存のテーマ掲載7件が成功。正式候補ソースでも同じ16件が成功。追加migration、受領再送、送信先・環境の照合、受付と公開、作成応答消失・リース切れ、取消との競合、GraphQLエラーと利用枠、指標の0・非対応・権限エラーを確認した。
+- Windowsの制作室4件とYouTube公開管理31件、Edgeの1440pxと390pxでの操作試験が成功。制作室を既存の起動タスクで再起動し、3269の画面、Buffer表示と投稿管理APIを確認した。
+- Bufferの接続一覧では **My organization → Plunode（X）** が接続中。個人APIキーでのサーバー認証、実際の投稿と指標は初回設定後に確認する。試験から実Xへの送信は0件。
+
+## βと正式の配備状態
+
+3200とHTTPS βは build `-b6Tr3QL6ORgUCsH4YR-2`。会員台帳57件。054・055のチェックサムは移行前と一致し、056は再実行でも台帳が増えなかった。適用前のDBダンプは復元リストとSHA-256を確認し、以前のWeb buildとともに保管した。βのアカウント・投稿・試行・Buffer投稿先は各0件。公開データ、公開テーマ7件、制作室用認証、別環境と未認証の拒否、加重文字数280、コールバックの404を確認した。
+
+| 追加migration | βのチェックサム |
+| --- | --- |
+| `054-theme-x-posts.sql` | `4c2ff28267ba62fcde14b7f8aeef743d7fd23e5d3fe47f34ba16354dfb716caf` |
+| `055-theme-x-global-control.sql` | `c7cafa9fca4b3888d9a15ecaee289e39d3d159ff2e8e34da914facd660461df7` |
+| `056-theme-x-buffer.sql` | `b7e74d53cb5c4a2a29640927fdfc1fb79ab6889277ad3086256f0f88780a5f12` |
+
+正式HTTPSの稼働buildは `DLle0eUVtNw_sRqhAAQ_G`。正式監査の基準ソースは `6bb205fc5b4fb07e773d290e4b7672be8467da55`、会員台帳54件・知識台帳14件。今回の正式候補は `codex/x-buffer-production` の `160dc2bbeca6349117d6a2d0bde25a83c5694869`。正式基準との差分はX投稿の23ファイル。mainと候補のX投稿API、Worker、054〜056のSQL、追加Compose、依存lockの一致を確認した。
+
+| 配備候補 | 候補イメージと確認 |
+| --- | --- |
+| Web | `plunode-theme-buffer-web:160dc2bbeca6` ／ build `1J8EQozJYDX_umE2vnBco` ／ `sha256:ba4a8c05f51f4683e307df0b4b59499132bb933fe09f3e5c94a0fb3bedd9cea9`。型検査と正式構成の隔離認証境界を確認。 |
+| Buffer Worker | `plunode-theme-buffer-ops:160dc2bbeca6` ／ `sha256:49ddcba6f03db12ca63ee30facd70d2f529ab1a6a3d18aefd3a2aeea2db5278f`。隔離DB、専用ロール、読取専用コンテナでハートビートを確認。 |
+| 会員DB移行用 | `plunode-theme-buffer-member-ops:160dc2bbeca6` ／ `sha256:f46e5cacd507673c8ee64646514226df15668f6f8a7bf075512dd24742a18e4f`。正式相当の名前で構成した隔離DBで適用と再実行を確認。 |
+
+追加Composeのサービスとイメージ参照を確認し、固定ソース・3イメージ・SQL・試験証跡を開発PCの `.local/theme-x-buffer-formal-20261204.6QQ2nAHf/` に保管した。アーカイブ内のイメージIDと固定ソースラベルを照合し、`RELEASE-SHA256SUMS` 自体のSHA-256は `3849264fc47d6a095f788f5f4300f208d475dbf94d928e4d9db84c635712a22a`。追加Compose・ロール・秘密設定を伴うため、この資材は承認用の候補。
+
+正式への反映は承認待ち。承認後に現行の正式監査と台帳を再照合し、Web、会員DBの054〜056のうち未適用分、Buffer専用環境設定、専用ロール、追加ワーカーを対象にする。本人はBuffer個人APIキーを用意し、VPSで登録した後に運営画面で投稿先を確認し、制作室から再開する。 [初回設定・配備・復旧手順](../runbooks/THEME_X_POSTING.md)
