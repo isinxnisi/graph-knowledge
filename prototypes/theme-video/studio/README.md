@@ -76,6 +76,14 @@ Plunodeの対象環境に会員DBの `051-theme-media.sql` を `member:migrate -
 
 制作室は同じ掲載専用トークンを `PLUNODE_THEME_MEDIA_TOKEN_BETA`／`PLUNODE_THEME_MEDIA_TOKEN_PRODUCTION`、またはデータフォルダーの `theme-media.json` のキー `beta`／`production` で読み取る。OAuthのクライアントシークレットとYouTubeの更新トークンはWindowsの制作室でDPAPIにより保存する。設定ファイルや値をGit、ログ、チャットには貼り付けない。接続先はローカルのgraph-betaと正式plunode.netを個別管理する。
 
+## X投稿
+
+「X投稿」を開き、正式／βと接続アカウントを選びます。「接続と補充」にVPSの接続・緊急停止へのリンクがあります。最初は投稿を停止した状態で下書きと頻度を確認し、本人が「自動投稿」と「再開」を選びます。テーマ別動画や各案件から、そのテーマの予定と履歴を表示できます。
+
+公開済みYouTube動画が紐づくテーマから正式の固定公開版と根拠を読み、Codex CLIのSol／中で生成します。既定リンクはテーマの固定版です。制作室を終了してもVPSで受領済みの予約は実行されます。新しい候補の生成と補充には制作室の起動が必要です。
+
+[接続・費用・VPS配備・復旧](../../../docs/runbooks/THEME_X_POSTING.md)
+
 ## 外出先から開く
 
 このPCの制作室は [外部用の制作室](https://c-movie.isinxnisi.com/) から開ける。Cloudflare Accessで許可したアカウントでサインインする。トンネルの転送先は `http://127.0.0.1:3269` で、元の公開ホスト名を渡す。Windowsで制作室とトンネルが稼働している間に利用できる。

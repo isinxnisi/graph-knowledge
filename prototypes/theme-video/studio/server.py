@@ -15,6 +15,7 @@ from ledger import Ledger, ROOT, required
 from theme_media_bridge import PlacementProblem, ThemePlacement
 from publication_captions import PublicationCaptions
 from publication_thumbnails import PublicationThumbnails
+from x_posting import XBridgeError, XPosting
 
 
 @contextmanager
@@ -182,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/ideas.js": ("ideas.js", "text/javascript"),
                       "/library.js": ("library.js", "text/javascript"),
                       "/publishing.js": ("publishing.js", "text/javascript"),
+                      "/x-posting.js": ("x-posting.js", "text/javascript"),
                       "/youtube-schedule.js": ("youtube-schedule.js", "text/javascript"),
                       "/studio.js": ("studio.js", "text/javascript")}
             if path in static:
@@ -189,6 +191,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, (ROOT / "static" / name).read_bytes(), mime + "; charset=utf-8")
                 return
             query = parse_qs(url.query)
+            if path == "/api/x-posts":
+                env = query.get("environment", ["production"])[0]
+                return self.respond(200, self.server.x_posting.read(env, {
+                    key: query[key][0] for key in ("accountId", "tab", "themeId", "offset") if key in query
+                }))
             if path == "/api/youtube/oauth/callback":
                 return self.youtube_return(query)
             if path == "/api/youtube/settings":
@@ -300,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/library", path)
             if match:
                 return self.respond(200, ledger.update_case_library(match[1], data))
+            if path == "/api/x-posts":
+                return self.respond(200, self.server.x_posting.action(data.pop("environment", ""), data))
             if path == "/api/youtube/settings":
                 return self.respond(200, self.server.youtube.configure(data))
             match = re.fullmatch(r"/api/youtube/schedule/(ja|en)/(plan|apply|refresh)", path)
@@ -393,6 +402,8 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except (KeyError, FileNotFoundError):
             self.respond(404, {"error": "指定した案件またはファイルが見つかりません。"})
+        except XBridgeError as error:
+            self.respond(503 if error.temporary else 409, {"error": str(error), "code": error.code})
         except PlacementProblem as error:
             self.respond(503, {"error": str(error), "code": error.code})
         except (ValueError, UnicodeError) as error:
@@ -426,6 +437,8 @@ def main():
         server.youtube = YouTubePublication(server.ledger, origin=access.origin if access else
                                             f"http://127.0.0.1:{server.server_port}")
         server.youtube_schedule = YouTubeSchedule(server.youtube)
+        server.x_posting = XPosting(server.ledger, server.youtube)
+        threading.Thread(target=server.x_posting.run, daemon=True).start()
         server.placements = ThemePlacement(server.ledger)
         server.publication_captions = PublicationCaptions(server.ledger)
         server.publication_thumbnails = PublicationThumbnails(server.ledger)

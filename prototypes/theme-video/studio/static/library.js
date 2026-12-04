@@ -660,7 +660,9 @@ function drawThemeVideoList() {
       date.title = "初回公開日時 " + new Date(group.firstPublishedAt).toLocaleString("ja-JP", {timeZone: "Asia/Tokyo"});
       date.textContent = themePublishedDate.format(new Date(group.firstPublishedAt));
     }
-    header.append(heading, date, summary, themeStageChecks(group, checks));
+    const posts = node("a", "X投稿", "text-link");
+    posts.href = "#x-posts/theme/" + encodeURIComponent(group.id);
+    header.append(heading, date, summary, posts, themeStageChecks(group, checks));
     if (group.current) {
       const create = node("button", "＋ 新規制作", "quiet small");
       create.type = "button";

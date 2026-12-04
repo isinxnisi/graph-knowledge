@@ -67,6 +67,15 @@ COPY --from=builder --chown=node:node /app/.next-public/BUILD_ID ./.next-public/
 USER node
 ENTRYPOINT ["node", "--import", "tsx", "scripts/theme-automation-worker.ts"]
 
+# Text-only X delivery worker, separate from Web and the knowledge workers.
+FROM dependencies AS theme-x-ops
+ENV NODE_ENV=production TSX_DISABLE_CACHE=1
+COPY --chown=node:node tsconfig.json ./
+COPY --chown=node:node lib ./lib
+COPY --chown=node:node scripts/theme-x-worker.ts ./scripts/
+USER node
+ENTRYPOINT ["node", "--import", "tsx", "scripts/theme-x-worker.ts"]
+
 # One-shot public-artifact validator/publisher. No KG/member env or model runtime.
 FROM dependencies AS lab-artifact-ops
 COPY lib/domain ./lib/domain

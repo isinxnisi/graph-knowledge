@@ -235,6 +235,8 @@ U6の現在地：[有限資料取得のβ検証](verification/KNOWLEDGE_COLLECTI
 
 # ドキュメントの入口
 
+- [制作室のX投稿・接続・配備・復旧](runbooks/THEME_X_POSTING.md)
+
 - Issue #63 `capsule-contribution-001 / r03`：現行契約は[Capsule編集・文書・保存・固定版共有](design/CAPSULE_EDITOR.md)。共通の広い作業面、直接編集、履歴、テキスト書式、共有コメント受付を更新。[更新・011〜013適用・復旧](runbooks/CAPSULE_EDITOR_RELEASE.md)／[UXと3200・HTTPS beta検証](verification/CAPSULE_EDITOR_UX_BETA_20261030.md)／[初期実装のbeta反映履歴](verification/CAPSULE_EDITOR_BETA_20261029.md)。今回の配置・実操作結果は最新検証記録を参照し、ユーザーによる体験受入とは区別する。VPSは今回更新しない。知識申請は準備中。以下の旧チェックリスト作成・参照中心Readerは、documentを持たない旧形式の契約として読む。
 
 - Issue #52 現行KGの管理検索：[設計](design/KG_ADMIN.md)／[VPS Connector・Access運用手順](runbooks/KG_ADMIN.md)／[本番配置・実Access全件照合・再接続](verification/KG_ADMIN_PRODUCTION_20261027.md)／[初回隔離検証](verification/KG_ADMIN_20261027.md)。専用管理Webは本番稼働。ConnectorのAccess保護・自動起動有効化・再起動後の実接続を確認済み。

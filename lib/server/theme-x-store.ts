@@ -1,0 +1,214 @@
+import {randomUUID} from "node:crypto";
+import type {Pool,PoolClient} from "pg";
+import {memberTransaction} from "./member/operations";
+import {canonical,hash,jstDay,plannedTimes,requireText,similar,themeXLink,XProblem,
+  X_PRICE_CENTS,type Evidence,type Target,type XEnvironment,type XMutation,type XSettings} from "./theme-x-contract";
+import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
+
+export type Account={id:string;username:string;mode:"draft"|"auto";paused:boolean;version:number;settings:XSettings;
+  reconnect?:boolean;refresh_until?:Date;updated_at:Date};
+type PostState="draft"|"scheduled"|"checking"|"sending"|"uncertain"|"posted"|"blocked"|"expired"|"cancelled";
+export type Post={
+  id:string;account_id:string;environment:XEnvironment;state:PostState;version:number;theme_id:string;theme_revision:number;
+  title:string;language:"ja"|"en";video_language:"ja"|"en";video_id:string;channel_id:string;body:string;link:string;fact:string;
+  evidence:Evidence[];generation:unknown;scheduled_at:Date|null;posted_at:Date|null;x_id:string|null;
+  reason:string|null;failures:number;lease_id:string|null;reconcile_checks:number;created_at:Date;updated_at:Date;
+};
+export type Attempt={id:string;post_id:string;revision:number;text:string;content_hash:string;started_at:Date;
+  result:string;x_id:string|null;estimated_cents:number};
+export type Lookup=(post:Post,attempt:Attempt,id:string)=>Promise<Date|null>;
+type DB=Pool|PoolClient;
+const editable=["draft","scheduled","checking","blocked"];
+const active=["scheduled","checking","sending","uncertain"];
+
+// All operations which can authorize a send take the account row before the job row.
+export async function lockedAccount(c:PoolClient,env:XEnvironment,id:string){
+  const account=(await c.query<Account>("SELECT * FROM theme_x.accounts WHERE environment=$1 AND id=$2 FOR UPDATE",[env,id])).rows[0];
+  if(!account)throw new XProblem(404,"ACCOUNT","接続先のXアカウントを選んでください。");
+  return account;
+}
+export async function getPost(db:DB,env:XEnvironment,account:string,id:string,lock=false){
+  const row=(await db.query<Post>("SELECT * FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id=$3"+
+    (lock?" FOR UPDATE":""),[env,account,id])).rows[0];
+  if(!row)throw new XProblem(404,"POST","X投稿を読み直してください。");
+  return row;
+}
+export const postTarget=(row:Post):Target=>({
+  themeId:row.theme_id,themeRevision:row.theme_revision,videoId:row.video_id,channelId:row.channel_id,
+  language:row.language,videoLanguage:row.video_language,
+});
+export async function excluded(db:DB,env:XEnvironment,account:string,theme:string){
+  return Boolean((await db.query("SELECT 1 FROM theme_x.exclusions WHERE environment=$1 AND account_id=$2 AND theme_id=$3",[env,account,theme])).rowCount);
+}
+function duplicate(row:Post,body:string,fact:string,pins:Evidence[],theme:string){
+  return similar(row.body,body)||similar(row.fact,fact)||(row.theme_id===theme&&pins.some(pin=>row.evidence.some(previous=>
+    previous.recordId===pin.recordId&&previous.sourceId===pin.sourceId&&similar(previous.excerpt,pin.excerpt))));
+}
+async function rejectDuplicate(c:PoolClient,env:XEnvironment,id:string|null,item:{body:string;fact:string;evidence:Evidence[];themeId:string}){
+  const history=(await c.query<Post>("SELECT body,fact,evidence,theme_id FROM theme_x.posts WHERE environment=$1 AND ($2::uuid IS NULL OR id<>$2) "+
+    "AND (state IN ('draft','scheduled','checking','sending','uncertain','posted') OR reason='replaced')",[env,id])).rows;
+  if(history.some(row=>duplicate(row,item.body,item.fact,item.evidence,item.themeId)))
+    throw new XProblem(409,"DUPLICATE","同じ見どころ・本文が履歴にあります。別の根拠から切り口を選んでください。");
+}
+function compatible(config:XSettings,when:number,rows:{scheduled_at:Date|null;posted_at:Date|null}[]){
+  const day=jstDay(when),month=day.slice(0,7);
+  const dates=rows.flatMap(row=>{const date=row.posted_at??row.scheduled_at;return date?[+date]:[];});
+  return dates.filter(date=>jstDay(date)===day).length<config.daily&&
+    dates.filter(date=>jstDay(date).startsWith(month)).length<Math.min(config.monthly,Math.floor(config.budgetCents/X_PRICE_CENTS))&&
+    dates.every(date=>Math.abs(date-when)>=config.intervalMinutes*60_000);
+}
+export async function fillSchedule(c:PoolClient,env:XEnvironment,account:Account,now:number){
+  if(account.mode!=="auto"||account.paused)return;
+  const params=[env,account.id];
+  const timeline=(await c.query<Post>(
+    "SELECT * FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND "+
+    "(state=ANY($3::text[]) OR (state='posted' AND posted_at>$4)) ORDER BY coalesce(posted_at,scheduled_at)",
+    [...params,active,new Date(now-32*86_400_000)])).rows;
+  const drafts=(await c.query<Post>("SELECT p.* FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND "+
+    "state='draft' AND language=ANY($3::text[]) AND NOT EXISTS (SELECT 1 FROM theme_x.exclusions e WHERE "+
+    "e.environment=p.environment AND e.account_id=p.account_id AND e.theme_id=p.theme_id) ORDER BY created_at,id LIMIT 120",
+    [...params,account.settings.languages])).rows;
+  for(const time of plannedTimes(account.settings,now)){
+    if(!compatible(account.settings,time,timeline))continue;
+    const all=timeline.filter(row=>row.scheduled_at||row.posted_at).sort((a,b)=>+(a.posted_at??a.scheduled_at!)-+(b.posted_at??b.scheduled_at!));
+    const before=all.findLast(row=>+(row.posted_at??row.scheduled_at!)<time);
+    const after=all.find(row=>+(row.posted_at??row.scheduled_at!)>time);
+    const index=drafts.findIndex(row=>row.theme_id!==before?.theme_id&&row.theme_id!==after?.theme_id);
+    if(index<0)continue;
+    const [row]=drafts.splice(index,1);
+    row.scheduled_at=new Date(time);
+    await c.query("UPDATE theme_x.posts SET state='scheduled',scheduled_at=$2,next_check=NULL,reason=NULL,version=version+1,updated_at=now() WHERE id=$1",[row.id,row.scheduled_at]);
+    timeline.push(row);
+  }
+}
+function noLongerEditable(row:Post){
+  if(row.state==="sending"||row.state==="uncertain")
+    throw new XProblem(409,"SENDING","外部送信の結果を確認中です。履歴から結果を確認してください。");
+  if(!editable.includes(row.state))throw new XProblem(409,"POST_STATE","投稿の状態が変わりました。読み直してください。");
+}
+export async function recordPosted(c:PoolClient,post:Post,attempt:string,xid:string,postedAt:Date){
+  await c.query("UPDATE theme_x.attempts SET result='posted',http_status=coalesce(http_status,201),finished_at=now(),x_id=$2 WHERE id=$1",[attempt,xid]);
+  await c.query("UPDATE theme_x.posts SET state='posted',x_id=$2,posted_at=$3,lease_id=NULL,lease_until=NULL,reason=NULL,next_check=NULL,version=version+1,updated_at=now() WHERE id=$1",
+    [post.id,xid,postedAt]);
+  await c.query("INSERT INTO theme_x.observations(post_id,hours,next_check) VALUES($1,24,$2::timestamptz+interval '24 hours'),"+
+    "($1,168,$2::timestamptz+interval '7 days') ON CONFLICT DO NOTHING",[post.id,postedAt]);
+}
+export function latestAttempt(db:DB,id:string){
+  return db.query<Attempt>("SELECT * FROM theme_x.attempts WHERE post_id=$1 ORDER BY started_at DESC,id DESC LIMIT 1",[id]).then(r=>r.rows[0]);
+}
+
+export class ThemeXStore {
+  constructor(private pool:Pool,private env:XEnvironment,private verifier:ThemeXVerifier,private now:()=>number=Date.now){}
+  private async receipt(db:DB,id:string,digest:string){
+    const row=(await db.query("SELECT content_hash,response FROM theme_x.operations WHERE environment=$1 AND operation_id=$2",[this.env,id])).rows[0];
+    if(row&&row.content_hash!==digest)throw new XProblem(409,"OPERATION_CONFLICT","同じ操作IDの内容が異なります。最新の投稿を確認してください。");
+    return row?.response;
+  }
+  async mutate(command:XMutation,lookup?:Lookup){
+    const env=this.env,{accountId,operationId}=command,digest=hash(canonical(command));
+    const replay=await this.receipt(this.pool,operationId,digest);
+    if(replay)return replay;
+    const read=command.action==="enqueue"?await verifyTarget(this.verifier,command.proposal,false):null;
+    if(read&&command.action==="enqueue")verifyEvidence(read,command.proposal.evidence);
+    let recovered:{attempt:string;date:Date}|null=null;
+    if(command.action==="reconcile"){
+      const post=await getPost(this.pool,env,accountId,command.postId);
+      if(post.state!=="uncertain"||post.version!==command.version)throw new XProblem(409,"POST_STATE","確認中の投稿を読み直してください。");
+      const attempt=await latestAttempt(this.pool,post.id);
+      const date=attempt&&lookup?await lookup(post,attempt,command.xId):null;
+      if(!date)throw new XProblem(409,"NO_MATCH","投稿者・日時・本文・リンクが一致するX投稿を確認できません。");
+      recovered={attempt:attempt.id,date};
+    }
+    return memberTransaction(this.pool,async c=>{
+      // Environment-wide lock prevents duplicate content across managed X accounts.
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",["theme-x-operations",env]);
+      const existing=await this.receipt(c,operationId,digest);
+      if(existing)return existing;
+      const account=await lockedAccount(c,env,accountId);
+      const response=await this.apply(c,account,command,recovered);
+      await c.query("INSERT INTO theme_x.operations(environment,operation_id,content_hash,response) VALUES($1,$2,$3,$4)",
+        [env,operationId,digest,response]);
+      return response;
+    });
+  }
+  private async apply(c:PoolClient,account:Account,cmd:XMutation,recovered:{attempt:string;date:Date}|null){
+    const now=this.now(), scope=[this.env,account.id];
+    if(cmd.action==="pause"||cmd.action==="settings"){
+      if(cmd.action==="settings"){
+        if(account.version!==cmd.version)throw new XProblem(409,"VERSION","設定が更新されています。読み直してください。");
+        await c.query("UPDATE theme_x.accounts SET mode=$3,settings=$4,version=version+1,updated_at=now() WHERE environment=$1 AND id=$2",
+          [...scope,cmd.mode,cmd.settings]);
+        await c.query("UPDATE theme_x.posts SET state=CASE WHEN scheduled_at>now() THEN 'draft' ELSE 'expired' END,reason=CASE WHEN scheduled_at>now() THEN NULL ELSE 'missed_slot' END,"+
+          "scheduled_at=NULL,lease_id=NULL,lease_until=NULL,next_check=NULL,version=version+1,updated_at=now() "+
+          "WHERE environment=$1 AND account_id=$2 AND state IN ('scheduled','checking')",scope);
+        account.mode=cmd.mode; account.settings=cmd.settings;
+      }else{
+        account.paused=cmd.paused;
+        await c.query("UPDATE theme_x.accounts SET paused=$3,version=version+1,updated_at=now() WHERE environment=$1 AND id=$2",[...scope,cmd.paused]);
+        if(!cmd.paused)await c.query("UPDATE theme_x.posts SET state='expired',reason='missed_slot',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() "+
+          "WHERE environment=$1 AND account_id=$2 AND state IN ('scheduled','checking') AND scheduled_at<=now()",scope);
+      }
+      await fillSchedule(c,this.env,account,now);
+      const pending=(await c.query("SELECT count(*)::int AS count FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND state IN ('sending','uncertain')",scope)).rows[0].count;
+      return {ok:true,paused:account.paused,inFlight:pending};
+    }
+    if(cmd.action==="exclude"){
+      if(cmd.excluded){
+        await c.query("INSERT INTO theme_x.exclusions VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[...scope,cmd.themeId]);
+        await c.query("UPDATE theme_x.posts SET state='cancelled',reason='excluded',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() "+
+          "WHERE environment=$1 AND account_id=$2 AND theme_id=$3 AND state=ANY($4::text[])",[...scope,cmd.themeId,editable]);
+      }else await c.query("DELETE FROM theme_x.exclusions WHERE environment=$1 AND account_id=$2 AND theme_id=$3",[...scope,cmd.themeId]);
+      await fillSchedule(c,this.env,account,now);
+      return {ok:true};
+    }
+    if(cmd.action==="enqueue"){
+      const item=cmd.proposal;
+      if(!account.settings.languages.includes(item.language)||await excluded(c,this.env,account.id,item.themeId))
+        throw new XProblem(409,"TARGET_EXCLUDED","このアカウントの言語とテーマの対象設定を確認してください。");
+      const old=cmd.replace?await getPost(c,this.env,account.id,cmd.replace.postId,true):null;
+      if(old){
+        if(old.version!==cmd.replace!.version||old.theme_id!==item.themeId)throw new XProblem(409,"VERSION","投稿を読み直してください。");
+        noLongerEditable(old);
+      }
+      const link=themeXLink(this.env,item,item.linkKind),{body}=requireText(item.body,link);
+      // A replacement still has to differ from the previous angle.
+      await rejectDuplicate(c,this.env,null,{...item,body});
+      if(old)await c.query("UPDATE theme_x.posts SET state='cancelled',reason='replaced',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[old.id]);
+      const id=randomUUID();
+      await c.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,body,link,fact,evidence,generation) "+
+        "VALUES($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+        [id,...scope,item.themeId,item.themeRevision,item.title,item.language,item.videoLanguage,item.videoId,item.channelId,body,link,item.fact,JSON.stringify(item.evidence),item.generation]);
+      await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,1,$2)",[id,body]);
+      await fillSchedule(c,this.env,account,now);
+      const saved=await getPost(c,this.env,account.id,id);
+      return {ok:true,postId:id,state:saved.state,scheduledAt:saved.scheduled_at?.toISOString()??null};
+    }
+    const row=await getPost(c,this.env,account.id,cmd.postId,true);
+    if(row.version!==cmd.version)throw new XProblem(409,"VERSION","投稿が更新されています。読み直してください。");
+    if(cmd.action==="reconcile"&&recovered&&row.state==="uncertain"){
+      await recordPosted(c,row,recovered.attempt,cmd.xId,recovered.date);
+      return {ok:true,state:"posted"};
+    }
+    noLongerEditable(row);
+    if(cmd.action==="cancel"){
+      await c.query("UPDATE theme_x.posts SET state='cancelled',reason='operator',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[row.id]);
+    }else if(cmd.action==="edit"){
+      const {body}=requireText(cmd.body,row.link);
+      await rejectDuplicate(c,this.env,row.id,{body,fact:row.fact,evidence:row.evidence,themeId:row.theme_id});
+      const when=cmd.scheduledAt?Date.parse(cmd.scheduledAt):null;
+      if(when){
+        const timeline=(await c.query<Post>("SELECT scheduled_at,posted_at FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id<>$3 "+
+          "AND (state=ANY($4::text[]) OR (state='posted' AND posted_at>now()-interval '32 days'))",[...scope,row.id,active])).rows;
+        if(account.mode!=="auto"||when<=now+60_000||when>now+account.settings.horizon*86_400_000||!compatible(account.settings,when,timeline)||
+          !account.settings.languages.includes(row.language)||await excluded(c,this.env,account.id,row.theme_id))
+          throw new XProblem(409,"SCHEDULE","予約期間、件数、投稿間隔とテーマの対象設定を確認してください。");
+      }
+      await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,$2,$3)",[row.id,row.version+1,body]);
+      await c.query("UPDATE theme_x.posts SET body=$2,state=$3,scheduled_at=$4,lease_id=NULL,lease_until=NULL,next_check=NULL,"+
+        "reason=NULL,failures=0,version=version+1,updated_at=now() WHERE id=$1",
+        [row.id,body,when?"scheduled":"draft",when?new Date(when):null]);
+    }else throw new XProblem(409,"POST_STATE","確認中の投稿を読み直してください。");
+    await fillSchedule(c,this.env,account,now);
+    return {ok:true,state:(await getPost(c,this.env,account.id,row.id)).state};
+  }
+}

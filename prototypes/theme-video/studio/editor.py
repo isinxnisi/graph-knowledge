@@ -67,8 +67,8 @@ WEBB_BOARDS = {
 }
 
 
-def _fetch(params):
-    url = ORIGIN + "/api/knowledge/public?" + urlencode(params)
+def _fetch(params, *, origin=ORIGIN):
+    url = origin + "/api/knowledge/public?" + urlencode(params)
     try:
         with urlopen(Request(url, headers={"Accept": "application/json"}), timeout=30) as response:
             limit = 16 * 1024 * 1024

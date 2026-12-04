@@ -20,16 +20,14 @@ export function playableVideo(row:Movie|undefined,language:MediaLanguage,channel
   return duration>0 ? {videoId:row.id,title:row.snippet.title,duration,privacy,...(approvedThumbnail?{thumbnail}: {})} : null;
 }
 // The site refreshes availability without the studio PC. No viewer cookies or OAuth credentials are used.
-export function videoAvailability(fetcher:typeof fetch=fetch,now:()=>number=Date.now){
+export function videoMetadata(fetcher:typeof fetch=fetch,now:()=>number=Date.now){
   const cache=new Map<string,{expires:number;movie:Movie|null}>();
   const pending=new Map<string,Promise<void>>();
-  return async(slots:MediaSlot[],fresh=false)=>{
-    const videos=slots.flatMap(slot=>slot.kind==="video"?Object.values(slot.editions).map(v=>v.videoId):[]);
+  return async(videos:string[],fresh=false)=>{
     const ids=[...new Set(videos)].sort();
-    const results=new Map<string,VideoEdition>();
-    if(!ids.length)return results;
-    const {PLUNODE_YOUTUBE_API_KEY:key,PLUNODE_YOUTUBE_CHANNEL_JA:ja,PLUNODE_YOUTUBE_CHANNEL_EN:en}=process.env;
-    if(!key||ja&&ja===en)throw new MediaProblem(503,"VIDEO_VERIFICATION_UNAVAILABLE","サイトのYouTube照合設定を確認してください。");
+    if(!ids.length)return new Map<string,Movie|null>();
+    const {PLUNODE_YOUTUBE_API_KEY:key}=process.env;
+    if(!key)throw new MediaProblem(503,"VIDEO_VERIFICATION_UNAVAILABLE","サイトのYouTube照合設定を確認してください。");
     for(const [id,item] of cache)if(item.expires<=now())cache.delete(id);
     const missing=ids.filter(id=>fresh||!cache.has(id));
     for(let start=0;start<missing.length;start+=50){
@@ -56,11 +54,39 @@ export function videoAvailability(fetcher:typeof fetch=fetch,now:()=>number=Date
       }
       await request;
     }
-    for(const id of ids)for(const language of ["ja","en"] as const){
-      const item=playableVideo(cache.get(id)?.movie??undefined,language,language==="ja"?ja:en);
+    return new Map(ids.map(id=>[id,cache.get(id)?.movie??null]));
+  };
+}
+export function videoAvailability(fetcher:typeof fetch=fetch,now:()=>number=Date.now){
+  const metadata=videoMetadata(fetcher,now);
+  return async(slots:MediaSlot[],fresh=false)=>{
+    const videos=slots.flatMap(slot=>slot.kind==="video"?Object.values(slot.editions).map(v=>v.videoId):[]);
+    const results=new Map<string,VideoEdition>();
+    const {PLUNODE_YOUTUBE_CHANNEL_JA:ja,PLUNODE_YOUTUBE_CHANNEL_EN:en}=process.env;
+    if(videos.length&&ja&&ja===en)throw new MediaProblem(503,"VIDEO_VERIFICATION_UNAVAILABLE","サイトのYouTube照合設定を確認してください。");
+    const movies=await metadata(videos,fresh);
+    for(const [id,movie] of movies)for(const language of ["ja","en"] as const){
+      const item=playableVideo(movie??undefined,language,language==="ja"?ja:en);
       if(item)results.set(language+":"+id,item);
     }
     return results;
   };
 }
 export const checkedVideos=videoAvailability();
+
+const xMetadata=videoMetadata();
+export async function publicVideoStates(videos:{videoId:string;channelId:string;videoLanguage:MediaLanguage}[],
+  read=xMetadata,fresh=false){
+  const channels={ja:process.env.PLUNODE_YOUTUBE_CHANNEL_JA,en:process.env.PLUNODE_YOUTUBE_CHANNEL_EN};
+  const configured=videos.filter(v=>channels[v.videoLanguage]===v.channelId);
+  const movies=await read(configured.map(v=>v.videoId),fresh);
+  return videos.map(video=>{
+    const expected=channels[video.videoLanguage];
+    const row=movies.get(video.videoId);
+    const state=!expected?"unknown":expected!==video.channelId||!row?"ineligible":
+      row.snippet?.channelId&&row.status?.privacyStatus&&row.status?.uploadStatus?
+        row.snippet.channelId===expected&&row.status.privacyStatus==="public"&&row.status.uploadStatus==="processed"?"public":"ineligible":
+        "unknown";
+    return {...video,state};
+  });
+}

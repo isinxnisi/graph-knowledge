@@ -1,0 +1,145 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import uuid
+
+from ledger import Ledger
+from x_posting import XBridgeError, XPosting
+
+ENV = "beta"
+THEME = "theme:grounded-x"
+ACCOUNT = "1869472122270123456"
+VIDEO = {"videoId": "demoVideo11", "videoLanguage": "ja", "channelId": "UC" + "a" * 22}
+MODEL = {"model": "gpt-6.2-sol", "effort": "medium", "instruction": "theme-x-v1", "inputHash": "a" * 64,
+         "output": "{}", "usage": {"input_tokens": 80, "output_tokens": 25}}
+SNAPSHOT = {
+    "theme": {"id": THEME, "revision": 7, "content": {"title": "固定版", "description": "正式な本文"}},
+    "presentation": {"story": ["根拠の読解に必要な文脈"]},
+    "records": [{
+        "record": {"id": "record:test", "revision": 2, "content": {"evidence": [
+            {"source": {"id": "source:test", "revision": 3}, "stance": "support",
+             "locator": "第4節", "excerpt": "原文は条件Aに限定。"},
+            {"source": {"id": "source:test", "revision": 3}, "stance": "contradict",
+             "locator": "第7節", "excerpt": "別地域では未確認。"},
+        ]}},
+        "sources": [{"id": "source:test", "revision": 3, "content": {"url": "https://example.org/evidence"}}],
+    }],
+}
+OUTPUT = {"body": "条件Aでは結果が変わった。", "fact": "条件A限定", "evidence": [{"key": "1", "excerpt": "条件Aに限定"}]}
+
+
+class MockVideos:
+    def summary(self, *, active_only=False):
+        return {"items": [{"themeId": THEME, "videoId": VIDEO["videoId"], "lang": "ja", "channelId": VIDEO["channelId"]},
+                          {"themeId": "theme:name-only", "title": "固定版", "videoId": None}]}
+
+
+class FakeVault:
+    def seal(self, text):
+        return bytes(ord(char) ^ 42 for char in text)
+
+    def open(self, blob):
+        return "".join(chr(byte ^ 42) for byte in blob)
+
+
+class XStudioTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.ledger = Ledger(Path(self.folder.name))
+        self.payloads, self.writes, self.receipts = [], [], {}
+        self.fail_delivery = False
+        self.video_state = "public"
+        self.writer_error = None
+        self.service = self.studio()
+        self.service.configure(ENV, {"secret": "mock_" * 10})
+
+    def studio(self):
+        return XPosting(self.ledger, MockVideos(), vault=FakeVault(), bridge=self.bridge,
+                        writer=self.writer, snapshot=lambda env, ident, lang: SNAPSHOT)
+
+    def writer(self, payload):
+        self.payloads.append(payload)
+        if self.writer_error:
+            raise RuntimeError(self.writer_error)
+        return OUTPUT, MODEL
+
+    def bridge(self, env, query=None, command=None):
+        self.assertEqual(env, ENV)
+        if command is None:
+            if query and query.get("history"):
+                return {"history": [{"body": "旧版の別の切り口"}]}
+            account = {"id": ACCOUNT, "mode": "draft", "paused": True,
+                       "settings": {"languages": ["ja"], "daily": 2, "times": ["09:00", "20:00"], "horizon": 7}}
+            return {"account": account, "accounts": [account], "excluded": [], "inventory": [], "draftCount": 0,
+                    "schedule": list(self.receipts.values())}
+        if command["action"] == "video-check":
+            self.assertEqual(command["videos"], [VIDEO])
+            return {"videos": [{**VIDEO, "state": self.video_state}]}
+        self.writes.append(command)
+        ident = command["operationId"]
+        receipt = self.receipts.setdefault(ident, {"ok": True, "state": "scheduled", "postId": "same-reservation"})
+        if self.fail_delivery:
+            self.fail_delivery = False
+            raise XBridgeError("UNAVAILABLE", "受領応答が消失", temporary=True)
+        return receipt
+
+    def enqueue(self):
+        payload = {"operationId": str(uuid.uuid4()), "accountId": ACCOUNT, "themeId": THEME, "language": "ja"}
+        self.assertTrue(self.service.request(ENV, payload)["queued"])
+        self.assertTrue(self.service.request(ENV, payload)["queued"])
+        self.assertTrue(self.service.work_once())
+        return payload
+
+    def test_full_fixed_version_and_delivery_replay_after_studio_restart(self):
+        self.fail_delivery = True
+        request = self.enqueue()
+        payload = self.payloads[0]
+        self.assertEqual(payload["theme"], SNAPSHOT)
+        self.assertEqual(payload["pastPosts"][0]["body"], "旧版の別の切り口")
+        self.assertIn("別地域では未確認。", json.dumps(payload, ensure_ascii=False))
+        self.assertEqual(list(payload["evidenceOptions"]), ["1"])
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "delivery")
+        with self.ledger.db() as db:
+            db.execute("UPDATE x_studio_delivery SET next_run=0")
+        self.service = self.studio()
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(self.writes[0], self.writes[1])
+        self.assertEqual(self.writes[0]["operationId"], request["operationId"])
+        self.assertEqual(self.writes[0]["proposal"]["themeRevision"], 7)
+        self.assertEqual(self.writes[0]["proposal"]["evidence"][0]["excerpt"], "条件Aに限定")
+        self.assertEqual(len(self.receipts), 1)
+        self.assertEqual(self.service.read(ENV, {"accountId": ACCOUNT})["remote"]["schedule"][0]["postId"], "same-reservation")
+
+    def test_skips_ineligible_and_unconfirmed_publication(self):
+        for status in ("ineligible", "unknown"):
+            with self.subTest(status=status):
+                self.video_state = status
+                self.enqueue()
+                self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "failed")
+        self.assertEqual(self.payloads, [])
+        self.assertEqual(self.writes, [])
+
+    def test_cli_structured_output_is_recorded_with_model_and_usage(self):
+        with patch("editor.list_models", return_value=[{"family": "Sol", "modelId":"gpt-6-sol", "effort":"medium", "available":True}]), \
+             patch("editor._call_writer", return_value=(OUTPUT, {"input_tokens":80})) as writer:
+            output, metadata = self.service._writer({"theme": SNAPSHOT})
+        self.assertEqual(output, OUTPUT)
+        self.assertEqual(json.loads(metadata["output"]), OUTPUT)
+        self.assertEqual(metadata["model"], "gpt-6-sol")
+        self.assertEqual(metadata["usage"], {"input_tokens": 80})
+        self.assertEqual(writer.call_args.args[0]["effort"], "medium")
+
+    def test_usage_limit_is_visible_and_no_alternative_model_is_called(self):
+        self.writer_error = "モデルの利用上限に達しました。"
+        self.enqueue()
+        self.assertIn("利用上限", self.service.local(ENV)["runs"][0]["reason"])
+        self.assertEqual(len(self.payloads), 1)
+        self.assertEqual(self.writes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -214,7 +214,7 @@ async function refreshCases() {
   renderNav();
 }
 function view(id) {
-  for (const name of ["loading", "new", "case", "ideas", "themes", "library", "publishing", "placements", "youtube-schedule"]) $(name + "-view").hidden = name !== id;
+  for (const name of ["loading", "new", "case", "ideas", "themes", "library", "publishing", "placements", "youtube-schedule", "x-posts"]) $(name + "-view").hidden = name !== id;
   for (const link of document.querySelectorAll(".library-link")) {
     if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -293,6 +293,10 @@ async function route() {
       if (!state.chosenIdea && !state.results.length) searchThemes();
       return;
     }
+    if (hash === "#x-posts" || hash.startsWith("#x-posts/theme/")) {
+      await openXPosts(hash, version);
+      return;
+    }
     if (hash === "#youtube-schedule") {
       await openYoutubeSchedule(version);
       return;
@@ -322,6 +326,9 @@ async function route() {
     const data = await api("/api/cases/" + encodeURIComponent(id));
     if (version !== state.routeVersion) return;
     state.detail = data;
+    const themeId = data.snapshot?.themeId || data.themeId;
+    $("x-case-posts").hidden = !themeId;
+    if (themeId) $("x-case-posts").href = "#x-posts/theme/" + encodeURIComponent(themeId);
     const latest = orderedRuns()[0];
     if (data.shortSource) state.lang = data.shortSource.language;
     if (latest?.plan?.japaneseMasterRunId && hasEdition(latest, "en")) {
