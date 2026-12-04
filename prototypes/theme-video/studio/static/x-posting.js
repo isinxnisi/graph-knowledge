@@ -167,8 +167,9 @@ function renderXDesk(data,version){
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));
   const days=new Set(reserved.map(post=>xLocalInput(post.scheduled_at).slice(0,10)));
   const next=reserved[0];
-  header.append(node("p","予約残数 "+reserved.length+"件・"+days.size+"日分"+
-    (reserved.length<Math.min(account.settings.daily,account.settings.times.length)*account.settings.horizon?" · 補充待ち":"")));
+  const needsFill=account.mode==="auto"&&!account.paused&&!remote.globalPaused&&
+    reserved.length<Math.min(account.settings.daily,account.settings.times.length)*account.settings.horizon;
+  header.append(node("p","予約残数 "+reserved.length+"件・"+days.size+"日分"+(needsFill?" · 補充待ち":"")));
   if(next)header.append(node("h3","次の投稿 · "+xDate(next.scheduled_at)),node("p",next.title),node("p",next.text,"x-copy"));
   const running=data.local.runs.find(r=>["generating","queued","delivery","delivery_hold"].includes(r.state));
   header.append(node("p","生成側 "+(running?xStates[running.state]:replenishEnabled?"自動補充待機":"手動生成")+

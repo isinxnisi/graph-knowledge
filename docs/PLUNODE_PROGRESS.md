@@ -1,6 +1,6 @@
 2026年12月4日 資料収集MCPの応答修正・正式Web切替まで完了｜βと本番の通常Chatで固定テーマ版、1項目の配送受付、公開反映を確認｜今回の終点まで完了。3200／HTTPS βはbuild `iBICjlz1x3ZOkkiOeuT6k`、正式Web `5f785040`／build `lnOgwBu8ZD40sKkeEVodz`。DB移行0件。定期実行設定と既存の配送条件を維持。 [実行記録](verification/KNOWLEDGE_MISSION_MCP_20261204.md)
 
-2026年12月4日 制作室のX投稿は正式Web・会員DB・制作室の反映に続き、Buffer個人APIキーの登録、My organization／@Plunodeの照合、VPS専用ワーカーの稼働確認まで完了。build `ykaqyE2DIDhkNxwXMAGQK`。全体・個別停止、下書きモード、予約0件。残りは本人による自動投稿の有効化と通常予約後の結果・指標確認。[検証と正式切替](verification/THEME_X_BUFFER_20261204.md)
+2026年12月4日 制作室のX投稿を日本語 @Plunode・英語 @PlunodeOffical に分離。隔離送信・PC／スマホ・3269／3200／HTTPS βの確認まで完了。β build `SVQY1q6I7zIUn0ryFPB-O`、会員58件。正式候補 `589af11d` を封印済み。正式は従来の全体停止中。残りは正式切替の承認と容量の再確認、日英の正式接続・有効化。[検証と正式切替](verification/THEME_X_BUFFER_20261204.md)
 
 2026年12月3日 容量モニターから開く整理用CodexをSol／高・フルアクセスに変更。先に読み取りで照合し、対象と保護範囲を示した後に承認分だけ整理する。制作室と読み取り相談は読み取り専用で開く。 [容量モニターの使い方](runbooks/DEV_STORAGE.md#容量レポートを開く)
 

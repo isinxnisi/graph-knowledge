@@ -5,7 +5,7 @@
 ## 初回設定
 
 1. [BufferのAPI設定](https://publish.buffer.com/settings/api) で個人APIキーを用意する。VPS管理者が `/opt/graph-knowledge/theme-x-buffer.env` に登録し、正式のWebを再作成して秘密設定を読み込ませる。制作室の入力欄はPlunode専用接続キー用で、2026年12月4日の正式切替時に開発PCの制作室へ保護保存した。Buffer個人APIキーはVPSに保管する。Bufferコネクタで確認した正式候補は **My organization → Plunode（X）**。Buffer組織IDは `6ad610d54961f513928cf9fa`、チャンネルIDは `6ad61152778b240e2f5821fc`。運用開始前に現在の接続先を照合する。 [Bufferの認証](https://developers.buffer.com/guides/authentication.html)
-2. 正式サイトの運営者で [X投稿の接続と停止](https://plunode.net/operations/x-posts) を開き、「Bufferの投稿先を確認」を選ぶ。サーバーは個人APIキーで組織・チャンネル・Xハンドル・Bufferから返る数値のXユーザーIDを照合する。既存の予約が別のXユーザーに属する場合、元のアカウントの履歴に残る。別人への付替えには、未確定結果と予約を調べたうえで新しい配備判断が必要。
+2. 正式サイトの運営者で [X投稿の接続と停止](https://plunode.net/operations/x-posts) を開き、「Bufferの投稿先を確認」を選ぶ。サーバーは個人APIキーで組織・チャンネル・Xハンドル・Bufferから返る数値のXユーザーIDを照合する。既存の予約は元のXユーザーに紐づく。別人への付替えには、未確定結果と予約を調べたうえで新しい配備判断が必要。
 3. 投稿先を照合できたら、下記の正式切替手順5でBufferワーカーを起動する。制作室で正式を選び、未設定の端末ではPlunode専用キーを保存する。投稿先・予約・投稿頻度を確認し、必要に応じて自動補充を有効化する。出荷時のアカウントは停止中。正式の確認が済んだら制作室で自動投稿を設定し、対象アカウントと全体の停止状態を確認して再開する。通例は1日2回。以後の投稿は制作室から管理できる。
 
 | 秘密ファイル | 設定値 | 読むサービス |
@@ -14,12 +14,22 @@
 | `theme-x-studio.env` | `PLUNODE_X_STUDIO_TOKEN`、必要に応じYouTubeの読取キーとチャンネル | Web |
 | `theme-x-worker.env` | `PLUNODE_X_DATABASE_URL`、`PLUNODE_YOUTUBE_API_KEY`、`PLUNODE_YOUTUBE_CHANNEL_JA`、`PLUNODE_YOUTUBE_CHANNEL_EN` | ワーカー |
 
+### 日本語と英語を別のXアカウントで運用する
+
+同じBuffer組織の個人APIキーと組織IDを使い、正式の `theme-x-buffer.env` に以下を設定する。従来の単一投稿先は `PLUNODE_BUFFER_DESTINATIONS` を置かず、従来のチャンネルIDとハンドルの2項目を使う。
+
+```dotenv
+PLUNODE_BUFFER_DESTINATIONS='[{"language":"ja","channelId":"6ad61152778b240e2f5821fc","handle":"Plunode"},{"language":"en","channelId":"6b12a4028541f09ecb41ab19","handle":"PlunodeOffical"}]'
+```
+
+運営画面で日本語と英語の投稿先を照合し、制作室の「X投稿」で両方のハンドルと予約を確認する。投稿時刻・上限・停止・制作室での自動補充は各アカウントで設定する。全体停止は両方に効く。日英で同じテーマと根拠を使え、重複防止は同じ投稿言語の履歴に適用する。各投稿先では同じ言語の公開動画と固定テーマ版を使う。片方の公開動画や訳文が揃っていなければ、その投稿先の候補は見送る。
+
 VPSのファイルは管理者専用の0600。Studio用の専用キーはWindowsの保護された保存場所に保存する。正式とβは資格・DB・接続先を分離する。βの常駐ワーカーは起動制限があり、開発段階の送信は隔離DBと模擬Bufferで検証する。
 
 ## 公開状態・利用枠・指標
 
 - 予約時刻にだけ該当投稿をBufferへ渡す。受理されたBuffer投稿ID、Buffer側の状態、Xの公開時刻と取得できた公開URLが制作室に表示される。Bufferで送信中・承認待ち・公開失敗はそれぞれ確認できる。Bufferの作成成功は受付の記録。ワーカーの状態照会で `sent` と公開日時を確認してから「投稿済み」にする。 [投稿と予約](https://developers.buffer.com/guides/posts-and-scheduling.html)
-- Buffer Freeは1チャンネル1,000 APIリクエスト／30日、同時予約10件。MCPなどの利用もBufferのAPI枠に含まれる。VPS側は直近約30日の800リクエストを運用上限とし、Buffer応答の残枠と待機時刻にも従う。制作室にVPSの読取と作成・取消の使用量を表示する。直接X版の概算は旧方式の試行履歴に残る。 [APIの利用枠](https://developers.buffer.com/guides/api-limits.html) [同時予約枠](https://support.buffer.com/en-us/articles/how-many-posts-can-i-schedule-in-advance-Kmy2IEecqm)
+- Buffer Freeは1チャンネル1,000 APIリクエスト／30日、同時予約10件。MCPなどの利用もBufferのAPI枠に含まれる。VPS側は全チャンネル合計で直近約30日の800リクエストを運用上限とし、Buffer応答の残枠と待機時刻にも従う。制作室にVPSの読取と作成・取消の使用量を表示する。直接X版の概算は旧方式の試行履歴に残る。 [APIの利用枠](https://developers.buffer.com/guides/api-limits.html) [同時予約枠](https://support.buffer.com/en-us/articles/how-many-posts-can-i-schedule-in-advance-Kmy2IEecqm)
 - 初回指標は公開から約30時間後、次回は約7日後に対象をまとめて読み取る。Bufferの `metricsUpdatedAt` を併記する。日次更新のため観測時刻と元データの更新時刻に差がある。実際に返った指標だけを表示し、0・未取得・取得可能な指標なし・契約や権限による取得不可を分ける。クリックはBufferの指標名で表示する。 [投稿指標の取得](https://developers.buffer.com/examples/get-post-metrics.html)
 
 ## 正式切替
@@ -27,10 +37,10 @@ VPSのファイルは管理者専用の0600。Studio用の専用キーはWindows
 [共通本番公開手順](PRODUCTION_RELEASE.md)で正式監査・βの台帳・固定ソースを照合する。新しいBuffer版イメージ、追加Compose、専用ロールと秘密情報の構成は承認済みの計画で配置する。通常の公開手順で扱う既存サービスの範囲を確認し、構成追加は以下の切替手順で行う。 [検証済みの配備候補](../verification/THEME_X_BUFFER_20261204.md) [確認環境の更新契約](../design/PRODUCTION_DEPLOYMENT.md#確認環境の更新契約)
 
 1. 正式のWebと既存Workerのbuild・image・DB migration台帳、バックアップと空き容量を確認する。既に直接X版を使っている環境では運営画面で全体を停止し、送信ワーカーを止め、予約・旧方式の送信中と結果不明・投稿済み件数を確認する。既に外部送信した可能性のある直接X投稿は、元の記録を残して手動で結果を調べる。適用前の会員DBは `pg_dump -Fc` と `pg_restore --list`、SHA-256で保全する。
-2. 固定ソースのOps環境で `node --import tsx scripts/member-migrate.ts --theme-x --confirm-origin https://plunode.net` を実行する。054・055が台帳にあればチェックサムを照合し、056を追記する。初回未配備の正式環境では3件を同じ手順で適用する。送信開始前の予約は同じ予約IDでBuffer経由に移る。056のトリガーが旧ワーカー形式での新しい直接X送信試行を拒否する。
+2. 固定ソースのOps環境で `node --import tsx scripts/member-migrate.ts --theme-x --confirm-origin https://plunode.net` を実行する。054〜056が台帳にあればチェックサムを照合し、057を追記する。初回未配備の正式環境では4件を同じ手順で適用する。057の前に旧ワーカーを止める。057は既存のアカウント・予約・試行・受領を維持し、照合したチャンネルと言語を新規送信試行で検査する。送信開始前の予約は同じ予約IDでBuffer経由に移る。056のトリガーが旧ワーカー形式での新しい直接X送信試行を拒否する。
 3. ワーカー専用ロールにDBのCONNECTと `theme_x` のUSAGEを付与する。通常の読取は `control,accounts,exclusions,posts,attempts,observations,buffer_targets,buffer_gate,buffer_usage`。アカウント行の予約確定ロックには `GRANT UPDATE (updated_at) ON theme_x.accounts` を付与する。ワーカーに `posts,attempts,observations,buffer_gate,buffer_usage` のUPDATE、`attempts,observations,buffer_gate,buffer_usage` のINSERT、`worker_status` のSELECT・INSERT・UPDATEを付与する。Webの既存会員ロールにも `buffer_targets,buffer_gate,buffer_usage` を含む必要な操作権限を付与する。
 4. 承認済みのWeb imageを既存のWeb参照名に配置し、ワーカーimageを `THEME_X_IMAGE` に設定する。既存のComposeファイルの後ろに [X投稿の追加Compose](../../ops/theme-x.production.compose.yaml) を加える。`docker compose … --profile theme-x config --services` と `config --images` で選択を照合する。Webを更新し、正式の公開経路と未認証拒否、運営ページを確認する。既存知識Workerは切替対象外。
-5. 既存Webの運営画面でBufferの投稿先を確認する。 `docker compose … --profile theme-x up -d --no-deps theme-x` でワーカーを起動し、`theme_x.worker_status` の正式行の更新と `problem` を調べる。制作室の送信側稼働と接続先表示を確認する。外部送信は本人が自動投稿を有効にした後の通常予約から始める。
+5. Webの運営画面で設定した各言語のBuffer投稿先を確認する。同じアカウントの旧予約が登録言語と異なる場合は要対応に残す。 `docker compose … --profile theme-x up -d --no-deps theme-x` でワーカーを起動し、`theme_x.worker_status` の正式行の更新と `problem` を調べる。制作室の送信側稼働と接続先表示を確認する。外部送信は本人が自動投稿を有効にした後の通常予約から始める。
 
 ## 停止と復旧
 
