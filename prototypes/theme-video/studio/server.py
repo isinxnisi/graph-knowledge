@@ -192,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             query = parse_qs(url.query)
             if path == "/api/x-posts":
+                if query.get("models") == ["1"]:
+                    return self.respond(200, self.server.x_posting.models())
                 env = query.get("environment", ["production"])[0]
                 return self.respond(200, self.server.x_posting.read(env, {
                     key: query[key][0] for key in ("accountId", "tab", "themeId", "offset") if key in query

@@ -1,3 +1,5 @@
+2026年12月4日 制作室のX投稿の文言改善、投稿先別のモデル選択、3269への反映まで完了。既定はWSL版Codex CLIのGPT-6.2-Sol／高。公開第28版「1986年、ドラゴンクエストが生まれるまで」で実生成し、原文抜粋とリンク込みの文字数を日英で照合（253／265）。英語で入力上限に当たったため、重複するグラフデータと翻訳管理情報を省き、固定版・出典・翻訳本文を保持した。関連55試験、PC／スマホ幅のモデル切替と再生成操作、制作室から正式Buffer日英の読み取りを確認。3200／HTTPS βと正式VPSの公開経路も確認した。 [制作室のX投稿](../prototypes/theme-video/studio/README.md#x投稿)
+
 2026年12月4日 資料収集MCPの応答修正・正式Web切替まで完了｜βと本番の通常Chatで固定テーマ版、1項目の配送受付、公開反映を確認｜今回の終点まで完了。3200／HTTPS βはbuild `iBICjlz1x3ZOkkiOeuT6k`、正式Web `5f785040`／build `lnOgwBu8ZD40sKkeEVodz`。DB移行0件。定期実行設定と既存の配送条件を維持。 [実行記録](verification/KNOWLEDGE_MISSION_MCP_20261204.md)
 
 2026年12月4日 制作室のX投稿を日本語 @Plunode・英語 @PlunodeOffical に分離。隔離送信・PC／スマホ・3269／3200／HTTPS βの確認まで完了。β build `SVQY1q6I7zIUn0ryFPB-O`、会員58件。正式Web／投稿ワーカーを `589af11d`、Web build `c-H1IfCfo0e8zxU8WLUFQ` に切替。会員58件・知識14件。制作室から正式の日英接続・ワーカー稼働・予約0件を確認し、日英版の正式反映まで完了。投稿の全体停止と両アカウントの下書きモードは有効。[検証と正式切替](verification/THEME_X_BUFFER_20261204.md)

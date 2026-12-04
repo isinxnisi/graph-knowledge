@@ -1,6 +1,7 @@
 "use strict";
 
 const xDesk = {environment:"production", accountId:"", tab:"planned", offset:0, themeId:"", serial:0};
+let xModelCatalogue = null;
 const xTabs = [["planned","予定"],["draft","下書き"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
@@ -56,6 +57,7 @@ function xMutation(label,action,payload,version,style){
 async function openXPosts(hash,version){
   xDesk.themeId=hash.startsWith("#x-posts/theme/")?decodeURIComponent(hash.slice("#x-posts/theme/".length)):"";
   xDesk.offset=0;
+  xModelCatalogue=null;
   if(xDesk.themeId)xDesk.tab="planned";
   view("x-posts");
   document.title="X投稿 | Plunode 映像制作室";
@@ -65,8 +67,12 @@ async function refreshXDesk(version){
   const serial=++xDesk.serial;
   const q=new URLSearchParams(xDesk);
   for(const key of ["serial","themeId","accountId"])if(key==="serial"||!q.get(key))q.delete(key);
-  const data=await api("/api/x-posts?"+q);
+  const [data,models]=await Promise.all([
+    api("/api/x-posts?"+q),
+    xModelCatalogue||api("/api/x-posts?models=1").catch(()=>null),
+  ]);
   if(version!==state.routeVersion||serial!==xDesk.serial)return;
+  xModelCatalogue=models;
   renderXDesk(data,version);
   if(data.remote?.account)void refreshXOverview(q,data.remote,version,serial);
 }
@@ -100,6 +106,7 @@ async function refreshXOverview(query,remote,version,serial){
 function renderXDesk(data,version){
   const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
   const environment=xDesk.environment;
+  const generationOpen=desk.querySelector("#x-post-generation")?.open??false;
   desk.replaceChildren();
   const top=node("div",null,"x-controls");
   publishSelect(top,"環境","environment",[["production","正式"],["beta","β"]],xDesk.environment).onchange=async event=>{
@@ -187,21 +194,53 @@ function renderXDesk(data,version){
   header.append(overview);
   desk.append(header,xSettings(remote,version));
   const generate=node("details",null,"x-panel");
+  generate.id="x-post-generation";
+  generate.open=generationOpen;
   generate.append(node("summary","投稿案を生成"));
-  const form=node("div",null,"x-controls"), theme=xField(form,"テーマID（空欄は公開動画から選択）",xDesk.themeId);
+  const form=node("div",null,"x-controls"), theme=xField(form,"テーマID（任意）",xDesk.themeId);
+  const models=xModelCatalogue?.items??[], savedModel=data.local.modelAccounts?.[account.id]||"";
+  const defaultModel=models.find(item=>item.id===xModelCatalogue?.defaultId);
+  const selectedModel=savedModel?models.find(item=>item.id===savedModel):defaultModel;
+  const choices=[["",defaultModel?"既定 · "+defaultModel.label:"既定モデルを取得できません"],
+    ...models.map(item=>[item.id,item.label])];
+  if(savedModel&&!selectedModel)choices.push([savedModel,savedModel+"（利用不可）"]);
+  const model=publishSelect(form,"生成モデル","model",choices,savedModel);
+  model.disabled=!models.length;
+  model.title="この投稿先の新規生成・再生成・自動補充に使います";
   const language=account.buffer_language?null:publishSelect(form,"投稿言語","language",account.settings.languages.map(lang=>[lang,languageName[lang]]));
-  const target=publishSelect(form,"リンク先","target",[["theme","テーマの固定版"],["video","公開動画"]]);
+  const target=publishSelect(form,"投稿に載せるリンク","target",[["theme","Plunodeのテーマ固定版"],["video","YouTubeの動画"]]);
   const generateButton=xMutation("案を生成","generate",()=>({
     themeId:theme.value.trim(),language:account.buffer_language||language?.value,linkKind:target.value,
   }),version);
-  generateButton.disabled=!account.buffer_ready;
+  const canGenerate=account.buffer_ready&&Boolean(selectedModel);
+  generateButton.disabled=!canGenerate;
+  model.onchange=async()=>{
+    const selection=model.value;
+    model.disabled=generateButton.disabled=true;
+    try{
+      await xPost({action:"configure",environment,accountId:account.id,model:selection});
+      if(version!==state.routeVersion||environment!==xDesk.environment||account.id!==xDesk.accountId)return;
+      await refreshXDesk(version);
+      notify("この投稿先の生成モデルを保存しました。");
+    }catch(error){
+      model.value=savedModel;
+      model.disabled=!models.length;
+      generateButton.disabled=!canGenerate;
+      notify(error.message,true);
+    }
+  };
   form.append(generateButton);
   if(xDesk.themeId){
     const excluded=remote.excluded.includes(xDesk.themeId);
     form.append(xMutation(excluded?"このテーマの対象除外を解除":"このテーマを対象外にする","exclude",
       ()=>({themeId:xDesk.themeId,excluded:!excluded}),version));
   }
-  generate.append(form);
+  const themeList=node("a","テーマ別動画","text-link");
+  themeList.href="#themes";
+  const themeHelp=node("p",null,"subtle");
+  themeHelp.append(themeList,"の各行にある「X投稿」からテーマを指定できます。空欄なら、公開済みのYouTube動画が紐づくテーマを自動で選びます。");
+  generate.append(form,themeHelp);
+  if(!selectedModel)generate.append(node("p","利用可能な生成モデルを確認してください。","error"));
   desk.append(generate);
   const nav=node("nav",null,"x-controls");
   nav.setAttribute("aria-label","X投稿の一覧");
@@ -214,7 +253,7 @@ function renderXDesk(data,version){
   }
   desk.append(nav);
   if(!remote.posts.length)desk.append(node("p",xDesk.tab==="planned"?"表示する予約はありません。":"該当する投稿はありません。","subtle"));
-  for(const post of remote.posts)desk.append(xCard(post,remote,version));
+  for(const post of remote.posts)desk.append(xCard(post,remote,version,canGenerate));
   if(xDesk.offset||remote.more){
     const paging=node("div",null,"x-controls");
     if(xDesk.offset)paging.append(publishingButton("前の30件",async()=>{xDesk.offset-=30; await refreshXDesk(version);}));
@@ -282,7 +321,7 @@ function xSettings(remote,version){
     xMoney(legacyUsage.direct_estimated_cents)+"。"));
   return panel;
 }
-function xCard(post,remote,version){
+function xCard(post,remote,version,canGenerate){
   const card=node("article",null,"x-panel x-card");
   const display=post.state==="accepted"?(xBufferStatuses[post.buffer_status]||xStates.accepted):xStates[post.state];
   card.append(node("h3",post.title+" · "+(display||post.state)),
@@ -313,7 +352,7 @@ function xCard(post,remote,version){
       }catch{if(own===seq)count.textContent="文字数をVPSで確認できません。";}
     };
     text.oninput=()=>{clearTimeout(timer); timer=setTimeout(check,450);};
-    edit.append(count,externalLink(post.link,"投稿先リンクを確認"));
+    edit.append(count,externalLink(post.link,"投稿に載るリンクを確認"));
     const scheduled=xField(form,"予定日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
     scheduled.disabled=remote.account.mode!=="auto";
     form.append(xMutation("本文・日時を保存","edit",()=>({...payload,body:text.value,
@@ -321,9 +360,10 @@ function xCard(post,remote,version){
     }),version));
     edit.append(form);
     const controls=node("div",null,"x-controls");
-    controls.append(xMutation("切り口を変えて再生成","generate",()=>({themeId:post.theme_id,language:post.language,
-      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload}),version),
-      xMutation("この候補を取消","cancel",()=>payload,version));
+    const regenerate=xMutation("切り口を変えて再生成","generate",()=>({themeId:post.theme_id,language:post.language,
+      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload}),version);
+    regenerate.disabled=!canGenerate;
+    controls.append(regenerate,xMutation("この候補を取消","cancel",()=>payload,version));
     card.append(edit,controls);
   }
   if(post.state==="uncertain"&&post.provider==="direct")

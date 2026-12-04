@@ -234,7 +234,7 @@ def _claude_models():
     return _claude_catalog[1]
 
 
-def list_models(*, author=False):
+def list_models(*, author=False, include_claude=True):
     """Read the catalog of the CLI that will execute the selected task."""
     global _catalog, _author_catalog
     with _catalog_lock:
@@ -247,7 +247,10 @@ def list_models(*, author=False):
                 except (OSError, subprocess.SubprocessError):
                     command = []
                 _author_catalog = _model_catalog(command, _author_catalog)
-            return [dict(item) for item in (*_author_catalog[1], *_claude_models())]
+            models = _author_catalog[1]
+            if include_claude:
+                models = [*models, *_claude_models()]
+            return [dict(item) for item in models]
         executable = shutil.which("codex")
         _catalog = _model_catalog([executable] if executable else [], _catalog)
         return [dict(item) for item in _catalog[1]]

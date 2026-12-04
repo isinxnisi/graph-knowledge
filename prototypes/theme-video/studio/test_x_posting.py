@@ -181,15 +181,54 @@ class XStudioTest(unittest.TestCase):
             self.assertEqual([call.args[1]["accountId"] for call in queued.call_args_list], [english])
         self.assertEqual(self.service.local(ENV)["replenishAccounts"], {english: True, ACCOUNT: True})
 
-    def test_cli_structured_output_is_recorded_with_model_and_usage(self):
-        with patch("editor.list_models", return_value=[{"family": "Sol", "modelId":"gpt-6-sol", "effort":"medium", "available":True}]), \
-             patch("editor._call_writer", return_value=(OUTPUT, {"input_tokens":80})) as writer:
-            output, metadata = self.service._writer({"theme": SNAPSHOT})
+    def test_cli_uses_preferred_high_model_and_preserves_source_context(self):
+        options = [
+            {"id": "gpt-6.2-astra", "modelId": "gpt-6.2-astra", "family": "Astra", "effort": "high", "available": True},
+            {"id": "gpt-6.2-sol", "modelId": "gpt-6.2-sol", "family": "Sol", "effort": "high", "available": True},
+        ]
+        snapshot = {**SNAPSHOT, "snapshot": {"duplicate": "x" * 200_000},
+                    "displayTranslations": [{"target": {"field": "assertion"}, "text": "English claim",
+                                             "originalText": "条件Aでは結果が変わった。", "originalHash": "hash"}]}
+        with patch("editor.list_models", return_value=options) as catalogue, \
+             patch("editor._call_writer", return_value=(OUTPUT, {"input_tokens": 80})) as writer:
+            output, metadata = self.service._writer({"theme": snapshot})
         self.assertEqual(output, OUTPUT)
         self.assertEqual(json.loads(metadata["output"]), OUTPUT)
-        self.assertEqual(metadata["model"], "gpt-6-sol")
+        self.assertEqual((metadata["model"], metadata["effort"]), ("gpt-6.2-sol", "high"))
+        self.assertEqual(metadata["instruction"], "theme-x-v2")
         self.assertEqual(metadata["usage"], {"input_tokens": 80})
-        self.assertEqual(writer.call_args.args[0]["effort"], "medium")
+        catalogue.assert_called_once_with(author=True, include_claude=False)
+        self.assertTrue(writer.call_args.kwargs["author_cli"])
+        prompt = writer.call_args.args[0]["prompt"]
+        self.assertIn("English claim", prompt)
+        self.assertIn("別地域では未確認。", prompt)
+        self.assertIn("根拠の読解に必要な文脈", prompt)
+        self.assertNotIn('"duplicate"', prompt)
+        self.assertNotIn('"originalHash"', prompt)
+
+    def test_model_preference_persists_and_replayed_requests_keep_the_queued_choice(self):
+        english = "1869472122270123457"
+        models = [
+            {"id": "gpt-6.2-astra", "modelId": "gpt-6.2-astra", "family": "Astra", "effort": "high", "available": True},
+            {"id": "gpt-6.2-sol", "modelId": "gpt-6.2-sol", "family": "Sol", "effort": "high", "available": True},
+        ]
+        operation = {"accountId": ACCOUNT, "operationId": str(uuid.uuid4()), "themeId": THEME, "language": "ja"}
+        with patch("editor.list_models", return_value=models):
+            self.service.configure(ENV, {"accountId": ACCOUNT, "model": "gpt-6.2-astra"})
+            self.service.configure(ENV, {"accountId": english, "model": "gpt-6.2-sol"})
+            self.service.request(ENV, operation)
+            self.service.configure(ENV, {"accountId": ACCOUNT, "model": ""})
+            self.service = self.studio()
+            self.assertEqual(self.service.local(ENV)["modelAccounts"], {english: "gpt-6.2-sol"})
+            self.assertEqual(self.service.request(ENV, operation)["state"], "queued")
+            self.assertTrue(self.service.work_once())
+            self.assertEqual(self.payloads[0]["model"], "gpt-6.2-astra")
+            with patch("editor._call_writer", return_value=(OUTPUT, {})) as writer:
+                _, metadata = self.service._writer(self.payloads[0])
+            self.assertEqual(metadata["model"], "gpt-6.2-astra")
+            self.assertNotIn('"model": "gpt-6.2-astra"', writer.call_args.args[0]["prompt"])
+            with self.assertRaisesRegex(ValueError, "利用可能な生成モデル"):
+                self.service.configure(ENV, {"accountId": ACCOUNT, "model": "not-available"})
 
     def test_usage_limit_is_visible_and_no_alternative_model_is_called(self):
         self.writer_error = "モデルの利用上限に達しました。"
