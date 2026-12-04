@@ -10,7 +10,7 @@ import uuid
 from editor import _DATA_NOTICE, WriterInputTooLarge
 from ledger import Ledger
 from x_posting import (
-    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting, resolve_evidence,
+    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, XBridgeError, XPosting, resolve_evidence, writing_context,
 )
 
 ENV = "beta"
@@ -259,6 +259,31 @@ class XStudioTest(unittest.TestCase):
             self.service.replenish_once()
             self.assertEqual([call.args[1]["accountId"] for call in queued.call_args_list], [english])
         self.assertEqual(self.service.local(ENV)["replenishAccounts"], {english: True, ACCOUNT: True})
+
+    def test_writer_context_catalogs_shared_sources_and_keeps_distinct_reading_material(self):
+        row = SNAPSHOT["records"][0]
+        source = row["sources"][0]
+        entity = {"id": "entity:test", "revision": 1, "content": {"name": "被写体"}}
+        reading = {"locale": "ja", "lead": "公開の導入"}
+        other_reading = {"locale": "en", "lead": "English introduction"}
+        content = {**SNAPSHOT["theme"]["content"], "reading": [reading, other_reading],
+                   "stories": [{"text": "原文のストーリー"}], "timeline": [{"text": "年表の記録"}]}
+        rows = [{**row, "entities": [entity]}, {**row, "entities": [entity]}]
+        snapshot = {**SNAPSHOT, "theme": {**SNAPSHOT["theme"], "content": content}, "records": rows,
+                    "presentation": {**reading, "state": "published"}}
+
+        context = writing_context(snapshot, {"1": [0, 0]})
+
+        self.assertEqual(context["sourceCatalog"], [source])
+        self.assertEqual(context["entityCatalog"], [entity])
+        self.assertEqual([r["sources"] for r in context["records"]], [[0], [0]])
+        self.assertEqual([r["entities"] for r in context["records"]], [[0], [0]])
+        self.assertEqual(context["theme"]["content"]["reading"], [other_reading])
+        self.assertEqual(context["presentation"], snapshot["presentation"])
+        self.assertEqual(context["theme"]["content"]["stories"], content["stories"])
+        self.assertEqual(context["theme"]["content"]["timeline"], content["timeline"])
+        self.assertEqual(snapshot["records"][0]["sources"], [source])
+        self.assertEqual(snapshot["theme"]["content"]["reading"], [reading, other_reading])
 
     def test_cli_uses_preferred_high_model_and_preserves_source_context(self):
         options = [

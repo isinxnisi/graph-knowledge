@@ -23,12 +23,15 @@ INSTRUCTION = """Plunodeは、出典を辿りながら、知識の意外なつ�
 対比、小さなエピソード、人物を辿る展開、短い年表なども使えます。見本を手がかりに、題材に合う見せ方を選んでください。
 
 前提：
-・素材は、渡された公開テーマの固定版と、そのStory・年表・個別記録・出典です。事実とつながりは資料に裏付けられ、時期・条件・帰属・例外を保ちます。因果・意図・受け止め・「初」「唯一」も裏付けのある範囲で扱い、解釈は事実と区別して伝えます。動画の内容も、入力から確認できる範囲を扱います。
+・素材は、渡された公開テーマの固定版と、そのStory・年表・個別記録・出典です。個別記録の sources と entities は、テーマ資料の sourceCatalog と entityCatalog の位置を示します（0始まり）。事実とつながりは資料に裏付けられ、時期・条件・帰属・例外を保ちます。因果・意図・受け止め・「初」「唯一」も裏付けのある範囲で扱い、解釈は事実と区別して伝えます。動画の内容も、入力から確認できる範囲を扱います。
 ・見本は表現の参考です。今回の事実の根拠はevidenceOptionsから取ります。同じ投稿言語の他アカウント分も含め、履歴にある中心事実・根拠・本文の言い換えは重複として扱います。支持できる新しい発見がなければ、factは空文字、paragraphsとevidenceは空配列を返します。
 ・指定言語の本文をparagraphsに入れます。段落間の空行込みで加重255文字以内です。日本語と絵文字は加重2文字で数えます。URL・メンション・ハッシュタグは本文に含めず、固定リンクは後から付加されます。
 ・factは中心となる発見、evidenceはevidenceOptionsのキーと原文に連続する正確な抜粋です。抜粋のそばにある evidenceKey を、その抜粋のキーとして使います。つながりを述べる場合は、その関係まで裏付ける箇所を示します。出力は指定されたJSON形式です。"""
 
-JAPANESE_LAYOUT_INSTRUCTION = "タイムラインで流し見しても話の区切りが見えるように、改行や空行を使ってください。"
+JAPANESE_LAYOUT_INSTRUCTION = (
+    "初めて読む人にも意味が伝わるよう、数字や条件をふだんの言葉で説明してください。"
+    "一文に条件や結果が重なるときは文を分け、話が進むところで改行や空行を使ってください。"
+)
 
 EXAMPLES = {
     "ja": (
@@ -292,20 +295,7 @@ class XPosting:
         choice = next((item for item in models["items"] if item["id"] == selection), None)
         if not choice:
             raise RuntimeError("選択した生成モデルを利用できません。生成モデルの設定とCodex CLIのログインを確認してください。")
-        # The graph snapshot duplicates the fixed theme and records. Keep original excerpts in
-        # the records and label them in the prompt without changing the source snapshot.
-        data["theme"] = {key: value for key, value in data["theme"].items() if key != "snapshot"}
-        if "displayTranslations" in data["theme"]:
-            data["theme"]["displayTranslations"] = [
-                {"target": item["target"], "text": item["text"]} for item in data["theme"]["displayTranslations"]
-            ]
-        references = data["evidenceOptions"]
-        if references:
-            records = deepcopy(data["theme"]["records"])
-            for key, (record_index, evidence_index) in references.items():
-                evidence = records[record_index]["record"]["content"]["evidence"]
-                evidence[evidence_index] = {**evidence[evidence_index], "evidenceKey": key}
-            data["theme"]["records"] = records
+        data["theme"] = writing_context(data["theme"], data["evidenceOptions"])
         string = {"type": "string"}
         shape = _object({
             "fact": string,
@@ -508,6 +498,50 @@ class XPosting:
             if not worked:
                 self.wake.wait(15)
                 self.wake.clear()
+
+
+def writing_context(snapshot, references):
+    context = {key: value for key, value in snapshot.items() if key != "snapshot"}
+    if "displayTranslations" in context:
+        context["displayTranslations"] = [
+            {"target": item["target"], "text": item["text"]} for item in context["displayTranslations"]
+        ]
+
+    theme = context["theme"]
+    content = theme["content"]
+    if "reading" in content:
+        presentation = context.get("presentation", {})
+        # Keep additional reading material even when the public presentation supplies the same locale.
+        reading = [item for item in content["reading"]
+                   if not item or any(key not in presentation or presentation[key] != value for key, value in item.items())]
+        context["theme"] = {**theme, "content": {**content, "reading": reading}}
+
+    records = deepcopy(context["records"])
+    for key, (record_index, evidence_index) in references.items():
+        evidence = records[record_index]["record"]["content"]["evidence"]
+        evidence[evidence_index] = {**evidence[evidence_index], "evidenceKey": key}
+    # Catalog identical entries once while retaining the original order of each record's links.
+    context["sourceCatalog"] = index_record_catalog(records, "sources")
+    context["entityCatalog"] = index_record_catalog(records, "entities")
+    context["records"] = records
+    return context
+
+
+def index_record_catalog(records, field):
+    catalog = []
+    indices = {}
+    for row in records:
+        if field not in row:
+            continue
+        references = []
+        for entry in row[field]:
+            signature = json.dumps(entry, ensure_ascii=False, sort_keys=True)
+            if signature not in indices:
+                indices[signature] = len(catalog)
+                catalog.append(entry)
+            references.append(indices[signature])
+        row[field] = references
+    return catalog
 
 
 def resolve_evidence(options, found):
