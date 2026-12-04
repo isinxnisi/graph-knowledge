@@ -753,7 +753,7 @@ function placementVideoInfo(item) {
   card.append(thumb, copy);
   return card;
 }
-function openVideoPicker(trigger, {title, hint, candidates, currentVideo, empty, choose}) {
+function openVideoPicker(trigger, {title, hint, notice, candidates, currentVideo, empty, choose}) {
   const dialog = node("dialog", null, "placement-picker");
   dialog.setAttribute("aria-label", title);
   const body = node("div", null, "placement-picker-body");
@@ -764,7 +764,9 @@ function openVideoPicker(trigger, {title, hint, candidates, currentVideo, empty,
   const results = node("div", null, "placement-picker-results");
   const status = node("small", null, "subtle");
   status.setAttribute("role", "status");
-  body.append(header, node("p", hint, "subtle"), field, status, results);
+  body.append(header, node("p", hint, "subtle"));
+  if (notice) body.append(notice);
+  body.append(field, status, results);
   dialog.append(body);
 
   const fold = (value) => trim(value).normalize("NFKC").toLocaleLowerCase();
@@ -806,7 +808,17 @@ function openVideoPicker(trigger, {title, hint, candidates, currentVideo, empty,
 function pendingPlacement(placement, item) {
   return Boolean(placement.supportsPrivateVideos && item?.privatePlacement || placement.supportsScheduledVideos && item?.publishAt);
 }
-function placementVideoField(parent, placement, lang, slot, entries, editable, changed) {
+function placementVideoNotice(lang, issue) {
+  const channel = productionLanguage[lang] + "チャンネル";
+  const reconnect = issue === "reconnect";
+  const notice = node("p", reconnect
+    ? channel + "のGoogle認証が切れているため、確認済みの作品だけを表示しています。"
+    : channel + "で一部の作品をYouTubeに照合できませんでした。", "status-box bad");
+  notice.append(" ", externalLink("/#publishing", reconnect ? "YouTube設定で再接続" : "YouTube設定を確認"),
+    reconnect ? "し、テーマ掲載を再読み込みしてください。" : "してください。");
+  return notice;
+}
+function placementVideoField(parent, placement, lang, slot, entries, issue, editable, changed) {
   const box = node("section", null, "placement-video-field");
   const header = node("div", null, "inline");
   const selected = node("div", null, "placement-video-selected");
@@ -821,6 +833,7 @@ function placementVideoField(parent, placement, lang, slot, entries, editable, c
         : placement.supportsScheduledVideos
           ? "公開・限定公開と公開予約中の作品を選べます。予約中の作品はYouTubeで再生可能になってから表示されます。"
           : "YouTubeに投稿・登録済みで、埋め込みできる公開・限定公開の作品が表示されます。",
+      notice: issue ? placementVideoNotice(lang, issue) : null,
       candidates, currentVideo: slot.editions[lang]?.videoId,
       empty: "この言語で掲載できる作品はありません。案件の「YouTube投稿」で投稿・登録状況を確認できます。",
       choose: (item) => {
@@ -932,7 +945,7 @@ function describePlacementPreview(preview, result, environment, local = false) {
     preview.append(clips.length ? row : node("p", "表示できる素材はありません。", "subtle"));
   }
 }
-function buildPlacementEditor(editor, placement, environment, entries) {
+function buildPlacementEditor(editor, placement, environment, entries, checkIssues) {
   const original = JSON.stringify(placement.slots);
   const slots = structuredClone(placement.slots);
   const current = placement.latestRevision === placement.revision;
@@ -951,7 +964,7 @@ function buildPlacementEditor(editor, placement, environment, entries) {
     const data = await api("/api/placement/theme?" + new URLSearchParams({
       environment:environment.id, themeId:placement.themeId, revision
     }));
-    buildPlacementEditor(editor, data, environment, entries);
+    buildPlacementEditor(editor, data, environment, entries, checkIssues);
   }, "quiet small"));
   if (!current) {
     previous.append(node("small", "以前の公開版に登録された動画や画像を外せます。", "subtle"));
@@ -1027,7 +1040,9 @@ function buildPlacementEditor(editor, placement, environment, entries) {
         format.disabled = !current;
         format.onchange = () => { slot.format = format.value; refresh(); };
         const changed = () => { format.value = slot.format; updateTitle(); refresh(); };
-        for (const lang of ["ja", "en"]) placementVideoField(profile, placement, lang, slot, entries, current, changed);
+        for (const lang of ["ja", "en"]) {
+          placementVideoField(profile, placement, lang, slot, entries, checkIssues[lang], current, changed);
+        }
       } else {
         const image = imageCandidate?.images.ja || imageCandidate?.images.en;
         if (image?.credit) article.append(node("small", image.credit));
@@ -1104,7 +1119,7 @@ function buildPlacementEditor(editor, placement, environment, entries) {
     const stateKey = JSON.stringify(slots);
     if (lastRequest.key !== stateKey) lastRequest = {key: stateKey, id: placementId()};
     const updated = await api("/api/placement/theme", changePayload("save", lastRequest.id));
-    buildPlacementEditor(editor, updated, environment, entries);
+    buildPlacementEditor(editor, updated, environment, entries, checkIssues);
     notify(pending.length ? "掲載設定を保存しました。非公開の動画はYouTubeで再生可能になると表示されます。"
       : "公開テーマの掲載内容を更新しました。");
   }, "primary small");
@@ -1140,10 +1155,15 @@ async function openPlacementDesk(version = state.routeVersion) {
   if (version !== state.routeVersion) return;
   const desk = $("placement-desk"), lookup = node("form", null, "placement-search");
   const results = node("div", null, "placement-results"), editor = node("div");
-  desk.replaceChildren(lookup, results, editor);
-  if (videos.scheduleCheckFailed) {
+  const checkIssues = videos.checkIssues || {};
+  desk.replaceChildren(lookup);
+  for (const lang of ["ja", "en"]) {
+    if (checkIssues[lang]) desk.append(placementVideoNotice(lang, checkIssues[lang]));
+  }
+  if (videos.scheduleCheckFailed && !Object.keys(checkIssues).length) {
     desk.append(node("p", "一部の非公開動画をYouTubeで確認できませんでした。対象チャンネルの接続を確認してください。", "subtle"));
   }
+  desk.append(results, editor);
   const environment = publishSelect(lookup, "掲載先", "environment",
     settings.environments.map((item) => [item.id, placementEnvironmentLabel(item.id) + " ・ " + new URL(item.origin).hostname]), "production");
   const query = publishInput(lookup, "公開テーマ名", "query", placementTarget?.title || "", "search");
@@ -1163,7 +1183,7 @@ async function openPlacementDesk(version = state.routeVersion) {
         const read = ++placementVersion;
         const data = await api("/api/placement/theme?" + new URLSearchParams({environment:targetEnv.id, themeId:theme.id, revision:theme.revision}));
         if (version === state.routeVersion && read === placementVersion) {
-          buildPlacementEditor(editor, data, targetEnv, works);
+          buildPlacementEditor(editor, data, targetEnv, works, checkIssues);
           if (!data.supportsPrivateVideos && works.some((item) => item.privatePlacement && !item.publishAt)) {
             editor.append(node("p", data.supportsScheduledVideos
               ? "この掲載先では、公開予約を設定すると非公開の動画を選べます。"

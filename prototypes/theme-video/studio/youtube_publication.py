@@ -179,21 +179,27 @@ def remote_state(resource):
                 error="YouTubeで動画の処理または公開が拒否されました。YouTube Studioで詳細を確認してください。" if state == "rejected" else None)
 
 
-def private_placement(resource, item, now):
+def placement_observation(resource, item, now):
     try:
         check_video(resource, item["videoId"], item["channelId"], item["lang"])
-        snippet = resource["snippet"]
-        declared = snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")
-        if declared and declared.split("-")[0] != item["lang"]:
-            return None
         facts = remote_state(resource)
-        if facts["status"] != "ready" or facts["privacy"] != "private" or not facts["embeddable"]:
-            return None
-        publish_at = remote_schedule(resource)
-        upcoming = publish_at and datetime.fromisoformat(publish_at) > now
-        return {"lang": item["lang"], "videoId": item["videoId"], "publishAt": publish_at if upcoming else None}
     except ValueError:
         return None
+    snippet = resource["snippet"]
+    declared = snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")
+    if declared and declared.split("-")[0] != item["lang"]:
+        return None
+    playable = facts["status"] == "ready" and facts["embeddable"]
+    private = bool(playable and facts["privacy"] == "private")
+    try:
+        publish_at = remote_schedule(resource) if private else None
+    except ValueError:
+        return None
+    return dict(status=facts["status"], privacy=facts["privacy"], embeddable=facts["embeddable"],
+                checkedAt=iso(facts["checked_at"]), title=snippet.get("title") or item["title"],
+                canEmbed=bool(playable and facts["privacy"] in ("public", "unlisted")),
+                privatePlacement=private,
+                publishAt=publish_at if publish_at and datetime.fromisoformat(publish_at) > now else None)
 
 
 class YouTubePublication(ChannelAccounts):
@@ -247,38 +253,46 @@ class YouTubePublication(ChannelAccounts):
             items.append(item)
         return {"items": items}
 
-    def placement_private_videos(self, items):
+    def placement_observations(self, items):
         groups = {}
         for item in items:
             if item["videoId"] and item["status"] in ("ready", "processing"):
                 groups.setdefault((item["lang"], item["channelId"]), {})[item["videoId"]] = item
-        verified = []
-        failed = False
+        observations = {}
+        issues = {}
         for (lang, channel), by_id in groups.items():
             try:
                 token = self.credential(lang, channel, cached=True)
                 ids = list(by_id)
                 for offset in range(0, len(ids), 50):
-                    resources = self.api.placement_videos(token, ids[offset:offset + 50])
-                    for resource in resources:
-                        item = by_id.get(resource.get("id"))
-                        match = item and private_placement(resource, item, datetime.now(timezone.utc))
-                        if match:
-                            verified.append(match)
+                    batch = ids[offset:offset + 50]
+                    resources = self.api.placement_videos(token, batch)
+                    if not isinstance(resources, list) or any(not isinstance(resource, dict) or
+                            not isinstance(resource.get("id"), str) for resource in resources):
+                        raise ValueError("YouTubeの掲載候補を読み取れませんでした。")
+                    by_video = {resource["id"]: resource for resource in resources}
+                    now = datetime.now(timezone.utc)
+                    for video in batch:
+                        resource = by_video.get(video)
+                        observations[lang, video] = placement_observation(resource, by_id[video], now) if resource else None
+            except RemoteError as exc:
+                if exc.status == 401 or exc.reason == "invalid_grant":
+                    issues[lang] = "reconnect"
+                else:
+                    issues.setdefault(lang, "lookup")
             except (ValueError, OSError):
-                failed = True
-        return verified, failed
+                issues.setdefault(lang, "lookup")
+        return observations, issues
 
     def placement_candidates(self):
         items = self.summary()["items"]
-        verified, failed = self.placement_private_videos(items)
-        videos = {(item["lang"], item["videoId"]): item for item in verified}
+        observations, issues = self.placement_observations(items)
         for item in items:
-            private = videos.get((item["lang"], item["videoId"]))
-            item.update(privatePlacement=private is not None, publishAt=private["publishAt"] if private else None)
-            if private:
-                item.update(status="ready", privacy="private", canEmbed=False)
-        return {"items": items, "scheduleCheckFailed": failed}
+            key = (item["lang"], item["videoId"])
+            item.update(privatePlacement=False, publishAt=None)
+            if key in observations:
+                item.update(observations[key] or {"canEmbed": False})
+        return {"items": items, "scheduleCheckFailed": bool(issues), "checkIssues": issues}
 
     def check_placement_videos(self, slots):
         if not isinstance(slots, list) or len(slots) > 48:
@@ -295,8 +309,9 @@ class YouTubePublication(ChannelAccounts):
                     entry = editions[lang]
                     ids.add((lang, video_id(entry.get("videoId") if isinstance(entry, dict) else None)))
         items = [item for item in self.summary()["items"] if (item["lang"], item["videoId"]) in ids]
-        verified, _ = self.placement_private_videos(items)
-        return verified
+        observations, _ = self.placement_observations(items)
+        return [{"lang": lang, "videoId": ident, "publishAt": item["publishAt"]}
+                for (lang, ident), item in observations.items() if item and item["privatePlacement"]]
 
     def _medium(self, case_id, run, lang, name):
         path = self.ledger.media(case_id, run, language(lang), name)

@@ -402,9 +402,62 @@ class PublicationTest(unittest.TestCase):
             lookup.return_value = [dict(resource, snippet={**resource["snippet"], "channelId": "wrong-channel"})]
             self.assertEqual(self.yt.check_placement_videos(slots), [])
             lookup.side_effect = RemoteError(401)
-            self.assertTrue(self.yt.placement_candidates()["scheduleCheckFailed"])
+            result = self.yt.placement_candidates()
+            self.assertTrue(result["scheduleCheckFailed"])
+            self.assertEqual(result["checkIssues"], {"ja": "reconnect"})
         self.assertEqual(self.row()["privacy"], "private")
         self.assertEqual(self.google.created, 0)
+
+    def test_placement_uses_current_public_status_and_drops_unplayable_videos(self):
+        video = "abcDEF-1234"
+        self.google.privacy = "private"
+        job = self.yt.register(self.case_id, self.run, "ja", {"videoId": video, "channelId": self.google.channel_id})
+        title = self.google.video("access", video)["snippet"]["title"]
+        for privacy in ("public", "unlisted"):
+            self.google.privacy = privacy
+            result = self.yt.placement_candidates()
+            item, = result["items"]
+            self.assertEqual((item["privacy"], item["title"]), (privacy, title))
+            self.assertTrue(item["canEmbed"])
+            self.assertFalse(item["privatePlacement"])
+            self.assertEqual(result["checkIssues"], {})
+        self.assertEqual(self.row()["privacy"], "private")
+
+        self.yt.action(job["id"], "sync", {})
+        self.now()
+        self.assertTrue(self.yt.summary()["items"][0]["canEmbed"])
+        resource = self.google.video("access", video)
+        with patch.object(self.google, "placement_videos") as lookup:
+            for resources in ([], [dict(resource, status={**resource["status"], "embeddable": False})],
+                              [dict(resource, snippet={**resource["snippet"], "defaultAudioLanguage": "en"})]):
+                lookup.return_value = resources
+                with self.subTest(resources=resources):
+                    item, = self.yt.placement_candidates()["items"]
+                    self.assertFalse(item["canEmbed"])
+                    self.assertFalse(item["privatePlacement"])
+
+    def test_placement_reports_expired_channel_without_hiding_other_channel(self):
+        ja_video, en_video = "abcDEF-1234", "abcDEF-5678"
+        ja_channel = self.google.channel_id
+        self.google.privacy = "private"
+        self.yt.register(self.case_id, self.run, "ja", {"videoId": ja_video, "channelId": ja_channel})
+        resource = self.google.video("access", ja_video)
+        self.google.channel_id, self.google.language, self.google.privacy = "UC" + "b" * 22, "en", "public"
+        self.login("en")
+        self.yt.register(self.case_id, self.run, "en", {"videoId": en_video, "channelId": self.google.channel_id})
+
+        def credential(lang, channel, *, cached):
+            if lang == "en":
+                raise RemoteError(400, "invalid_grant")
+            return "access"
+
+        with patch.object(self.yt, "credential", side_effect=credential), \
+                patch.object(self.google, "placement_videos", return_value=[resource]):
+            result = self.yt.placement_candidates()
+        items = {item["lang"]: item for item in result["items"]}
+        self.assertEqual(result["checkIssues"], {"en": "reconnect"})
+        self.assertTrue(items["ja"]["privatePlacement"])
+        self.assertTrue(items["en"]["canEmbed"])
 
     def test_free_form_same_time_plan_only_writes_on_apply(self):
         self.google.privacy = "private"
