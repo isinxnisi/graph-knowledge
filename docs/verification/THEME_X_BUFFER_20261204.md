@@ -86,3 +86,11 @@ Fドライブの保管先に `recovery-manifest.json` と `extra-tar-manifest.js
 移行前の正式会員DBダンプは829,475,136 bytes（約791 MiB）。復元リスト・SHA-256と正式切替の記録は `/root/plunode-buffer-dual-589af11dd2af-fc80fcbc` に保管。正式反映後のVPS空きは約14.9 GiB。別途 `/opt/graph-knowledge/backups` の内訳は約20.6 GiBで、うちDBダンプ42ファイルが約11.2 GiBだった。
 
 運用開始は制作室の「X投稿」で、利用する投稿先の動作を「自動投稿」に設定し、個別の「再開」と「全体停止を解除」を使う。実投稿後の指標の取得範囲は実運用時に確認する。
+
+## 投稿案の受領不整合を正式で修正
+
+2026年12月4日 JST。制作室で生成された `theme-x-v2` の記録を正式Webが旧形式の受領条件で拒否していた。生成記録の実際の推論レベルを表示し、生成済みコマンドの再送を追加した。新旧の受領条件を隔離PostgreSQL・模擬Bufferで検証し、制作室と3200／HTTPS β（build `ShPX4XTtQkISaeQ7upTkm`）へ反映した。
+
+23:53 JSTに正式Webを `b3e68ae1e35c0e9264dd5a89515ad0e52edfff9b`／build `_hrdqNzsmc72VyFusrYEF` へ切り替えた。会員台帳58・知識台帳14、DB移行0件。Buffer専用ワーカーと既存の知識3 Workerの継続、正式HTTPSのTOP・データセット・検索2ページを確認した。対応の監査記録は `/root/plunode-x-receipt-b3e68ae1e35c-ac96da0e` に保管した。
+
+23:26に生成済みだった「ツタンカーメン王墓の発見が世界のニュースになるまで」を、保存済みコマンドと同じ操作IDで再送した。制作室から新しい下書きを読み戻し、元の本文・根拠・GPT-6.2-Sol／高の生成記録と一致した。全体停止と日本語投稿先の下書きモードを確認し、予約0件、Bufferへの投稿要求0件だった。
