@@ -77,3 +77,10 @@
 | godzilla-ja | `4d8009e4e9cb88dbb16df5f912f84bed40fbfbc7265766d31198ae881bf71fc5` | `b64671f056d94e37b6166f4ffbbb076e0e09b7f0efe954ad69e730e6e615d163` | `b7abafa6fdc07dca2101b03850736d19214afa83e1e3b6d3ce8131f4bdbe8ddc` |
 | dragon-ja | `992e35ca18afe0b2bfaeef96ee9a24dd40da51aa8c2188cbf558630aeeb35e79` | `413f5763f14f73b94fb32bd423a0d618b07484a4cc0bbf48f7a9d06734bc99e6` | `a728ff0b601d93dc741f546468e829c11ce0e4472c43f2041f93c4ef9216c601` |
 | dragon-en | `8e15f6330dc0c3a313fb23486a766cb55d2948472ee52c2a2b1a054ed172f232` | `798d4dcedf37337a71671e1c10dde97e3340376d1a9eb9c10322349979ded86b` | `36e95d2889609560d434e9dd991d6cc87719fb73651a51949f76f1b3ae2eed37` |
+
+## 反映済み
+
+- 制作室3269を既存の起動タスクで再起動し、正式の日英投稿先 `@Plunode` と `@PlunodeOffical` を読み戻した。全体停止、両先の下書きモード、予約0件と外部送信増分0件を確認。
+- ローカル3200／HTTPS βは `FTXF4WAtk4oqpgIJZu-1e`。既存のβ接続設定で起動し、両方でデータセット、公開世代、同じ固定テーマ第12版を確認。
+- 正式Webは `0d566bb3`／build `Hgv7lJTI9JPckpDjNS3V8`。稼働版との差は生成記録の受領条件1ファイル。共通公開手順でWebだけを切り替え、TOP、データセット、公開世代、検索2ページ、ゴジラ第18版を確認した。DB移行0件（会員58・知識14）、知識3 Workerと環境設定の監査値が一致した。
+- 正式の封印と切替記録は3版対応のWeb資材と保管。VPSの切替後の空きは約14.4 GiB。
