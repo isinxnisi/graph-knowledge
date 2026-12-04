@@ -4,9 +4,9 @@
 
 ## 初回設定
 
-1. [BufferのAPI設定](https://publish.buffer.com/settings/api) で個人APIキーを用意する。VPS管理者が正式専用の `theme-x-buffer.env` に登録する。制作室の入力欄は既存のPlunode専用接続キー用。Buffer個人APIキーはVPSに保管する。Bufferコネクタで確認した正式候補は **My organization → Plunode（X）**。Buffer組織IDは `6ad610d54961f513928cf9fa`、チャンネルIDは `6ad61152778b240e2f5821fc`。運用開始前に現在の接続先を照合する。 [Bufferの認証](https://developers.buffer.com/guides/authentication.html)
+1. [BufferのAPI設定](https://publish.buffer.com/settings/api) で個人APIキーを用意する。VPS管理者が `/opt/graph-knowledge/theme-x-buffer.env` に登録し、正式のWebを再作成して秘密設定を読み込ませる。制作室の入力欄はPlunode専用接続キー用で、2026年12月4日の正式切替時に開発PCの制作室へ保護保存した。Buffer個人APIキーはVPSに保管する。Bufferコネクタで確認した正式候補は **My organization → Plunode（X）**。Buffer組織IDは `6ad610d54961f513928cf9fa`、チャンネルIDは `6ad61152778b240e2f5821fc`。運用開始前に現在の接続先を照合する。 [Bufferの認証](https://developers.buffer.com/guides/authentication.html)
 2. 正式サイトの運営者で [X投稿の接続と停止](https://plunode.net/operations/x-posts) を開き、「Bufferの投稿先を確認」を選ぶ。サーバーは個人APIキーで組織・チャンネル・Xハンドル・Bufferから返る数値のXユーザーIDを照合する。既存の予約が別のXユーザーに属する場合、元のアカウントの履歴に残る。別人への付替えには、未確定結果と予約を調べたうえで新しい配備判断が必要。
-3. 制作室で正式を選び、Plunode専用キーを保存する。投稿先・予約・投稿頻度を確認し、必要に応じて自動補充を有効化する。出荷時のアカウントは停止中。正式の確認が済んだら制作室で自動投稿を設定し、対象アカウントと全体の停止状態を確認して再開する。通例は1日2回。以後の投稿は制作室から管理できる。
+3. 投稿先を照合できたら、下記の正式切替手順5でBufferワーカーを起動する。制作室で正式を選び、未設定の端末ではPlunode専用キーを保存する。投稿先・予約・投稿頻度を確認し、必要に応じて自動補充を有効化する。出荷時のアカウントは停止中。正式の確認が済んだら制作室で自動投稿を設定し、対象アカウントと全体の停止状態を確認して再開する。通例は1日2回。以後の投稿は制作室から管理できる。
 
 | 秘密ファイル | 設定値 | 読むサービス |
 | --- | --- | --- |
