@@ -20,8 +20,8 @@ WEB_FILES = {
 }
 WEB_PREFIXES = ('app/', 'components/', 'lib/', 'public/', 'db/member/', 'migrations/knowledge-foundation/',
                 'vocabulary/', 'neo4j/', 'datasets/', 'data/')
-# This lib module is reached only by Next SSR and the public theme-home route.
-WEB_ONLY_MODULES = {'lib/server/knowledge-theme-home.ts'}
+# These production modules are reached only from the Web.
+WEB_ONLY_MODULES = {'lib/server/knowledge-theme-home.ts', 'lib/server/knowledge-mission-mcp.ts'}
 OPS_FILES = {
     'Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'tsconfig.json',
     'scripts/production-readiness.mjs', 'scripts/member-migrate.ts', 'scripts/member-ops.ts',

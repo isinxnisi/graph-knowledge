@@ -106,9 +106,10 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(candidate['workers'])
         self.assertEqual(candidate['recovery'], 'forward')
 
-    def test_theme_home_is_web_only_even_when_workers_lag(self):
+    def test_web_modules_stay_web_only_even_when_workers_lag(self):
         self.put('lib/server/knowledge-theme-home.ts', 'Web-only theme catalogue')
-        web = commit(str(self.root), 'Theme home')
+        self.put('lib/server/knowledge-mission-mcp.ts', 'Web-only collection MCP response')
+        web = commit(str(self.root), 'Web-only modules')
         candidate = self.plan(web)
         self.assertTrue(candidate['web'])
         self.assertFalse(candidate['workers'])
