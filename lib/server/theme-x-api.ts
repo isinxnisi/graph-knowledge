@@ -10,9 +10,15 @@ export const BUFFER_LIMIT_URL="https://developers.buffer.com/guides/api-limits.h
 const CLOSED="BUFFER_DISCONNECTED";
 const RATE="BUFFER_RATE";
 const GRAPHQL="BUFFER_GRAPHQL";
-export type BufferConfig={key:string;organizationId:string;channelId:string;handle:string};
+export type PostLanguage="ja"|"en";
+export type BufferConfig={key:string;organizationId:string;channelId:string;handle:string;language?:PostLanguage};
+const destination=z.strictObject({channelId:bufferId,handle:z.string().regex(/^\w{1,15}$/),language:z.enum(["ja","en"])});
+const destinations=z.array(destination).min(1).max(2).refine(items=>
+  new Set(items.map(item=>item.channelId)).size===items.length&&
+  new Set(items.map(item=>item.handle.toLowerCase())).size===items.length&&
+  new Set(items.map(item=>item.language)).size===items.length);
 export type BufferTarget={environment:XEnvironment;account_id:string;organization_id:string;buffer_channel_id:string;
-  handle:string;organization_name:string;checked_at:Date};
+  handle:string;organization_name:string;language:PostLanguage|null;checked_at:Date};
 const id=bufferId;
 const date=z.string().refine(value=>Number.isFinite(Date.parse(value)));
 const remotePost=z.object({
@@ -32,22 +38,39 @@ const postResult=" { __typename ... on PostActionSuccess { post { "+fields+" } }
 export class BufferError extends Error {
   constructor(public reason:string,public status:number,public definitive=false,public retryAt?:number){super(reason);}
 }
-export function bufferConfig(env:XEnvironment){
+export function bufferConfigs(env:XEnvironment):BufferConfig[]{
   const key=process.env.PLUNODE_BUFFER_API_KEY;
   const organization=id.safeParse(process.env.PLUNODE_BUFFER_ORGANIZATION_ID);
+  const missing=()=>new XProblem(503,"BUFFER_CONFIG","この環境のBuffer個人APIキー・組織・投稿先設定を確認してください。");
+  if(process.env.PLUNODE_BUFFER_ENVIRONMENT!==env||!key||!organization.success)throw missing();
+  const base={key,organizationId:organization.data};
+  const configured=process.env.PLUNODE_BUFFER_DESTINATIONS;
+  if(configured!==undefined){
+    let input:unknown;
+    try{input=JSON.parse(configured);}catch{throw missing();}
+    const selected=destinations.safeParse(input);
+    if(!selected.success)throw missing();
+    return selected.data.map(item=>({...base,...item}));
+  }
   const channel=id.safeParse(process.env.PLUNODE_BUFFER_CHANNEL_ID);
   const handle=process.env.PLUNODE_BUFFER_X_HANDLE?.replace(/^@/,"");
-  if(process.env.PLUNODE_BUFFER_ENVIRONMENT!==env||!key||!organization.success||!channel.success||!handle||!/^\w{1,15}$/.test(handle)){
-    throw new XProblem(503,"BUFFER_CONFIG","この環境のBuffer個人APIキー・組織・Xチャンネルを確認してください。");
-  }
-  return {key,organizationId:organization.data,channelId:channel.data,handle};
+  if(!channel.success||!handle||!/^\w{1,15}$/.test(handle))throw missing();
+  return [{...base,channelId:channel.data,handle}];
+}
+function sameDestination(config:BufferConfig,row:BufferTarget){
+  return row.organization_id===config.organizationId&&row.buffer_channel_id===config.channelId&&
+    row.handle.toLowerCase()===config.handle.toLowerCase();
 }
 export function verifiedTarget(config:BufferConfig,row:BufferTarget|null|undefined){
-  return Boolean(row&&row.organization_id===config.organizationId&&row.buffer_channel_id===config.channelId&&
-    row.handle.toLowerCase()===config.handle.toLowerCase());
+  return Boolean(row&&sameDestination(config,row)&&row.language===(config.language??null));
 }
-export function readTarget(pool:Pool,environment:XEnvironment){
-  return pool.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1",[environment]).then(r=>r.rows[0]??null);
+export function readTargets(pool:Pool,environment:XEnvironment){
+  return pool.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1 ORDER BY language NULLS LAST",
+    [environment]).then(result=>result.rows);
+}
+export function readTarget(pool:Pool,environment:XEnvironment,channelId:string){
+  return pool.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1 AND buffer_channel_id=$2",
+    [environment,channelId]).then(result=>result.rows[0]??null);
 }
 export function postUrl(value:string|null){
   if(!value)return null;
@@ -86,13 +109,13 @@ export class ThemeBufferAPI {
   private async reserve(write:boolean){
     const delayed=await postgresTransaction(this.pool,async c=>{
       await c.query("INSERT INTO theme_x.buffer_gate(environment) VALUES($1) ON CONFLICT DO NOTHING",[this.env]);
-      const row=(await c.query("SELECT retry_at FROM theme_x.buffer_gate WHERE environment=$1 FOR UPDATE",[this.env])).rows[0];
+      const row=(await c.query("SELECT retry_at FROM theme_x.buffer_gate WHERE environment=$1 AND buffer_channel_id='' FOR UPDATE",[this.env])).rows[0];
       if(row.retry_at&&+row.retry_at>this.now())return +row.retry_at;
       const {used}=(await c.query("SELECT coalesce(sum(reads+writes),0)::int AS used FROM theme_x.buffer_usage "+
         "WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[this.env])).rows[0];
       if(used>=BUFFER_REQUEST_LIMIT){
         const next=this.now()+DAY;
-        await c.query("UPDATE theme_x.buffer_gate SET retry_at=$2,problem=$3,updated_at=now() WHERE environment=$1",
+        await c.query("UPDATE theme_x.buffer_gate SET retry_at=$2,problem=$3,updated_at=now() WHERE environment=$1 AND buffer_channel_id=''",
           [this.env,new Date(next),RATE]);
         return next;
       }
@@ -116,9 +139,11 @@ export class ThemeBufferAPI {
     const quota=limits(response.headers,this.now());
     const reason=response.status===429?RATE:response.status===401||response.status===403?"BUFFER_ACCESS":errors.length?errorCode(errors):null;
     const retryAt=quota.retryAt??(reason===RATE?this.now()+60_000:null);
-    await this.pool.query("UPDATE theme_x.buffer_gate SET remaining=$2,problem=$3,updated_at=now(),"+
-      "retry_at=CASE WHEN retry_at>now() THEN greatest(retry_at,$4) ELSE $4 END WHERE environment=$1",
-      [this.env,quota.remaining,reason,new Date(retryAt??0)]);
+    if(retryAt){
+      await this.pool.query("UPDATE theme_x.buffer_gate SET retry_at=greatest(retry_at,$2),problem=$3,updated_at=now() "+
+        "WHERE environment=$1 AND buffer_channel_id=''",[this.env,new Date(retryAt),RATE]);
+    }
+    await this.noteChannel(partial&&response.ok?null:reason,quota.remaining);
     if(!response.ok||!body?.data||errors.length&&!partial){
       const code=reason??(!response.ok?"BUFFER_COMMUNICATION":GRAPHQL);
       const definitive=[401,403,429].includes(response.status)||
@@ -126,6 +151,12 @@ export class ThemeBufferAPI {
       throw new BufferError(code,response.status,definitive,retryAt??undefined);
     }
     return {data:body.data,errors,status:response.status};
+  }
+  async noteChannel(problem:string|null,remaining?:number|null){
+    await this.pool.query("INSERT INTO theme_x.buffer_gate(environment,buffer_channel_id,problem,remaining) VALUES($1,$2,$3,$4) "+
+      "ON CONFLICT(environment,buffer_channel_id) DO UPDATE SET problem=$3,"+
+      "remaining=CASE WHEN $5 THEN $4 ELSE theme_x.buffer_gate.remaining END,updated_at=now()",
+      [this.env,this.config.channelId,problem,remaining??null,remaining!==undefined]);
   }
   async channel(){
     const query="query Destination($input:ChannelsInput!){ account { organizations { id name } } "+
@@ -148,18 +179,30 @@ export class ThemeBufferAPI {
   }
   async register(){
     const actual=await this.channel();
+    const language=this.config.language??null;
     return postgresTransaction(this.pool,async c=>{
       await c.query("SELECT pg_advisory_xact_lock(hashtext('theme-x-buffer-target'))");
-      const current=(await c.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE environment=$1 OR buffer_channel_id=$2",
-        [this.env,this.config.channelId])).rows;
-      if(current.some(row=>row.environment!==this.env||row.account_id!==actual.accountId||!verifiedTarget(this.config,row))){
+      const current=(await c.query<BufferTarget>("SELECT * FROM theme_x.buffer_targets WHERE buffer_channel_id=$2 OR "+
+        "(environment=$1 AND (account_id=$3 OR language=$4))",[this.env,this.config.channelId,actual.accountId,language])).rows;
+      if(current.some(row=>row.environment!==this.env||row.account_id!==actual.accountId||!sameDestination(this.config,row)||
+        row.language!==null&&row.language!==language)){
         throw new BufferError("BUFFER_DESTINATION",409,true);
       }
       await c.query("INSERT INTO theme_x.accounts(environment,id,username) VALUES($1,$2,$3) "+
-        "ON CONFLICT(environment,id) DO UPDATE SET username=EXCLUDED.username", [this.env,actual.accountId,actual.handle]);
-      await c.query("INSERT INTO theme_x.buffer_targets(environment,account_id,organization_id,buffer_channel_id,handle,organization_name) "+
-        "VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(environment) DO UPDATE SET handle=$5,organization_name=$6,checked_at=now()",
-        [this.env,actual.accountId,this.config.organizationId,this.config.channelId,actual.handle,actual.organizationName]);
+        "ON CONFLICT(environment,id) DO UPDATE SET username=EXCLUDED.username",
+        [this.env,actual.accountId,actual.handle]);
+      if(language){
+        await c.query("UPDATE theme_x.accounts SET settings=jsonb_set(settings,'{languages}',$3::jsonb),"+
+          "version=version+1,updated_at=now() WHERE environment=$1 AND id=$2 AND settings->'languages' IS DISTINCT FROM $3::jsonb",
+          [this.env,actual.accountId,JSON.stringify([language])]);
+        await c.query("UPDATE theme_x.posts SET state='blocked',reason='DESTINATION_LANGUAGE',lease_id=NULL,lease_until=NULL,"+
+          "version=version+1,updated_at=now() WHERE environment=$1 AND account_id=$2 AND provider='buffer' "+
+          "AND state IN ('draft','scheduled','checking') AND (language<>$3 OR video_language<>$3)",
+          [this.env,actual.accountId,language]);
+      }
+      await c.query("INSERT INTO theme_x.buffer_targets(environment,account_id,organization_id,buffer_channel_id,handle,organization_name,language) "+
+        "VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(environment,account_id) DO UPDATE SET handle=$5,organization_name=$6,language=$7,checked_at=now()",
+        [this.env,actual.accountId,this.config.organizationId,this.config.channelId,actual.handle,actual.organizationName,language]);
       return actual;
     });
   }

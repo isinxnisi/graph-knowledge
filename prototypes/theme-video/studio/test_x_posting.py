@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
@@ -122,6 +123,63 @@ class XStudioTest(unittest.TestCase):
                 self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "failed")
         self.assertEqual(self.payloads, [])
         self.assertEqual(self.writes, [])
+
+    def test_english_destination_requires_an_english_public_video_and_history(self):
+        english = {**VIDEO, "videoId": "englishVid1", "videoLanguage": "en", "channelId": "UC" + "b" * 22}
+
+        def bridge(env, query=None, command=None):
+            if command and command["action"] == "video-check":
+                self.assertEqual(command["videos"], [english])
+                return {"videos": [{**english, "state": "public"}]}
+            result = self.bridge(env, query, command)
+            if query and query.get("history"):
+                self.assertEqual(query["language"], "en")
+            elif command is None:
+                result["account"]["buffer_language"] = "en"
+                result["account"]["settings"]["languages"] = ["en"]
+            return result
+
+        self.service.bridge = bridge
+        payload = {"accountId": ACCOUNT, "themeId": THEME, "language": "en", "operationId": str(uuid.uuid4())}
+        self.service.request(ENV, payload)
+        self.assertTrue(self.service.work_once())
+        self.assertIn("英語の公開動画", self.service.local(ENV)["runs"][0]["reason"])
+        self.assertEqual(self.payloads, [])
+
+        both = MockVideos().summary()["items"] + [{
+            "themeId": THEME, "videoId": english["videoId"], "lang": "en", "channelId": english["channelId"],
+        }]
+        self.service.youtube = SimpleNamespace(summary=lambda: {"items": both})
+        self.service.request(ENV, {**payload, "operationId": str(uuid.uuid4())})
+        self.assertTrue(self.service.work_once())
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(self.payloads[0]["language"], "en")
+        self.assertEqual(self.writes[0]["proposal"]["videoId"], english["videoId"])
+        self.assertEqual(self.writes[0]["proposal"]["videoLanguage"], "en")
+
+    def test_background_replenishment_is_per_account_and_an_error_does_not_block_the_other(self):
+        english = "1869472122270123457"
+        self.service.configure(ENV, {"accountId": english, "replenish": True})
+        japanese_account = {"id": ACCOUNT, "username": "Plunode", "buffer_ready": True, "mode": "draft", "paused": True,
+                            "settings": {"daily": 2, "times": ["09:00", "20:00"], "horizon": 7}}
+        english_account = {**japanese_account, "id": english, "username": "PlunodeOffical"}
+
+        def bridge(env, query=None):
+            if not query:
+                return {"accounts": [japanese_account, english_account]}
+            if query["accountId"] == ACCOUNT:
+                raise RuntimeError("日本語側の同期エラー")
+            return {"schedule": [], "draftCount": 0}
+
+        self.service.bridge = bridge
+        with patch.object(self.service, "request") as queued:
+            self.service.replenish_once()
+            self.assertEqual([call.args[1]["accountId"] for call in queued.call_args_list], [english])
+            self.service.configure(ENV, {"accountId": ACCOUNT, "replenish": True})
+            queued.reset_mock()
+            self.service.replenish_once()
+            self.assertEqual([call.args[1]["accountId"] for call in queued.call_args_list], [english])
+        self.assertEqual(self.service.local(ENV)["replenishAccounts"], {english: True, ACCOUNT: True})
 
     def test_cli_structured_output_is_recorded_with_model_and_usage(self):
         with patch("editor.list_models", return_value=[{"family": "Sol", "modelId":"gpt-6-sol", "effort":"medium", "available":True}]), \

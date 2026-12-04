@@ -5,7 +5,7 @@ import {themeOperator} from "./theme-operator-preview";
 import {knowledgeReadGuard} from "./knowledge-read-runtime";
 import {compose,themeXLink,xCommand,themeId,xId,X_ORIGINS,XProblem,type XEnvironment} from "./theme-x-contract";
 import {BUFFER_FREE_QUEUE,BUFFER_FREE_REQUESTS,BUFFER_REQUEST_LIMIT,BUFFER_LIMIT_URL,BufferError,ThemeBufferAPI,
-  bufferConfig,readTarget,verifiedTarget} from "./theme-x-api";
+  bufferConfigs,readTargets,verifiedTarget} from "./theme-x-api";
 import {postgresTransaction} from "./postgres-transaction";
 import {setGlobalPause,ThemeXStore,type Account,type Post} from "./theme-x-store";
 import {publicThemeXVerifier} from "./theme-x-publication";
@@ -49,10 +49,10 @@ export async function operateThemeX(request:Request){
       const store=new ThemeXStore(pool,env,publicThemeXVerifier(env));
       return json(await store.mutate(cmd,async()=>{
         const enabling=cmd.action==="settings"&&cmd.mode==="auto"||cmd.action==="pause"&&!cmd.paused;
-        if(enabling&&"accountId" in cmd){
-          const target=await readTarget(pool,env);
-          if(!verifiedTarget(bufferConfig(env),target)||target?.account_id!==cmd.accountId)
-            throw new XProblem(409,"BUFFER_CONFIG","運営画面でBufferの投稿先を確認してください。");
+        if((enabling||cmd.action==="enqueue")&&"accountId" in cmd){
+          const target=(await readTargets(pool,env)).find(item=>item.account_id===cmd.accountId);
+          if(!bufferConfigs(env).some(destination=>verifiedTarget(destination,target)))
+            throw new XProblem(409,"BUFFER_CONFIG","運営画面でこのアカウントのBuffer投稿先を確認してください。");
         }
       }));
     }
@@ -61,23 +61,42 @@ export async function operateThemeX(request:Request){
     const accountId=accountKey?xId.parse(accountKey):null;
     const theme=themeKey?themeId.parse(themeKey):null;
     if(q.has("history")){
-      const {rows}=await pool.query("SELECT state,theme_id,fact,body,evidence FROM theme_x.posts WHERE environment=$1 AND theme_id=$2 "+
-        "AND (state IN ('draft','scheduled','checking','sending','uncertain','accepted','posted') OR buffer_id IS NOT NULL OR reason='replaced') ORDER BY created_at DESC LIMIT 80",[env,theme]);
+      const language=q.get("language");
+      if(language!==null&&language!=="ja"&&language!=="en")throw new XProblem(400,"INPUT","投稿言語を確認してください。");
+      const {rows}=await pool.query("SELECT state,theme_id,language,fact,body,evidence FROM theme_x.posts WHERE environment=$1 AND theme_id=$2 "+
+        "AND ($3::text IS NULL OR language=$3) AND "+
+        "(state IN ('draft','scheduled','checking','sending','uncertain','accepted','posted') OR buffer_id IS NOT NULL OR reason='replaced') "+
+        "ORDER BY created_at DESC LIMIT 80",[env,theme,language]);
       return json({history:rows});
     }
-    const target=await readTarget(pool,env);
-    let ready=false;
-    try{ready=verifiedTarget(bufferConfig(env),target);}catch{}
-    const {rows:accounts}=await pool.query<Account>("SELECT * FROM theme_x.accounts WHERE environment=$1 ORDER BY username,id",[env]);
-    for(const item of accounts)item.buffer_ready=ready&&target?.account_id===item.id;
-    const account=accounts.find(item=>item.id===accountId)??accounts.find(item=>item.buffer_ready)??accounts[0];
+    const targets=await readTargets(pool,env);
+    const configs=(()=>{try{return bufferConfigs(env);}catch{return [];}})();
+    const destinations=configs.map(item=>{
+      const saved=targets.find(target=>verifiedTarget(item,target));
+      return {channelId:item.channelId,handle:item.handle,language:item.language??null,accountId:saved?.account_id??null};
+    });
+    const {rows:accounts}=await pool.query<Account>("SELECT a.*,q.reserved,q.next_post_at FROM theme_x.accounts a "+
+      "CROSS JOIN LATERAL (SELECT count(*)::int AS reserved,min(scheduled_at) AS next_post_at FROM theme_x.posts "+
+      "WHERE environment=a.environment AND account_id=a.id AND state IN ('scheduled','checking') AND scheduled_at>now()) q "+
+      "WHERE a.environment=$1 ORDER BY a.username,a.id",[env]);
+    for(const item of accounts){
+      item.buffer_ready=destinations.some(destination=>destination.accountId===item.id);
+      item.buffer_language=targets.find(target=>target.account_id===item.id)?.language??null;
+    }
+    const account=accounts.find(item=>item.id===accountId)??accounts.find(item=>item.buffer_ready&&item.buffer_language==="ja")??
+      accounts.find(item=>item.buffer_ready)??accounts[0];
+    const target=targets.find(item=>item.account_id===account?.id)??null;
+    const ready=Boolean(account?.buffer_ready);
     const health=(await pool.query("SELECT checked_at,problem FROM theme_x.worker_status WHERE environment=$1",[env])).rows[0]??null;
     const globalPaused=Boolean((await pool.query("SELECT paused FROM theme_x.control WHERE environment=$1",[env])).rows[0]?.paused);
-    const gate=(await pool.query("SELECT problem,retry_at,remaining,updated_at FROM theme_x.buffer_gate WHERE environment=$1",[env])).rows[0]??null;
+    const {rows:gates}=await pool.query("SELECT buffer_channel_id,problem,retry_at,remaining,updated_at "+
+      "FROM theme_x.buffer_gate WHERE environment=$1 AND buffer_channel_id IN ('',$2)",[env,target?.buffer_channel_id??""]);
+    const shared=gates.find(gate=>!gate.buffer_channel_id&&gate.retry_at&&+gate.retry_at>Date.now());
+    const gate=shared??gates.find(item=>item.buffer_channel_id)??null;
     const usage=(await pool.query("SELECT coalesce(sum(reads),0)::int AS reads,coalesce(sum(writes),0)::int AS writes "+
       "FROM theme_x.buffer_usage WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[env])).rows[0];
     const base={environment:env,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
-      buffer:{target,ready,gate,usage,requestLimit:BUFFER_REQUEST_LIMIT,freeRequests:BUFFER_FREE_REQUESTS,
+      buffer:{target,destinations,ready,gate,usage,requestLimit:BUFFER_REQUEST_LIMIT,freeRequests:BUFFER_FREE_REQUESTS,
         freeQueue:BUFFER_FREE_QUEUE,url:BUFFER_LIMIT_URL}};
     if(!account)return json({...base,posts:[],excluded:[],schedule:[],inventory:[],more:false});
     const select=q.get("tab"),conditions=select==="draft"?"state='draft'":select==="posted"?"state='posted'":
@@ -135,7 +154,11 @@ export async function operatorXAction(request:Request){
     }
     if(form.get("action")!=="connect")throw new XProblem(400,"INPUT","接続操作を確認してください。");
     try{
-      await new ThemeBufferAPI(pool,env,bufferConfig(env)).register();
+      const configs=bufferConfigs(env);
+      const selected=form.get("destination");
+      const destination=configs.find(item=>item.channelId===selected)??(selected===null&&configs.length===1?configs[0]:undefined);
+      if(!destination)return go(config.origin,"BUFFER_DESTINATION");
+      await new ThemeBufferAPI(pool,env,destination).register();
       return go(config.origin,"connected");
     }catch(e){
       const reason=e instanceof BufferError?e.reason:"BUFFER_CONFIG";

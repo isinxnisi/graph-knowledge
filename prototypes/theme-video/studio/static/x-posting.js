@@ -9,7 +9,7 @@ const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前�
 const xReasons = {
   VIDEO_UNKNOWN:"YouTubeの照合設定・接続を確認",VIDEO_INELIGIBLE:"YouTubeで処理済みの公開動画か確認",
   THEME_UNKNOWN:"公開テーマの読み取り接続を確認",THEME_UNPUBLISHED:"正式テーマと固定版の公開状態を確認",
-  EVIDENCE:"根拠を見直して再生成",BUFFER_CONFIG:"VPSでBufferの投稿先を確認",
+  EVIDENCE:"根拠を見直して再生成",DESTINATION_LANGUAGE:"投稿先と同じ言語の公開動画から生成",BUFFER_CONFIG:"VPSでBufferの投稿先を確認",
   BUFFER_ACCESS:"Buffer個人APIキー・権限を確認",BUFFER_DESTINATION:"設定した組織・チャンネル・Xアカウントを確認",
   BUFFER_RATE:"BufferのAPI利用枠で待機",BUFFER_QUEUE_LIMIT:"Bufferの同時予約枠や投稿上限を確認",
   BUFFER_DISCONNECTED:"BufferでXチャンネルの接続・ロック・停止を確認",
@@ -106,15 +106,32 @@ function renderXDesk(data,version){
     xDesk.environment=event.target.value; xDesk.accountId=""; xDesk.offset=0;
     await refreshXDesk(version).catch(e=>notify(e.message,true));
   };
-  if(account){
-    xDesk.accountId=account.id;
-    publishSelect(top,"Xアカウント","account",remote.accounts.map(item=>[item.id,"@"+item.username]),account.id).onchange=async event=>{
-      xDesk.accountId=event.target.value; xDesk.offset=0;
-      await refreshXDesk(version).catch(e=>notify(e.message,true));
-    };
-  }else xDesk.accountId="";
+  xDesk.accountId=account?.id||"";
+  const destinations=remote?.buffer?.destinations||[];
+  const namedDestinations=destinations.filter(item=>item.language);
+  const legacyAccounts=(remote?.accounts||[]).filter(item=>!namedDestinations.some(destination=>destination.accountId===item.id));
+  const accountSelect=async event=>{
+    xDesk.accountId=event.target.value;
+    xDesk.offset=0;
+    await refreshXDesk(version).catch(e=>notify(e.message,true));
+  };
+  if(account&&!namedDestinations.length){
+    publishSelect(top,"Xアカウント","account",remote.accounts.map(item=>[item.id,"@"+item.username]),account.id).onchange=accountSelect;
+  }else if(legacyAccounts.length){
+    publishSelect(top,"履歴のアカウント","account",[["","履歴を選択"],...legacyAccounts.map(item=>[item.id,"@"+item.username])],
+      legacyAccounts.some(item=>item.id===account?.id)?account.id:"").onchange=accountSelect;
+  }
   top.append(publishingButton("状態を更新",()=>refreshXDesk(version)));
   desk.append(top);
+  if(namedDestinations.length)desk.append(xDestinationPicker(namedDestinations,remote,account,version));
+  if(account){
+    const global=node("section",null,"x-panel x-controls");
+    global.setAttribute("aria-label","全アカウントの操作");
+    if(remote.globalPaused)global.append(node("p","全アカウント停止中"));
+    global.append(xMutation(remote.globalPaused?"全体停止を解除":"全アカウントの自動投稿を停止","global-pause",
+      ()=>({paused:!remote.globalPaused}),version));
+    desk.append(global);
+  }
   if(xDesk.themeId){
     const link=node("a","全テーマのX投稿","text-link"); link.href="#x-posts";
     desk.append(node("p","テーマ別の予定・履歴"),link);
@@ -125,9 +142,11 @@ function renderXDesk(data,version){
   const setup=node("div",null,"x-controls");
   const key=xField(setup,"制作室の接続キー","","password");
   key.autocomplete="new-password";
-  const replenish=publishCheck(setup,"制作室の起動中に候補を自動補充","replenish",data.local.replenish);
+  const replenishEnabled=(account&&data.local.replenishAccounts?.[account.id])??data.local.replenish;
+  const replenish=publishCheck(setup,account?"@"+account.username+" の候補を制作室の起動中に自動補充":
+    "制作室の起動中に候補を自動補充","replenish",replenishEnabled);
   setup.append(publishingButton("制作室の設定を保存",async()=>{
-    await xPost({action:"configure",environment,secret:key.value.trim(),replenish:replenish.checked});
+    await xPost({action:"configure",environment,accountId:account?.id||"",secret:key.value.trim(),replenish:replenish.checked});
     await refreshXDesk(version);
   }));
   connection.append(setup,node("p","Buffer個人APIキーはVPSで設定します。"),
@@ -141,11 +160,9 @@ function renderXDesk(data,version){
   const health=remote.health, online=health&&Date.now()-Date.parse(health.checked_at)<150000;
   const mode=remote.globalPaused?"全体停止中":account.paused?"停止中":account.mode==="auto"?"自動投稿中":"下書きのみ";
   const header=node("section",null,"x-panel");
-  header.append(node("h2","@"+account.username+" · "+mode));
+  header.append(node("h2",(account.buffer_language?languageName[account.buffer_language]+" · ":"")+"@"+account.username+" · "+mode));
   const controls=node("div",null,"x-controls");
   controls.append(xMutation(account.paused?"再開":"自動投稿を停止","pause",()=>({paused:!account.paused}),version,"primary small"));
-  controls.append(xMutation(remote.globalPaused?"全体停止を解除":"全アカウントの自動投稿を停止","global-pause",
-    ()=>({paused:!remote.globalPaused}),version));
   header.append(controls);
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));
   const days=new Set(reserved.map(post=>xLocalInput(post.scheduled_at).slice(0,10)));
@@ -154,7 +171,7 @@ function renderXDesk(data,version){
     (reserved.length<Math.min(account.settings.daily,account.settings.times.length)*account.settings.horizon?" · 補充待ち":"")));
   if(next)header.append(node("h3","次の投稿 · "+xDate(next.scheduled_at)),node("p",next.title),node("p",next.text,"x-copy"));
   const running=data.local.runs.find(r=>["generating","queued","delivery","delivery_hold"].includes(r.state));
-  header.append(node("p","生成側 "+(running?xStates[running.state]:data.local.replenish?"自動補充待機":"手動生成")+
+  header.append(node("p","生成側 "+(running?xStates[running.state]:replenishEnabled?"自動補充待機":"手動生成")+
     " · 送信側 "+(health?.problem?"要確認":online?"稼働中":"未接続・停止")+
     " · 最終同期 "+xDate(remote.syncedAt),"subtle"));
   const buffer=remote.buffer;
@@ -171,9 +188,13 @@ function renderXDesk(data,version){
   const generate=node("details",null,"x-panel");
   generate.append(node("summary","投稿案を生成"));
   const form=node("div",null,"x-controls"), theme=xField(form,"テーマID（空欄は公開動画から選択）",xDesk.themeId);
-  const language=publishSelect(form,"投稿言語","language",account.settings.languages.map(lang=>[lang,languageName[lang]]));
+  const language=account.buffer_language?null:publishSelect(form,"投稿言語","language",account.settings.languages.map(lang=>[lang,languageName[lang]]));
   const target=publishSelect(form,"リンク先","target",[["theme","テーマの固定版"],["video","公開動画"]]);
-  form.append(xMutation("案を生成","generate",()=>({themeId:theme.value.trim(),language:language.value,linkKind:target.value}),version));
+  const generateButton=xMutation("案を生成","generate",()=>({
+    themeId:theme.value.trim(),language:account.buffer_language||language?.value,linkKind:target.value,
+  }),version);
+  generateButton.disabled=!account.buffer_ready;
+  form.append(generateButton);
   if(xDesk.themeId){
     const excluded=remote.excluded.includes(xDesk.themeId);
     form.append(xMutation(excluded?"このテーマの対象除外を解除":"このテーマを対象外にする","exclude",
@@ -206,6 +227,28 @@ function renderXDesk(data,version){
       refreshXDesk(version).catch(e=>notify(e.message,true));
   },4000);
 }
+function xDestinationPicker(destinations,remote,selected,version){
+  const nav=node("nav",null,"x-destinations");
+  nav.setAttribute("aria-label","投稿先と言語");
+  for(const item of [...destinations].sort((a,b)=>Number(b.language==="ja")-Number(a.language==="ja"))){
+    const account=remote.accounts.find(candidate=>candidate.id===item.accountId);
+    const button=publishingButton(languageName[item.language]+" · @"+item.handle,async()=>{
+      xDesk.accountId=account.id;
+      xDesk.offset=0;
+      await refreshXDesk(version);
+    });
+    button.disabled=!account;
+    button.setAttribute("aria-pressed",String(!!account&&account.id===selected?.id));
+    if(!account)button.append(node("small","接続待ち"));
+    else{
+      const state=remote.globalPaused?"全体停止中":account.paused?"停止中":account.mode==="auto"?"自動投稿":"下書きのみ";
+      const next=account.next_post_at?" · 次回 "+xDate(account.next_post_at):"";
+      button.append(node("small",state+" · 予約 "+(account.reserved??0)+"件"+next));
+    }
+    nav.append(button);
+  }
+  return nav;
+}
 function xSettings(remote,version){
   const {account,buffer,legacyUsage}=remote, s=account.settings;
   const panel=node("details",null,"x-panel");
@@ -215,15 +258,19 @@ function xSettings(remote,version){
   const times=xField(form,"投稿時刻（JST、空白区切り）",s.times.join(" "));
   const daily=xField(form,"1日の上限",s.daily,"number"), monthly=xField(form,"月間投稿の上限",s.monthly,"number");
   const horizon=xField(form,"先何日分まで補充",s.horizon,"number"), interval=xField(form,"投稿間隔の下限（分）",s.intervalMinutes,"number");
-  const ja=publishCheck(form,"日本語","ja",s.languages.includes("ja")),en=publishCheck(form,"英語","en",s.languages.includes("en"));
+  let languages=()=>[account.buffer_language];
+  if(!account.buffer_language){
+    const ja=publishCheck(form,"日本語","ja",s.languages.includes("ja")),en=publishCheck(form,"英語","en",s.languages.includes("en"));
+    languages=()=>[ja.checked&&"ja",en.checked&&"en"].filter(Boolean);
+  }
   form.append(xMutation("VPSへ設定を保存","settings",()=>({version:account.version,mode:mode.value,settings:{
     times:times.value.trim().split(/\s+/),daily:Number(daily.value),monthly:Number(monthly.value),horizon:Number(horizon.value),
     intervalMinutes:Number(interval.value),
-    languages:[ja.checked&&"ja",en.checked&&"en"].filter(Boolean)}}),version));
+    languages:languages()}}),version));
   panel.append(form,node("p","設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"));
   if(buffer){
     panel.append(node("p","直近約30日のVPS使用量 · Buffer作成・取消 "+buffer.usage.writes+"回、読取 "+buffer.usage.reads+
-      "回。VPSの運用上限 "+buffer.requestLimit+"回。"),
+      "回。VPSの全チャンネル合計の運用上限 "+buffer.requestLimit+"回。"),
       node("p","Buffer Freeは1チャンネル当たり30日 "+buffer.freeRequests+"リクエスト、Bufferの同時予約 "+buffer.freeQueue+
         "件。MCPなどの利用も同じBuffer枠に含まれます。Plunodeの将来予約はVPSで管理します。"),
       externalLink(buffer.url,"Bufferの公式API利用枠"));

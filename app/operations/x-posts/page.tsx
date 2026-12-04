@@ -1,7 +1,7 @@
 import {headers} from "next/headers";
 import {notFound} from "next/navigation";
 import {operatorXContext} from "../../../lib/server/theme-x-http";
-import {readTarget} from "../../../lib/server/theme-x-api";
+import {bufferConfigs,readTargets,verifiedTarget} from "../../../lib/server/theme-x-api";
 
 export const dynamic="force-dynamic";
 export const metadata={title:"X投稿の接続と停止 | Plunode",robots:{index:false,follow:false}};
@@ -23,7 +23,9 @@ export default async function Page({searchParams}:{searchParams:Promise<{result?
   const {pool,env}=context;
   const {result}=await searchParams;
   const paused=(await pool.query("SELECT paused FROM theme_x.control WHERE environment=$1",[env])).rows[0]?.paused;
-  const target=await readTarget(pool,env);
+  const targets=await readTargets(pool,env);
+  const configs=(()=>{try{return bufferConfigs(env);}catch{return [];}})();
+  const active=targets.filter(item=>configs.some(config=>verifiedTarget(config,item)));
   const {rows}=await pool.query<{id:string;username:string;paused:boolean;mode:string;inflight:number}>(
     "SELECT a.id,a.username,a.paused,a.mode,(SELECT count(*)::int FROM theme_x.posts p "+
     "WHERE p.environment=a.environment AND p.account_id=a.id AND p.state IN ('sending','uncertain','accepted')) AS inflight "+
@@ -39,7 +41,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{result?
     {paused&&<p>環境全体を停止中です。再開は制作室から操作します。</p>}
     {rows.map(account=><section key={account.id}>
       <h2>@{account.username}</h2>
-      <p>{account.id!==target?.account_id?"履歴を参照可能":account.paused?"停止中":account.mode==="auto"?"自動投稿を設定済み":"下書きのみ"}
+      <p>{!active.some(item=>item.account_id===account.id)?"履歴を参照可能":account.paused?"停止中":account.mode==="auto"?"自動投稿を設定済み":"下書きのみ"}
         {" · 結果確認中 "+account.inflight+"件"}</p>
       <form action={control} method="post">
         <input type="hidden" name="account" value={account.id}/>
@@ -47,8 +49,16 @@ export default async function Page({searchParams}:{searchParams:Promise<{result?
       </form>
     </section>)}
     <h2>Bufferの投稿先</h2>
-    <p>{target?target.organization_name+" · @"+target.handle:"接続の確認前です。"}</p>
-    <p>VPSに個人APIキー・組織ID・チャンネルID・対象Xハンドルを設定してから、投稿先を照合してください。</p>
-    <form action={control} method="post"><button name="action" value="connect">Bufferの投稿先を確認</button></form>
+    <p>VPSの設定に登録されたチャンネルを言語ごとに照合します。</p>
+    {!configs.length&&<p>{notices.BUFFER_CONFIG}</p>}
+    {configs.map(item=>{
+      const isReady=active.some(saved=>verifiedTarget(item,saved));
+      return <form action={control} method="post" key={item.channelId}>
+        <input type="hidden" name="destination" value={item.channelId}/>
+        <p>{item.language==="ja"?"日本語 · ":item.language==="en"?"英語 · ":""}@{item.handle}
+          {" · "+(isReady?"照合済み":"照合待ち")}</p>
+        <button name="action" value="connect">@{item.handle} のBuffer投稿先を確認</button>
+      </form>;
+    })}
   </main>;
 }

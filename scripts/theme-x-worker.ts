@@ -1,6 +1,6 @@
 import {setTimeout as wait} from "node:timers/promises";
 import {Pool} from "pg";
-import {bufferConfig,ThemeBufferAPI} from "../lib/server/theme-x-api";
+import {bufferConfigs,ThemeBufferAPI} from "../lib/server/theme-x-api";
 import {X_ORIGINS,type XEnvironment} from "../lib/server/theme-x-contract";
 import {publicThemeXVerifier} from "../lib/server/theme-x-publication";
 import {ThemeXWorker} from "../lib/server/theme-x-worker";
@@ -14,19 +14,23 @@ async function main(){
   const stop=new AbortController();
   for(const event of ["SIGTERM","SIGINT"] as const)process.once(event,()=>stop.abort());
   try{
-    const api=new ThemeBufferAPI(pool,env,bufferConfig(env));
-    const worker=new ThemeXWorker(pool,env,api,publicThemeXVerifier(env));
+    const verifier=publicThemeXVerifier(env);
+    const workers=bufferConfigs(env).map(config=>new ThemeXWorker(pool,env,new ThemeBufferAPI(pool,env,config),verifier));
+    const status=workers[0];
     while(!stop.signal.aborted){
       try{
-        await worker.expireLeases();
-        await worker.heartbeat(null);
-        await worker.sendOnce();
-        if(!stop.signal.aborted)await worker.reconcileOnce();
-        if(!stop.signal.aborted)await worker.metricsOnce();
+        await status.expireLeases();
+        await status.heartbeat(null);
+        const runs=await Promise.allSettled(workers.map(async worker=>{
+          if(!stop.signal.aborted)await worker.sendOnce();
+          if(!stop.signal.aborted)await worker.reconcileOnce();
+          if(!stop.signal.aborted)await worker.metricsOnce();
+        }));
+        if(runs.some(run=>run.status==="rejected"))throw Error("Buffer worker operation failed");
       }catch{
         // API responses, exception detail and DSNs can contain credentials.
         console.error("X投稿ワーカーの処理に失敗しました。DB接続と稼働台帳を確認してください。");
-        await worker.heartbeat("worker_error").catch(()=>{});
+        await status.heartbeat("worker_error").catch(()=>{});
       }
       await wait(30_000,null,{signal:stop.signal}).catch(()=>{});
     }

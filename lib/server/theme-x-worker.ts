@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import type {Pool} from "pg";
 import {postgresTransaction} from "./postgres-transaction";
-import {DAY,HOUR,JST,POST_GRACE_MS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
+import {DAY,JST,POST_GRACE_MS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
 import {BufferError,ThemeBufferAPI,postUrl,readTarget,verifiedTarget,type BufferPost,type BufferTarget} from "./theme-x-api";
 import {getPost,lockGlobalSend,lockedAccount,excluded,latestAttempt,postTarget,type Post,type Attempt} from "./theme-x-store";
 import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
@@ -34,7 +34,7 @@ export class ThemeXWorker {
       [this.env,new Date(this.now()-POST_GRACE_MS)]);
   }
   private async target(){
-    const target=await readTarget(this.pool,this.env);
+    const target=await readTarget(this.pool,this.env,this.api.config.channelId);
     return target&&verifiedTarget(this.api.config,target)?target:null;
   }
   private async claim(target:BufferTarget){
@@ -43,7 +43,7 @@ export class ThemeXWorker {
       "WHERE p.environment=$1 AND p.account_id=$4 AND p.provider='buffer' AND p.buffer_id IS NULL "+
       "AND NOT EXISTS(SELECT 1 FROM theme_x.control g WHERE g.environment=p.environment AND g.paused) AND NOT a.paused AND a.mode='auto' "+
       "AND p.scheduled_at<=now() AND p.scheduled_at>=$2 AND (p.next_check IS NULL OR p.next_check<=now()) "+
-      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=p.environment AND g.retry_at>now()) "+
+      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=p.environment AND g.buffer_channel_id='' AND g.retry_at>now()) "+
       "AND (p.state='scheduled' OR (p.state='checking' AND p.lease_until<now())) "+
       "ORDER BY p.scheduled_at,p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1) "+
       "UPDATE theme_x.posts p SET state='checking',lease_id=$3,lease_until=now()+interval '2 minutes',updated_at=now() FROM candidate WHERE p.id=candidate.id RETURNING p.*",
@@ -67,6 +67,7 @@ export class ThemeXWorker {
         "WHERE p.environment=$1 AND p.account_id=$2 AND a.result IN ('started','uncertain','accepted','posted','publish_failed','cancelled') "+
         "ORDER BY a.started_at DESC LIMIT 1",[this.env,account.id])).rows[0];
       const reason=globalPaused||account.paused||account.mode!=="auto"?"paused":
+        target.language&&(current.language!==target.language||current.video_language!==target.language)?"DESTINATION_LANGUAGE":
         !config.languages.includes(current.language)||await excluded(c,this.env,account.id,current.theme_id)?"excluded":
         !current.scheduled_at||+current.scheduled_at<now-POST_GRACE_MS?"missed_slot":
         count.day>=config.daily||count.month>=config.monthly?"limit":
@@ -92,11 +93,7 @@ export class ThemeXWorker {
     await this.pool.query("UPDATE theme_x.posts SET state=$4,reason=$5,next_check=$6,failures=failures+1,lease_id=NULL,lease_until=NULL,"+
       "version=version+1,updated_at=now() WHERE id=$1 AND lease_id=$2 AND version=$3 AND state='checking'",
       [post.id,post.lease_id,post.version,wait?"scheduled":"blocked",reason,wait?new Date(retry):null]);
-    if(reason.startsWith("BUFFER_"))await this.note(reason);
-  }
-  private async note(reason:string|null){
-    await this.pool.query("INSERT INTO theme_x.buffer_gate(environment,problem) VALUES($1,$2) "+
-      "ON CONFLICT(environment) DO UPDATE SET problem=$2,updated_at=now()",[this.env,reason]);
+    if(reason.startsWith("BUFFER_"))await this.api.noteChannel(reason);
   }
   async sendOnce(){
     const target=await this.target();
@@ -125,7 +122,7 @@ export class ThemeXWorker {
         await c.query("UPDATE theme_x.posts SET state=$2,reason=$3,next_check=$4,lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",
           [post.id,rejected?"blocked":"uncertain",reason,rejected?null:new Date(Math.max(this.now()+recoveryWait[0],retryAt(error)))]);
       });
-      await this.note(reason);
+      await this.api.noteChannel(reason);
       return true;
     }
     // A successful mutation supplies Buffer's ID. The status read independently confirms X publication.
@@ -149,7 +146,7 @@ export class ThemeXWorker {
     const {rows}=await this.pool.query<Post>(
       "WITH candidate AS (SELECT id FROM theme_x.posts WHERE environment=$1 AND account_id=$3 AND provider='buffer' "+
       "AND state IN ('uncertain','accepted') AND next_check<=now() AND (lease_until IS NULL OR lease_until<now()) "+
-      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=$1 AND g.retry_at>now()) "+
+      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=$1 AND g.buffer_channel_id='' AND g.retry_at>now()) "+
       "ORDER BY buffer_cancel_requested DESC,next_check,id FOR UPDATE SKIP LOCKED LIMIT 1) "+
       "UPDATE theme_x.posts p SET lease_id=$2,lease_until=now()+interval '1 minute' FROM candidate WHERE p.id=candidate.id RETURNING p.*",
       [this.env,randomUUID(),target.account_id]);
@@ -239,7 +236,7 @@ export class ThemeXWorker {
       "WITH candidate AS (SELECT o.post_id,o.hours,p.posted_at,p.buffer_id FROM theme_x.observations o JOIN theme_x.posts p ON p.id=o.post_id "+
       "WHERE p.environment=$1 AND p.account_id=$3 AND p.provider='buffer' AND p.buffer_id IS NOT NULL "+
       "AND o.status='pending' AND o.next_check<=now() AND (o.claim_until IS NULL OR o.claim_until<now()) "+
-      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=$1 AND g.retry_at>now()) "+
+      "AND NOT EXISTS(SELECT 1 FROM theme_x.buffer_gate g WHERE g.environment=$1 AND g.buffer_channel_id='' AND g.retry_at>now()) "+
       "ORDER BY o.next_check FOR UPDATE OF o SKIP LOCKED LIMIT 10) UPDATE theme_x.observations o SET claim_until=now()+interval '1 minute',claim_id=$2 "+
       "FROM candidate c WHERE o.post_id=c.post_id AND o.hours=c.hours RETURNING c.*,o.attempts",[this.env,claim,target.account_id]);
     if(!rows.length)return false;

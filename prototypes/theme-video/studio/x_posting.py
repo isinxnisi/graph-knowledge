@@ -14,7 +14,7 @@ THEME = re.compile(r"theme:[\w.-]{1,160}", re.ASCII)
 STEP = 15 * 60
 INSTRUCTION = """公開テーマ全体から、Xの一投稿で伝える具体的な発見を一つ選ぶ。出力言語指定に従う。
 年表の変化、関係、仕組みの由来、具体的な転換点から選び、一般的なテーマ紹介を避ける。
-既出の中心事実・根拠・本文を言い換えて再投稿しない。他アカウントの既出も同じ扱い。
+既出の中心事実・根拠・本文を言い換えて再投稿しない。同じ投稿言語での他アカウントの既出も同じ扱い。
 原文が支持する時期、条件、帰属や例外を保持する。根拠のない『初』『唯一』『実は』は使わない。
 本文にはURL、メンション、ハッシュタグ、動画内の発言や構成についての主張を含めない。
 最終本文には固定リンク（加重23文字）と改行2つが加わる。日本語・絵文字は加重2文字と考える。
@@ -43,6 +43,9 @@ class XPosting:
             CREATE TABLE IF NOT EXISTS x_studio(
                 environment TEXT PRIMARY KEY, secret BLOB NOT NULL, replenish INTEGER NOT NULL DEFAULT 0,
                 problem TEXT, synced REAL, checked REAL, next_run REAL NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS x_studio_replenish(
+                environment TEXT NOT NULL, account_id TEXT NOT NULL, enabled INTEGER NOT NULL,
+                PRIMARY KEY(environment, account_id));
             CREATE TABLE IF NOT EXISTS x_studio_delivery(
                 id TEXT PRIMARY KEY, environment TEXT NOT NULL, account_id TEXT NOT NULL,
                 request TEXT NOT NULL, command TEXT, state TEXT NOT NULL, reason TEXT, result TEXT,
@@ -70,7 +73,16 @@ class XPosting:
                 db.execute("""INSERT INTO x_studio(environment,secret) VALUES(?,?)
                             ON CONFLICT(environment) DO UPDATE SET secret=excluded.secret""", (env, self.vault.seal(key)))
             if type(payload.get("replenish")) is bool:
-                db.execute("UPDATE x_studio SET replenish=?,next_run=0 WHERE environment=?", (payload["replenish"], env))
+                account_id = payload.get("accountId")
+                if account_id is None or account_id == "":
+                    db.execute("UPDATE x_studio SET replenish=?,next_run=0 WHERE environment=?", (payload["replenish"], env))
+                else:
+                    if not isinstance(account_id, str) or not re.fullmatch(r"[0-9]{1,30}", account_id):
+                        raise ValueError("自動補充するXアカウントを選んでください。")
+                    db.execute("""INSERT INTO x_studio_replenish VALUES(?,?,?)
+                                  ON CONFLICT(environment,account_id) DO UPDATE SET enabled=excluded.enabled""",
+                               (env, account_id, payload["replenish"]))
+                    db.execute("UPDATE x_studio SET next_run=0 WHERE environment=?", (env,))
         self.wake.set()
         return self.local(env)
 
@@ -78,9 +90,11 @@ class XPosting:
         self._environment(env)
         with self.ledger.db() as db:
             row = db.execute("SELECT replenish,problem,synced,checked FROM x_studio WHERE environment=?", (env,)).fetchone()
+            preferences = db.execute("SELECT account_id,enabled FROM x_studio_replenish WHERE environment=?", (env,)).fetchall()
             logs = db.execute("""SELECT id,account_id,state,reason,generation,created FROM x_studio_delivery
                                  WHERE environment=? ORDER BY created DESC LIMIT 20""", (env,)).fetchall()
         return {"configured": bool(row), "replenish": bool(row and row["replenish"]),
+                "replenishAccounts": {item["account_id"]: bool(item["enabled"]) for item in preferences},
                 "problem": row["problem"] if row else None, "synced": row["synced"] if row else None,
                 "checked": row["checked"] if row else None,
                 "runs": [{**dict(r), "generation": json.loads(r["generation"]) if r["generation"] else None} for r in logs]}
@@ -207,12 +221,12 @@ class XPosting:
                                  "inputHash": hashlib.sha256(req["prompt"].encode()).hexdigest(),
                                  "output": json.dumps(parsed, ensure_ascii=False, sort_keys=True), "usage": {k: v for k, v in usage.items() if type(v) is int and v >= 0} if isinstance(usage, dict) else None}
 
-    def candidates(self, env, wanted, excluded, inventory):
+    def candidates(self, env, wanted, excluded, inventory, video_language=None):
         candidates = {}
         for item in self.youtube.summary()["items"]:
             ident, video = item.get("themeId"), item.get("videoId")
             if (not isinstance(ident, str) or not THEME.fullmatch(ident) or not video or ident in excluded or
-                    (wanted and wanted != ident)):
+                    (wanted and wanted != ident) or (video_language and item.get("lang") != video_language)):
                 continue
             candidates.setdefault(ident, []).append({"videoId": video, "videoLanguage": item["lang"], "channelId": item["channelId"]})
         order = {row["theme_id"]: (row["count"], row["last"]) for row in inventory}
@@ -247,9 +261,12 @@ class XPosting:
         exclusions = set(remote["excluded"])
         if request["automatic"]:
             exclusions.update(item["theme_id"] for item in cooldowns)
-        candidates = self.candidates(env, request["themeId"], exclusions, remote["inventory"])
+        channel_language = account.get("buffer_language")
+        candidates = self.candidates(env, request["themeId"], exclusions, remote["inventory"], channel_language)
         if not candidates:
-            raise ValueError("対象になる公開動画がありません。新しい動画または公開版を待っています。")
+            label = {"ja": "日本語", "en": "英語"}.get(channel_language, "")
+            raise ValueError("対象になる" + label + "の公開動画がありません。動画とテーマの公開状態を確認してください。" if label
+                             else "対象になる公開動画がありません。新しい動画または公開版を待っています。")
         last = None
         taken = set()
         for ident, video in candidates:
@@ -272,7 +289,7 @@ class XPosting:
             if not options:
                 last = ValueError("公開テーマの記録に原文抜粋付きの出典がありません。")
                 continue
-            history = self.bridge(env, query={"themeId": ident, "history": "1"})["history"]
+            history = self.bridge(env, query={"themeId": ident, "history": "1", "language": lang})["history"]
             output, generation = self.writer({"theme": snapshot, "language": lang, "evidenceOptions": options,
                 "pastPosts": history, "link": request["linkKind"], "regenerate": bool(request["replace"])})
             with self.ledger.db() as db:
@@ -331,36 +348,48 @@ class XPosting:
     def replenish_once(self):
         now = time.time()
         with self.ledger.db() as db:
-            rows = db.execute("SELECT environment FROM x_studio WHERE replenish=1 AND next_run<=?", (now,)).fetchall()
+            rows = db.execute("""SELECT environment,replenish FROM x_studio s WHERE next_run<=? AND (replenish=1
+                OR EXISTS(SELECT 1 FROM x_studio_replenish a WHERE a.environment=s.environment AND a.enabled=1))""", (now,)).fetchall()
         for row in rows:
             env = row["environment"]
             with self.ledger.db() as db:
                 db.execute("UPDATE x_studio SET checked=?,next_run=? WHERE environment=?", (now, now + STEP, env))
+                preferences = dict(db.execute("SELECT account_id,enabled FROM x_studio_replenish WHERE environment=?", (env,)).fetchall())
+            problems = []
             try:
                 accounts = self.bridge(env)["accounts"]
-                for account in accounts:
-                    ident = account["id"]
-                    if account["paused"] and account["mode"] == "auto":
-                        continue
-                    remote = self.bridge(env, query={"accountId": ident, "tab": "draft"})
-                    limit = min(account["settings"]["daily"], len(account["settings"]["times"]))
-                    goal = limit * account["settings"]["horizon"] if account["mode"] == "auto" else limit
-                    if len(remote["schedule"]) + remote["draftCount"] >= goal or remote["draftCount"] >= 2 * limit:
-                        continue
-                    if not account.get("buffer_ready"):
-                        continue
-                    gate = (remote.get("buffer") or {}).get("gate") or {}
-                    if account["mode"] == "auto" and gate.get("problem") in ("BUFFER_ACCESS", "BUFFER_DISCONNECTED"):
-                        continue
-                    with self.ledger.db() as db:
-                        last = db.execute("""SELECT reason,created FROM x_studio_delivery WHERE environment=? AND account_id=?
-                                          ORDER BY created DESC LIMIT 1""", (env, ident)).fetchone()
-                    if last and last["reason"] and now - last["created"] < 3 * 3600 and "利用上限" in last["reason"]:
-                        continue
-                    self.request(env, {"accountId": ident, "operationId": str(uuid.uuid4())}, automatic=True)
             except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                accounts = []
+                problems.append(str(exc))
+            for account in accounts:
+                if not preferences.get(account["id"], row["replenish"]) or not account.get("buffer_ready"):
+                    continue
+                if account["paused"] and account["mode"] == "auto":
+                    continue
+                try:
+                    self._replenish_account(env, account, now)
+                except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                    problems.append("@" + account["username"] + " " + str(exc))
+            if problems:
                 with self.ledger.db() as db:
-                    db.execute("UPDATE x_studio SET problem=? WHERE environment=?", (str(exc)[:300], env))
+                    db.execute("UPDATE x_studio SET problem=? WHERE environment=?", (" / ".join(problems)[:300], env))
+
+    def _replenish_account(self, env, account, now):
+        ident = account["id"]
+        remote = self.bridge(env, query={"accountId": ident, "tab": "draft"})
+        limit = min(account["settings"]["daily"], len(account["settings"]["times"]))
+        goal = limit * account["settings"]["horizon"] if account["mode"] == "auto" else limit
+        if len(remote["schedule"]) + remote["draftCount"] >= goal or remote["draftCount"] >= 2 * limit:
+            return
+        gate = (remote.get("buffer") or {}).get("gate") or {}
+        if account["mode"] == "auto" and gate.get("problem") in ("BUFFER_ACCESS", "BUFFER_DISCONNECTED"):
+            return
+        with self.ledger.db() as db:
+            last = db.execute("""SELECT reason,created FROM x_studio_delivery WHERE environment=? AND account_id=?
+                              ORDER BY created DESC LIMIT 1""", (env, ident)).fetchone()
+        if last and last["reason"] and now - last["created"] < 3 * 3600 and "利用上限" in last["reason"]:
+            return
+        self.request(env, {"accountId": ident, "operationId": str(uuid.uuid4())}, automatic=True)
 
     def run(self):
         while True:

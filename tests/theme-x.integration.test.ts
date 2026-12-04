@@ -6,7 +6,7 @@ import {readFile} from "node:fs/promises";
 import {Pool} from "pg";
 import {migrateMemberDatabase} from "../lib/server/member/migrate";
 import {canonical,compose,hash,themeXLink,xCommand,type XMutation,type XProposal} from "../lib/server/theme-x-contract";
-import {ThemeBufferAPI,type BufferConfig,type BufferPost} from "../lib/server/theme-x-api";
+import {bufferConfigs,ThemeBufferAPI,type BufferConfig,type BufferPost} from "../lib/server/theme-x-api";
 import {ThemeXStore} from "../lib/server/theme-x-store";
 import {ThemeXWorker} from "../lib/server/theme-x-worker";
 import type {ThemeXVerifier} from "../lib/server/theme-x-publication";
@@ -17,6 +17,7 @@ const env="beta";
 const account="11693197799442432001",other="11693197799442432002";
 const channel="UC"+"a".repeat(22);
 const config:BufferConfig={key:"isolated-buffer-key",organizationId:"mock-org",channelId:"mock-channel",handle:"Plunode"};
+const english:BufferConfig={...config,channelId:"mock-english",handle:"PlunodeOffical",language:"en"};
 const proposal=(i:number):XProposal=>({
   themeId:"theme:test-"+i,themeRevision:1,title:"テーマ "+i,language:"ja",videoLanguage:"ja",videoId:"abcdefghijk",channelId:channel,
   body:"."+"あいうえおかきくけこ".slice(i,i+2)+" "+String(i),fact:"根拠 "+i,
@@ -87,10 +88,13 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     if(query.startsWith("query Destination")){
       return emit(res,200,{data:{account:{organizations:[{id:config.organizationId,name:"Mock"}]},
         channels:[{id:config.channelId,organizationId:config.organizationId,name:"Plunode",service:"twitter",serviceId,
-          allowedActions:["scheduleUpdates"],isDisconnected:disconnected,isLocked:false,isQueuePaused:false}]}});
+          allowedActions:["scheduleUpdates"],isDisconnected:disconnected,isLocked:false,isQueuePaused:false},
+          {id:english.channelId,organizationId:english.organizationId,name:english.handle,service:"twitter",serviceId:other,
+            allowedActions:["scheduleUpdates"],isDisconnected:false,isLocked:false,isQueuePaused:false}]}});
     }
     if(query.includes("createPost(")){
-      expect(variables.input).toMatchObject({channelId:config.channelId,mode:"shareNow",schedulingType:"automatic",assets:[],needsApproval:false});
+      expect([config.channelId,english.channelId]).toContain(variables.input.channelId);
+      expect(variables.input).toMatchObject({mode:"shareNow",schedulingType:"automatic",assets:[],needsApproval:false});
       expect(variables.input.dueAt).toBeUndefined();
       writes++;
       if(sendError==="rate"){
@@ -100,7 +104,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
       if(sendError==="rejected")return emit(res,200,{data:{createPost:{__typename:"LimitReachedError",message:"Queue limit"}}});
       if(sendError==="graphql")return emit(res,200,{errors:[{extensions:{code:"INTERNAL_SERVER_ERROR"}}]});
       const id="buffer-post-"+writes;
-      const post:BufferPost={id,channelId:config.channelId,status:"scheduled",text:variables.input.text,
+      const post:BufferPost={id,channelId:variables.input.channelId,status:"scheduled",text:variables.input.text,
         createdAt:new Date().toISOString(),sentAt:null,externalLink:null,shareMode:"shareNow",schedulingType:"automatic",allowedActions:["deletePost"]};
       posts.set(id,post);
       if(sendError==="lost"){req.socket.destroy();return;}
@@ -115,8 +119,11 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
       return emit(res,200,{data:{deletePost:{__typename:"DeletePostSuccess",id}}});
     }
     if(query.startsWith("query Find")){
-      expect(variables.input).toMatchObject({organizationId:config.organizationId,filter:{channelIds:[config.channelId]}});
-      return emit(res,200,{data:{posts:{pageInfo:{hasNextPage:false},edges:[...posts.values()].map(node=>({node}))}}});
+      expect(variables.input.organizationId).toBe(config.organizationId);
+      const channels=variables.input.filter.channelIds;
+      expect(channels).toHaveLength(1);
+      return emit(res,200,{data:{posts:{pageInfo:{hasNextPage:false},edges:[...posts.values()]
+        .filter(node=>channels.includes(node.channelId)).map(node=>({node}))}}});
     }
     if(query.startsWith("query Metrics")){
       const data=Object.fromEntries(Object.entries(variables as Record<string,{id:string}>).map(([alias,{id}])=>[alias,{
@@ -169,6 +176,11 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     }
     await pool.query("INSERT INTO theme_x.operations(environment,operation_id,content_hash,response) VALUES($1,$2,$3,$4)",
       [env,legacy.operationId,hash(canonical(xCommand.parse(legacy))),legacyReceipt]);
+    const current=await readFile(new URL("../db/member/056-theme-x-buffer.sql",import.meta.url),"utf8");
+    await pool.query(current);
+    await pool.query("INSERT INTO member_migration(name,checksum) VALUES('056-theme-x-buffer.sql',$1)",[hash(current)]);
+    await pool.query("INSERT INTO theme_x.buffer_targets(environment,account_id,organization_id,buffer_channel_id,handle,organization_name) "+
+      "VALUES($1,$2,$3,$4,$5,'Mock')",[env,account,config.organizationId,config.channelId,config.handle]);
     stage[39]=true;
     await migrateMemberDatabase(pool,...stage);
     await migrateMemberDatabase(pool,...stage);
@@ -326,4 +338,74 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     expect(await state(blocked)).toMatchObject({state:"scheduled"});
     expect(writes).toBe(6);
   });
+  it("keeps reservations, rates and results tied to the registered Japanese and English destinations",async()=>{
+    await pool.query("UPDATE theme_x.buffer_gate SET retry_at=NULL WHERE environment=$1",[env]);
+    await age();
+    await pool.query("UPDATE theme_x.posts SET state='cancelled' WHERE environment=$1 AND state IN ('scheduled','draft')",[env]);
+    const japanese=new ThemeBufferAPI(pool,env,{...config,language:"ja"},fetcher);
+    const englishApi=new ThemeBufferAPI(pool,env,english,fetcher);
+    const jpWorker=new ThemeXWorker(pool,env,japanese,verifier);
+    const enWorker=new ThemeXWorker(pool,env,englishApi,verifier);
+    await expect(japanese.register()).resolves.toMatchObject({accountId:account});
+    await expect(englishApi.register()).resolves.toMatchObject({accountId:other});
+    await expect(new ThemeBufferAPI(pool,env,{...english,language:"ja"},fetcher).register())
+      .rejects.toMatchObject({reason:"BUFFER_DESTINATION"});
+    const settings=(await pool.query("SELECT id,version,settings FROM theme_x.accounts WHERE environment=$1 ORDER BY id",[env])).rows;
+    expect(settings.map(row=>row.settings.languages)).toEqual([["ja"],["en"]]);
+    await expect(mutate({action:"settings",accountId:other,version:settings[1].version,mode:"auto",
+      settings:{...settings[1].settings,languages:["ja"]}})).rejects.toMatchObject({code:"DESTINATION_LANGUAGE"});
+    await mutate({action:"settings",accountId:other,version:settings[1].version,mode:"auto",settings:settings[1].settings});
+    await expect(store.mutate({...cmd(14),accountId:other,proposal:{...proposal(14),language:"en"}}))
+      .rejects.toMatchObject({code:"DESTINATION_LANGUAGE"});
+    const en={...proposal(14),language:"en" as const,videoLanguage:"en" as const,body:"Different conditions changed the result."};
+    const enRequest={...cmd(14),accountId:other,proposal:en};
+    const jpPost=await store.mutate(cmd(14));
+    const enPost=await store.mutate(enRequest);
+    expect(enPost.postId).not.toBe(jpPost.postId);
+    await expect(store.mutate({...enRequest,operationId:randomUUID()})).rejects.toMatchObject({code:"DUPLICATE"});
+    await expect(store.mutate(enRequest)).resolves.toEqual(enPost);
+    await setDue(jpPost.postId);
+    await setDue(enPost.postId);
+    expect(await enWorker.sendOnce()).toBe(false);
+    expect(await state(enPost.postId)).toMatchObject({state:"scheduled",buffer_id:null});
+    await mutate({action:"pause",accountId:other,paused:false});
+    await setDue(enPost.postId);
+    const before=writes;
+    await Promise.all([jpWorker.sendOnce(),enWorker.sendOnce()]);
+    expect(writes).toBe(before+2);
+    for(const [id,destination] of [[jpPost.postId,config],[enPost.postId,english]] as const){
+      const row=await state(id);
+      expect(row.state).toBe("accepted");
+      expect(posts.get(row.buffer_id)?.channelId).toBe(destination.channelId);
+      const attempts=(await pool.query("SELECT buffer_channel_id FROM theme_x.attempts WHERE post_id=$1",[id])).rows;
+      expect(attempts).toEqual([{buffer_channel_id:destination.channelId}]);
+    }
+    expect(posts.get((await state(enPost.postId)).buffer_id)?.text).toContain("/en/t/");
+    await expect(pool.query("INSERT INTO theme_x.attempts(id,post_id,revision,text,content_hash,estimated_cents,provider,"+
+      "buffer_organization_id,buffer_channel_id) VALUES($1,$2,1,'wrong','wrong',0,'buffer',$3,$4)",
+      [randomUUID(),enPost.postId,config.organizationId,config.channelId])).rejects.toThrow("registered Buffer destination");
+  });
+
+});
+
+
+it("requires separate pinned destinations and retains the legacy single channel configuration",()=>{
+  const entry={channelId:config.channelId,handle:config.handle,language:"ja"};
+  const second={channelId:english.channelId,handle:english.handle,language:"en"};
+  const setProcess={
+    PLUNODE_BUFFER_API_KEY:config.key,PLUNODE_BUFFER_ENVIRONMENT:env,PLUNODE_BUFFER_ORGANIZATION_ID:config.organizationId,
+    PLUNODE_BUFFER_CHANNEL_ID:config.channelId,PLUNODE_BUFFER_X_HANDLE:config.handle,PLUNODE_BUFFER_DESTINATIONS:undefined,
+  };
+  const saved=Object.fromEntries(Object.keys(setProcess).map(key=>[key,process.env[key]]));
+  try{
+    for(const [key,value] of Object.entries(setProcess)) if(value===undefined)delete process.env[key];else process.env[key]=value;
+    expect(bufferConfigs(env)).toEqual([config]);
+    process.env.PLUNODE_BUFFER_DESTINATIONS=JSON.stringify([entry,second]);
+    expect(bufferConfigs(env).map(item=>[item.channelId,item.language])).toEqual([[config.channelId,"ja"],[english.channelId,"en"]]);
+    expect(()=>bufferConfigs("production")).toThrow();
+    process.env.PLUNODE_BUFFER_DESTINATIONS=JSON.stringify([entry,{...second,channelId:entry.channelId}]);
+    expect(()=>bufferConfigs(env)).toThrow();
+  }finally{
+    for(const [key,value] of Object.entries(saved)) if(value===undefined)delete process.env[key];else process.env[key]=value;
+  }
 });

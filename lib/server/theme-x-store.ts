@@ -6,7 +6,7 @@ import {canonical,hash,jstDay,plannedTimes,requireText,similar,themeXLink,XProbl
 import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
 
 export type Account={id:string;username:string;mode:"draft"|"auto";paused:boolean;version:number;settings:XSettings;
-  buffer_ready?:boolean;updated_at:Date};
+  buffer_ready?:boolean;buffer_language?:"ja"|"en"|null;reserved?:number;next_post_at?:Date|null;updated_at:Date};
 type PostState="draft"|"scheduled"|"checking"|"sending"|"uncertain"|"accepted"|"posted"|"blocked"|"expired"|"cancelled";
 export type Post={
   id:string;account_id:string;environment:XEnvironment;state:PostState;version:number;theme_id:string;theme_revision:number;
@@ -25,7 +25,8 @@ const active=["scheduled","checking","sending","uncertain","accepted"];
 
 // All operations which can authorize a send take the account row before the job row.
 export async function lockedAccount(c:PoolClient,env:XEnvironment,id:string){
-  const account=(await c.query<Account>("SELECT * FROM theme_x.accounts WHERE environment=$1 AND id=$2 FOR UPDATE",[env,id])).rows[0];
+  const account=(await c.query<Account>("SELECT a.*,t.language AS buffer_language FROM theme_x.accounts a LEFT JOIN theme_x.buffer_targets t "+
+    "ON t.environment=a.environment AND t.account_id=a.id WHERE a.environment=$1 AND a.id=$2 FOR UPDATE OF a",[env,id])).rows[0];
   if(!account)throw new XProblem(404,"ACCOUNT","接続先のXアカウントを選んでください。");
   return account;
 }
@@ -58,9 +59,9 @@ function duplicate(row:Post,body:string,fact:string,pins:Evidence[],theme:string
   return similar(row.body,body)||similar(row.fact,fact)||(row.theme_id===theme&&pins.some(pin=>row.evidence.some(previous=>
     previous.recordId===pin.recordId&&previous.sourceId===pin.sourceId&&similar(previous.excerpt,pin.excerpt))));
 }
-async function rejectDuplicate(c:PoolClient,env:XEnvironment,id:string|null,item:{body:string;fact:string;evidence:Evidence[];themeId:string}){
-  const history=(await c.query<Post>("SELECT body,fact,evidence,theme_id FROM theme_x.posts WHERE environment=$1 AND ($2::uuid IS NULL OR id<>$2) "+
-    "AND (state IN ('draft','scheduled','checking','sending','uncertain','accepted','posted') OR buffer_id IS NOT NULL OR reason='replaced')",[env,id])).rows;
+async function rejectDuplicate(c:PoolClient,env:XEnvironment,id:string|null,item:{body:string;fact:string;evidence:Evidence[];themeId:string;language:Post["language"]}){
+  const history=(await c.query<Post>("SELECT body,fact,evidence,theme_id FROM theme_x.posts WHERE environment=$1 AND ($2::uuid IS NULL OR id<>$2) AND language=$3 "+
+    "AND (state IN ('draft','scheduled','checking','sending','uncertain','accepted','posted') OR buffer_id IS NOT NULL OR reason='replaced')",[env,id,item.language])).rows;
   if(history.some(row=>duplicate(row,item.body,item.fact,item.evidence,item.themeId)))
     throw new XProblem(409,"DUPLICATE","同じ見どころ・本文が履歴にあります。別の根拠から切り口を選んでください。");
 }
@@ -79,9 +80,10 @@ export async function fillSchedule(c:PoolClient,env:XEnvironment,account:Account
     "(state=ANY($3::text[]) OR (state='posted' AND posted_at>$4)) ORDER BY coalesce(posted_at,scheduled_at)",
     [...params,active,new Date(now-32*86_400_000)])).rows;
   const drafts=(await c.query<Post>("SELECT p.* FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND "+
-    "state='draft' AND provider='buffer' AND language=ANY($3::text[]) AND NOT EXISTS (SELECT 1 FROM theme_x.exclusions e WHERE "+
+     "state='draft' AND provider='buffer' AND language=ANY($3::text[]) AND ($4::text IS NULL OR language=$4 AND video_language=$4) "+
+    "AND NOT EXISTS (SELECT 1 FROM theme_x.exclusions e WHERE "+
     "e.environment=p.environment AND e.account_id=p.account_id AND e.theme_id=p.theme_id) ORDER BY created_at,id LIMIT 120",
-    [...params,account.settings.languages])).rows;
+    [...params,account.settings.languages,account.buffer_language??null])).rows;
   for(const time of plannedTimes(account.settings,now)){
     if(!compatible(account.settings,time,timeline))continue;
     const all=timeline.filter(row=>row.scheduled_at||row.posted_at).sort((a,b)=>+(a.posted_at??a.scheduled_at!)-+(b.posted_at??b.scheduled_at!));
@@ -119,7 +121,7 @@ export class ThemeXStore {
     if(read&&command.action==="enqueue")verifyEvidence(read,command.proposal.evidence);
     if(authorize)await authorize();
     return postgresTransaction(this.pool,async c=>{
-      // Environment-wide lock prevents duplicate content across managed X accounts.
+      // Serialize duplicate checks across accounts in the same language.
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",["theme-x-operations",env]);
       const existing=await this.receipt(c,operationId,digest);
       if(existing)return existing;
@@ -134,6 +136,9 @@ export class ThemeXStore {
     const now=this.now(), scope=[this.env,account.id];
     if(cmd.action==="pause"||cmd.action==="settings"){
       if(cmd.action==="settings"){
+        const language=account.buffer_language;
+        if(language&&(cmd.settings.languages.length!==1||cmd.settings.languages[0]!==language))
+          throw new XProblem(409,"DESTINATION_LANGUAGE","投稿言語は登録したXアカウントの言語に固定されています。");
         if(account.version!==cmd.version)throw new XProblem(409,"VERSION","設定が更新されています。読み直してください。");
         await c.query("UPDATE theme_x.accounts SET mode=$3,settings=$4,version=version+1,updated_at=now() WHERE environment=$1 AND id=$2",
           [...scope,cmd.mode,cmd.settings]);
@@ -162,6 +167,8 @@ export class ThemeXStore {
     }
     if(cmd.action==="enqueue"){
       const item=cmd.proposal;
+      if(account.buffer_language&&(item.language!==account.buffer_language||item.videoLanguage!==account.buffer_language))
+        throw new XProblem(409,"DESTINATION_LANGUAGE","投稿先と同じ言語の公開動画を選んでください。");
       if(!account.settings.languages.includes(item.language)||await excluded(c,this.env,account.id,item.themeId))
         throw new XProblem(409,"TARGET_EXCLUDED","このアカウントの言語とテーマの対象設定を確認してください。");
       const old=cmd.replace?await getPost(c,this.env,account.id,cmd.replace.postId,true):null;
@@ -208,9 +215,11 @@ export class ThemeXStore {
       await c.query("UPDATE theme_x.posts SET state='cancelled',reason='operator',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[row.id]);
     }else if(cmd.action==="edit"){
       const {body}=requireText(cmd.body,row.link);
-      await rejectDuplicate(c,this.env,row.id,{body,fact:row.fact,evidence:row.evidence,themeId:row.theme_id});
+      await rejectDuplicate(c,this.env,row.id,{body,fact:row.fact,evidence:row.evidence,themeId:row.theme_id,language:row.language});
       const when=cmd.scheduledAt?Date.parse(cmd.scheduledAt):null;
       if(when){
+        if(account.buffer_language&&(row.language!==account.buffer_language||row.video_language!==account.buffer_language))
+          throw new XProblem(409,"DESTINATION_LANGUAGE","投稿先と同じ言語の公開動画から案を作成してください。");
         const timeline=(await c.query<Post>("SELECT scheduled_at,posted_at FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id<>$3 "+
           "AND (state=ANY($4::text[]) OR (state='posted' AND posted_at>now()-interval '32 days'))",[...scope,row.id,active])).rows;
         if(account.mode!=="auto"||when<=now+60_000||when>now+account.settings.horizon*86_400_000||!compatible(account.settings,when,timeline)||
