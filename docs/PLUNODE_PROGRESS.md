@@ -1,4 +1,4 @@
-2026年12月4日 資料収集MCPの応答修正、3200／HTTPS βでの通常Chat配送と1項目の公開まで完了｜残りは正式Webの切替と本番の通常Chatでの実配送｜β build `iBICjlz1x3ZOkkiOeuT6k`、Web限定の正式候補 `5f785040`。定期実行設定と既存の配送条件を維持。 [実行記録](verification/KNOWLEDGE_MISSION_MCP_20261204.md)
+2026年12月4日 資料収集MCPの応答修正・正式Web切替まで完了｜βと本番の通常Chatで固定テーマ版、1項目の配送受付、公開反映を確認｜今回の終点まで完了。3200／HTTPS βはbuild `iBICjlz1x3ZOkkiOeuT6k`、正式Web `5f785040`／build `lnOgwBu8ZD40sKkeEVodz`。DB移行0件。定期実行設定と既存の配送条件を維持。 [実行記録](verification/KNOWLEDGE_MISSION_MCP_20261204.md)
 
 2026年12月4日 制作室のX投稿をBuffer経由に変更。隔離検証と3269／3200／HTTPS βの反映完了。β build `-b6Tr3QL6ORgUCsH4YR-2`、会員台帳57件。Buffer版の正式候補 `160dc2bb` を固定・保管済み。正式切替は承認済み。VPSへ候補を転送して封印を照合済み。残りはVPSの管理者認証、現行台帳と容量の確認、正式切替、本人のBuffer接続・有効化。[検証と配備候補](verification/THEME_X_BUFFER_20261204.md)
 
