@@ -383,7 +383,7 @@ function xPostPreview(post,account){
     for(const [id,button] of buttons)button.setAttribute("aria-pressed",String(id===width));
   }
   choices.append(...buttons.map(([,button])=>button));
-  selectWidth("wide");
+  selectWidth("narrow");
   heading.append(choices);
   const accountLabel=node("p","@"+account.username,"x-preview-account");
   const body=node("p",post.body,"x-preview-body");

@@ -161,9 +161,11 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await linkCard.getAttribute("href"),"https://plunode.net/t/theme%3Asample?krev=7");
     assert.equal(await linkCard.locator("img").getAttribute("src"),"https://plunode.net/test-preview.png");
     await page.setViewportSize({width:1280,height:900});
-    const wide=(await previewBody.boundingBox()).width;
+    const narrow=(await previewBody.boundingBox()).width;
+    assert.equal(await preview.getByRole("button",{name:"スマホ幅"}).getAttribute("aria-pressed"),"true");
+    await preview.getByRole("button",{name:"PC幅"}).click();
+    assert((await previewBody.boundingBox()).width>narrow);
     await preview.getByRole("button",{name:"スマホ幅"}).click();
-    assert((await previewBody.boundingBox()).width<wide);
     assert.equal(await preview.getByRole("button",{name:"スマホ幅"}).getAttribute("aria-pressed"),"true");
     await page.setViewportSize({width:390,height:844});
     await page.getByLabel("本文",{exact:true}).fill(editedBody);

@@ -10,7 +10,7 @@ import uuid
 from editor import _DATA_NOTICE, _writer_events, WriterInputTooLarge
 from ledger import Ledger
 from x_posting import (
-    EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, MATERIAL_DATA_NOTICE,
+    EDITORIAL_PROMPT_VERSION, EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, MATERIAL_DATA_NOTICE,
     XBridgeError, XPosting, resolve_evidence, writing_context,
 )
 from x_posting_materials import _read_records, reading_package
@@ -303,7 +303,7 @@ class XStudioTest(unittest.TestCase):
                                                       "pastPosts": [{"fact": "既出の話"}]})
         expected = {**OUTPUT, "body": "条件Aでは結果が変わった。\n\n1999年　条件を変更\n2001年　結果を確認\n\n他の地域は未確認。"}
         self.assertEqual(output, expected)
-        self.assertEqual(json.loads(metadata["output"]), expected)
+        self.assertEqual(json.loads(metadata["output"]), {**expected, "editorialPromptVersion": EDITORIAL_PROMPT_VERSION})
         self.assertEqual((metadata["model"], metadata["effort"]), ("gpt-6.2-sol", "high"))
         self.assertEqual(metadata["instruction"], "theme-x-v3")
         self.assertEqual(metadata["usage"], {"input_tokens": 80})
@@ -311,6 +311,8 @@ class XStudioTest(unittest.TestCase):
         self.assertTrue(writer.call_args.kwargs["author_cli"])
         prompt = writer.call_args.args[0]["prompt"]
         instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
+        self.assertTrue(instructions.startswith("Xのタイムラインで"))
+        self.assertIn("自分の言葉で書いてください", instructions)
         self.assertEqual(instructions, INSTRUCTION + "\n\n表現の見本\n\n" + "\n\n---\n\n".join(EXAMPLES["en"]))
         payload = json.loads(data)
         self.assertEqual(payload["pastPosts"], [{"fact": "既出の話"}])
@@ -336,6 +338,8 @@ class XStudioTest(unittest.TestCase):
             output, metadata = self.service._writer({"theme": SNAPSHOT, "language": "ja",
                                                        "evidenceOptions": {"1": [0, 0]}, "materialMode": "browse"})
         prompt = writer.call_args.args[0]["prompt"]
+        self.assertTrue(prompt.startswith("Xのタイムラインで"))
+        self.assertIn("mcp__x_materials__read_records で気になる原文を開いてください", prompt)
         payload = json.loads(prompt.split("\n\n" + MATERIAL_DATA_NOTICE + "\n\n", 1)[1])
         self.assertEqual(payload["theme"]["records"], [{"id": "R01", "kind": None}])
         self.assertNotIn(_DATA_NOTICE, prompt)

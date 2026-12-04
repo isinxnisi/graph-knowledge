@@ -16,10 +16,13 @@ THEME = re.compile(r"theme:[\w.-]{1,160}", re.ASCII)
 STEP = 15 * 60
 DEFAULT_MODEL = "gpt-6.2-sol"
 INSTRUCTION_VERSION = "theme-x-v3"
+EDITORIAL_PROMPT_VERSION = 2
 GENERATION_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
-INSTRUCTION = """Plunodeは、出典を辿りながら、知識の意外なつながりを楽しむ場所です。
+INSTRUCTION = """Xのタイムラインで流れてきたら、自分でも指を止めて読みたくなる話を、資料の中から探してください。
 
-このテーマから、読んだ人が誰かに話したくなるX投稿を一本つくってください。投稿だけでも発見を持ち帰れて、題材が少し違って見えるようなものを。
+あなたが「この話、誰かにしたい」と思ったのは、どこが面白かったからですか。読者にもその発見が届くように、題材に合う見せ方を選び、自分の言葉で書いてください。リンクを開く前に、投稿だけで面白さが伝わる一本を。
+
+Plunodeは、出典を辿りながら、知識の意外なつながりを楽しむ場所です。
 
 対比、小さなエピソード、人物を辿る展開、短い年表なども使えます。見本を手がかりに、題材に合う見せ方を選んでください。
 
@@ -325,11 +328,11 @@ class XPosting:
             instructions = (instructions
                 .replace("今回の事実の根拠はevidenceOptionsから取ります。", "今回の事実の根拠は開いた記録から取ります。")
                 .replace("evidenceOptionsのキー", "開いた記録の evidenceKey"))
-            instructions = ("まず資料案内を見て、"
-                            f"mcp__{SERVER}__{TOOL} で気になる原文を開いてください。"
-                            "原文を読んでから、投稿にしたい発見があるかを判断してください。"
-                            "離れた記録をまとめて開いたり、背景資料や全資料を読んだりできます。\n\n"
-                            + instructions)
+            reading = ("まず資料案内を見て、"
+                       f"mcp__{SERVER}__{TOOL} で気になる原文を開いてください。"
+                       "原文を読んでから、投稿にしたい発見があるかを判断してください。"
+                       "離れた記録をまとめて開いたり、背景資料や全資料を読んだりできます。")
+            instructions = instructions.replace("\n\n前提：", f"\n\n{reading}\n\n前提：", 1)
         if data["language"] == "ja":
             instructions += "\n\n" + JAPANESE_LAYOUT_INSTRUCTION
         instructions += f"\n\n表現の見本\n\n{examples}"
@@ -340,7 +343,7 @@ class XPosting:
         parsed, usage = _call_writer(req, author_cli=True, **writer_options)
         paragraphs = [paragraph.strip() for paragraph in parsed["paragraphs"]]
         output = {"fact": parsed["fact"], "body": "\n\n".join(filter(None, paragraphs)), "evidence": parsed["evidence"]}
-        generation_output = dict(output)
+        generation_output = {**output, "editorialPromptVersion": EDITORIAL_PROMPT_VERSION}
         input_hash = hashlib.sha256(req["prompt"].encode())
         if materials is not None:
             reads = parsed["materialReads"]
