@@ -57,6 +57,34 @@ async function refreshXDesk(version){
   const data=await api("/api/x-posts?"+q);
   if(version!==state.routeVersion||serial!==xDesk.serial)return;
   renderXDesk(data,version);
+  if(data.remote?.account)void refreshXOverview(q,data.remote,version,serial);
+}
+async function refreshXOverview(query,remote,version,serial){
+  const load=async tab=>{
+    if(query.get("tab")===tab&&Number(query.get("offset"))===0)return remote.posts;
+    const target=new URLSearchParams(query);
+    target.set("accountId",remote.account.id); target.set("tab",tab); target.set("offset","0");
+    const response=await api("/api/x-posts?"+target);
+    return response.remote?.posts??null;
+  };
+  try{
+    const [posted,issues]=await Promise.all([load("posted"),load("issues")]);
+    if(version!==state.routeVersion||serial!==xDesk.serial)return;
+    const overview=$("x-post-overview");
+    if(!overview)return;
+    const last=posted?.[0];
+    const issue=issues?.find(post=>["uncertain","blocked","expired"].includes(post.state));
+    overview.append(node("h3","直近の投稿結果"),
+      node("p",last?xDate(last.posted_at)+" · "+last.title:posted?"投稿済みの履歴はありません。":"結果を取得できません。"));
+    if(last?.xUrl)overview.append(externalLink(last.xUrl,"Xで直近の投稿を見る"));
+    if(issue){
+      overview.append(node("p","要対応 · "+issue.title+" · "+(xReasons[issue.reason]||xStates[issue.state])),
+        publishingButton("要対応を開く",async()=>{xDesk.tab="issues";xDesk.offset=0;await refreshXDesk(version);}));
+    }
+  }catch{
+    if(version===state.routeVersion&&serial===xDesk.serial)
+      $("x-post-overview")?.append(node("p","直近の投稿結果を取得できません。","subtle"));
+  }
 }
 function renderXDesk(data,version){
   const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
@@ -121,6 +149,8 @@ function renderXDesk(data,version){
     " · 最終同期 "+xDate(remote.syncedAt),"subtle"));
   if(data.local.problem||health?.problem||account.reconnect)
     header.append(node("p",data.local.problem|| (health?.problem?"VPSのワーカーとDBの状態を確認してください。":"Xの接続を確認してください。"),"error"));
+  const overview=node("div"); overview.id="x-post-overview";
+  header.append(overview);
   desk.append(header,xSettings(remote,version));
   const generate=node("details",null,"x-panel");
   generate.append(node("summary","投稿案を生成"));

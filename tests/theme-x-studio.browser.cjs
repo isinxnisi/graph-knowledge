@@ -76,6 +76,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.goto(root+"/#x-posts");
     const heading=page.getByRole("heading",{name:"@plunode_isolated · 自動投稿中"});
     await heading.waitFor();
+    await page.getByRole("heading",{name:"直近の投稿結果"}).waitFor();
     await page.getByText("頻度・費用・動作設定",{exact:true}).click();
     await page.getByLabel("1日の上限",{exact:true}).fill("1");
     await page.getByRole("button",{name:"VPSへ設定を保存"}).click();
