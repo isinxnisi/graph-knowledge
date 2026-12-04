@@ -76,3 +76,13 @@ VPSの保全先は `/root/plunode-buffer-7d0ebda9bf87-2654a400e7e9`。切替資�
 VPSのルート領域は空き **1.7 GiB → 15.5 GiB**、使用率 **100%表示 → 92%**。旧配備用イメージの重複5組をSHA-256と属性で照合し、パスと内容を保ったまま同じファイルにまとめた。過去の配送用アーカイブ21件（12,264,239,811 bytes）はVPS外の `F:/PlunodeBackup/vps-release-archives-20261204` に保管し、SHA-256が一致したVPS側の配送コピーを整理した。配備状態の記録とDBダンプは復旧資材として保全した。
 
 Fドライブの保管先に `recovery-manifest.json` と `extra-tar-manifest.json` がある。必要時は各レコードの `recoveryPath` から元の `vpsPath` へ戻し、`mode` と `sha256` を照合する。適用記録の `*.applied.jsonl` と重複整理の `merged.log` も同じ場所に保管した。今後の配送用コピーの片付けと容量確認は共通本番公開手順に記録した。
+
+## 日英版の正式反映・両アカウント接続確認まで完了
+
+2026年12月4日 22:42 JST。正式WebとBuffer投稿ワーカーを `589af11dd2af6d3a9fcd96d5d979939076330139` へ切り替えた。正式 build は `c-H1IfCfo0e8zxU8WLUFQ`。会員DBの057（SHA-256 `a9f078336d98af4331a7fc83a87a6c8990f1b0de4da4346df3bc507ac44ab8cf`）を適用し、台帳は会員58件・知識14件。知識3 Workerと既存の環境設定を切替前後で照合した。
+
+既存のBuffer個人APIキーでMy organizationの日本語 `@Plunode` と英語 `@PlunodeOffical` の接続を読み取った。制作室から各投稿先を選び、表示されたチャンネル、Buffer接続済み、ワーカーのハートビート、全体停止・個別停止・下書きモードを確認した。予約と外部投稿要求は0件。正式HTTPSでTOP・データセット・公開世代・検索2ページとbuildを照合した。3200とHTTPS βは従来の日英版 build `SVQY1q6I7zIUn0ryFPB-O`。
+
+移行前の正式会員DBダンプは829,475,136 bytes（約791 MiB）。復元リスト・SHA-256と正式切替の記録は `/root/plunode-buffer-dual-589af11dd2af-fc80fcbc` に保管。正式反映後のVPS空きは約14.9 GiB。別途 `/opt/graph-knowledge/backups` の内訳は約20.6 GiBで、うちDBダンプ42ファイルが約11.2 GiBだった。
+
+運用開始は制作室の「X投稿」で、利用する投稿先の動作を「自動投稿」に設定し、個別の「再開」と「全体停止を解除」を使う。実投稿後の指標の取得範囲は実運用時に確認する。
