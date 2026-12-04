@@ -15,6 +15,7 @@ from ledger import Ledger, ROOT, required
 from theme_media_bridge import PlacementProblem, ThemePlacement
 from publication_captions import PublicationCaptions
 from publication_thumbnails import PublicationThumbnails
+from x_link_preview import read_link_card
 from x_posting import XBridgeError, XPosting
 
 
@@ -67,7 +68,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self' data: https://graph-beta.isinxnisi.com https://plunode.net; media-src 'self' blob:; "
+                         "img-src 'self' data: https://graph-beta.isinxnisi.com https://plunode.net "
+                         "https://i.ytimg.com https://img.youtube.com; media-src 'self' blob:; "
                          "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; form-action 'self'; "
                          "base-uri 'none'; object-src 'none'")
         super().end_headers()
@@ -191,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, (ROOT / "static" / name).read_bytes(), mime + "; charset=utf-8")
                 return
             query = parse_qs(url.query)
+            if path == "/api/x-link-preview":
+                return self.respond(200, read_link_card(query.get("url", [""])[0]))
             if path == "/api/x-posts":
                 if query.get("models") == ["1"]:
                     return self.respond(200, self.server.x_posting.models())

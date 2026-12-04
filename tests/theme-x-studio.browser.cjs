@@ -93,6 +93,13 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const page=await browser.newPage({viewport:{width:1440,height:960}});
     await page.route("**/api/models",route=>route.fulfill({json:{items:[],authorItems:[]}}));
     await page.route("**/api/cases",route=>route.fulfill({json:{items:[]}}));
+    await page.route("**/api/x-link-preview?**",async route=>{
+      assert.equal(new URL(route.request().url()).searchParams.get("url"),"https://plunode.net/t/theme%3Asample?krev=7");
+      await route.fulfill({json:{status:"ready",title:"公開版のOGPタイトル",image:"https://plunode.net/test-preview.png",layout:"wide"}});
+    });
+    await page.route("https://plunode.net/test-preview.png",route=>route.fulfill({
+      contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64"),
+    }));
     await page.goto(root+"/#x-posts");
     const heading=page.getByRole("heading",{name:"日本語 · @plunode_isolated · 自動投稿中"});
     await heading.waitFor();
@@ -146,14 +153,27 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await heading.waitFor();
     await page.getByText("本文・日時を変更",{exact:true}).click();
     const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
+    const card=page.locator(".x-card").filter({has:page.getByRole("heading",{name:"隔離試験の固定版 · 予約済み"})});
+    const preview=card.locator(".x-preview");
+    const previewBody=preview.locator(".x-preview-body");
+    const linkCard=preview.getByRole("link",{name:/公開版のOGPタイトル/});
+    await linkCard.waitFor();
+    assert.equal(await linkCard.getAttribute("href"),"https://plunode.net/t/theme%3Asample?krev=7");
+    assert.equal(await linkCard.locator("img").getAttribute("src"),"https://plunode.net/test-preview.png");
+    await page.setViewportSize({width:1280,height:900});
+    const wide=(await previewBody.boundingBox()).width;
+    await preview.getByRole("button",{name:"スマホ幅"}).click();
+    assert((await previewBody.boundingBox()).width<wide);
+    assert.equal(await preview.getByRole("button",{name:"スマホ幅"}).getAttribute("aria-pressed"),"true");
+    await page.setViewportSize({width:390,height:844});
     await page.getByLabel("本文",{exact:true}).fill(editedBody);
+    assert.equal(await previewBody.textContent(),editedBody);
     await page.getByText("57/280",{exact:true}).waitFor();
     await page.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
     await page.getByRole("button",{name:"本文・日時を保存"}).click();
-    const preview=page.locator(".x-card .x-copy").filter({hasText:"編集した新しい本文です。"});
-    await preview.waitFor();
-    assert((await preview.textContent()).startsWith(editedBody+"\n\nhttps://"));
-    assert.equal(await preview.evaluate(element=>getComputedStyle(element).whiteSpace),"pre-wrap");
+    await page.waitForFunction(()=>document.querySelector(".x-card .x-preview-body")?.textContent.includes("編集した新しい本文です。"));
+    assert.equal(await previewBody.textContent(),editedBody);
+    assert.equal(await previewBody.evaluate(element=>getComputedStyle(element).whiteSpace),"pre-wrap");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     await page.getByRole("button",{name:"この候補を取消"}).click();
     await page.getByRole("heading",{name:"隔離試験の固定版 · 予約済み"}).waitFor({state:"hidden"});

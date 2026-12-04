@@ -109,6 +109,7 @@ function renderXDesk(data,version){
   const environment=xDesk.environment;
   const generationOpen=desk.querySelector("#x-post-generation")?.open??false;
   const historyOpen=desk.querySelector("#x-generation-history")?.open??false;
+  xLinkObserver.disconnect();
   desk.replaceChildren();
   const top=node("div",null,"x-controls");
   publishSelect(top,"環境","environment",[["production","正式"],["beta","β"]],xDesk.environment).onchange=async event=>{
@@ -326,11 +327,84 @@ function xSettings(remote,version){
     xMoney(legacyUsage.direct_estimated_cents)+"。"));
   return panel;
 }
+const xLinkCards = new Map();
+const xLinkObserver = new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(!isIntersecting)continue;
+    xLinkObserver.unobserve(target);
+    void xShowLinkCard(target);
+  }
+},{rootMargin:"120px"});
+
+async function xShowLinkCard(card){
+  const link=card.href;
+  if(!xLinkCards.has(link)){
+    if(xLinkCards.size>=64)xLinkCards.delete(xLinkCards.keys().next().value);
+    xLinkCards.set(link,api("/api/x-link-preview?url="+encodeURIComponent(link)).catch(()=>({status:"unavailable"})));
+  }
+  const metadata=await xLinkCards.get(link);
+  if(!card.isConnected)return;
+  const host=new URL(link).hostname;
+  if(metadata.status!=="ready"){
+    const status=metadata.status==="missing"?"カード情報なし":"カード情報を確認できません";
+    card.append(node("small",status,"x-link-host"));
+    return;
+  }
+  card.dataset.layout=metadata.layout;
+  const caption=node("span",null,"x-link-caption");
+  caption.append(node("strong",metadata.title||host),node("small",host,"x-link-host"));
+  card.replaceChildren(caption);
+  const source=safeUrl(metadata.image);
+  if(source){
+    const image=node("img"); image.src=source; image.alt=""; image.decoding="async";
+    image.addEventListener("error",()=>{
+      image.remove();
+      caption.append(node("small","カード画像を表示できません","x-link-host"));
+    },{once:true});
+    card.prepend(image);
+  }
+}
+
+function xPostPreview(post,account){
+  const preview=node("section",null,"x-preview");
+  const heading=node("div",null,"x-preview-bar");
+  heading.append(node("strong","投稿プレビュー"));
+  const choices=node("div",null,"x-preview-widths");
+  choices.setAttribute("role","group");
+  choices.setAttribute("aria-label","投稿プレビューの幅");
+  const buttons=[["wide","PC幅"],["narrow","スマホ幅"]].map(([width,label])=>{
+    const button=node("button",label);
+    button.type="button";
+    button.onclick=()=>selectWidth(width);
+    return [width,button];
+  });
+  function selectWidth(width){
+    preview.dataset.width=width;
+    for(const [id,button] of buttons)button.setAttribute("aria-pressed",String(id===width));
+  }
+  choices.append(...buttons.map(([,button])=>button));
+  selectWidth("wide");
+  heading.append(choices);
+  const accountLabel=node("p","@"+account.username,"x-preview-account");
+  const body=node("p",post.body,"x-preview-body");
+  body.lang=post.language;
+  preview.append(heading,accountLabel,body);
+  const href=safeUrl(post.link);
+  if(href){
+    const card=externalLink(href,new URL(href).hostname);
+    card.className="x-link-card";
+    preview.append(card);
+    xLinkObserver.observe(card);
+  }
+  return {preview,body};
+}
+
 function xCard(post,remote,version,canGenerate){
   const card=node("article",null,"x-panel x-card");
   const display=post.state==="accepted"?(xBufferStatuses[post.buffer_status]||xStates.accepted):xStates[post.state];
+  const {preview,body}=xPostPreview(post,remote.account);
   card.append(node("h3",post.title+" · "+(display||post.state)),
-    node("p",post.text,"x-copy"),
+    preview,
     node("p",xDate(post.posted_at||post.scheduled_at)+" · "+post.length+"/280 · "+languageName[post.language],"subtle"));
   if(post.provider==="direct")card.append(node("p","旧X直接送信"+(post.x_id?" · X投稿ID "+post.x_id:""),"subtle"));
   if(post.buffer_id)card.append(node("p","Buffer投稿ID "+post.buffer_id,"subtle"));
@@ -356,7 +430,11 @@ function xCard(post,remote,version,canGenerate){
         if(own===seq)count.textContent=result.length+"/280"+(result.valid?"":" · 加重文字数、追加URL・メンションを確認");
       }catch{if(own===seq)count.textContent="文字数をVPSで確認できません。";}
     };
-    text.oninput=()=>{clearTimeout(timer); timer=setTimeout(check,450);};
+    text.oninput=()=>{
+      body.textContent=text.value.normalize("NFC").trim();
+      clearTimeout(timer);
+      timer=setTimeout(check,450);
+    };
     edit.append(count,externalLink(post.link,"投稿に載るリンクを確認"));
     const scheduled=xField(form,"予定日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
     scheduled.disabled=remote.account.mode!=="auto";

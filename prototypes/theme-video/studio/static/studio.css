@@ -621,6 +621,30 @@ button.library-thumb { cursor: zoom-in; }
 .x-destinations small { display: block; margin-top: .2rem; font-weight: 400; }
 .x-card textarea { width: 100%; resize: vertical; }
 .x-card pre, .x-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Match the reading space of a short post inside the Studio's own preview. */
+.x-preview { --post-width: 516px; box-sizing: border-box; max-width: calc(var(--post-width) + 1.5rem + 2px);
+  margin-block: .75rem; padding: .75rem; border: 1px solid #adc1c3; border-radius: .45rem;
+  background: #fff; color: #18282d; }
+.x-preview[data-width="narrow"] { --post-width: 310px; }
+.x-preview-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .75rem;
+  padding-bottom: .55rem; border-bottom: 1px solid #d9e4e4; font-size: .85rem; }
+.x-preview-widths { display: flex; gap: .3rem; }
+.x-preview-widths button { padding: .3rem .55rem; font-size: inherit; }
+.x-preview-widths button[aria-pressed="true"] { background: #e3f0ef; border-color: #427774; color: #153f3f; }
+.x-preview .x-preview-account { margin-block: .65rem .25rem; font-size: .85rem; font-weight: 650; color: #3e585c; }
+.x-preview .x-preview-body { margin-block: 0; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 400 15px/1.4 Arial, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; }
+.x-link-card { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; overflow: hidden;
+  margin-top: .75rem; padding: .55rem .65rem; border: 1px solid #d9e4e4; border-radius: .4rem;
+  background: #f3f7f7; color: #21494f; text-decoration: none; }
+.x-link-card:hover .x-link-caption strong { text-decoration: underline; }
+.x-link-card:has(img) { padding: 0; gap: 0; }
+.x-link-card img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; }
+.x-link-card[data-layout="compact"]:has(img) { flex-direction: row; align-items: center; }
+.x-link-card[data-layout="compact"] img { width: 5.5rem; aspect-ratio: 1; }
+.x-link-caption { display: grid; gap: .15rem; }
+.x-link-card:has(img) .x-link-caption { padding: .5rem .65rem; }
+.x-link-host { color: #53686c; }
 .x-log + .x-log { border-top: 1px solid rgba(125, 137, 156, .35); }
 @media (max-width: 600px) {
   .x-controls label:not(.publishing-check) { flex: 1 1 100%; }
