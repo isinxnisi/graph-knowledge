@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from server import Handler
 from types import SimpleNamespace
-from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
 
 id = "1869472122270123456"
 when = (datetime.now(timezone.utc).replace(second=0,microsecond=0)+timedelta(days=1)).isoformat()
@@ -30,6 +30,14 @@ post = {"id":"729a1e2d-f4be-495b-9bd2-337ef91de9b4","version":1,"theme_id":"them
 accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer連携の隔離検証",
             "state":"accepted","provider":"buffer","buffer_id":"mock-post-a","buffer_status":"sending","buffer_actions":[],
             "text":"Bufferへ渡した投稿"}
+drafts = [{**post, "id":"fc330732-a074-4eed-99c2-b03ba4cdaa73", "state":"draft",
+           "scheduled_at":None, "body":"保存してある最初の案。"}]
+videos = [
+    {"themeId":"theme:sample", "themeTitle":"隔離試験の固定版", "videoId":"abcdefghijk", "lang":"ja", "status":"ready", "privacy":"public"},
+    {"themeId":"theme:another", "themeTitle":"もう一つの公開テーマ", "videoId":"another1111", "lang":"ja", "status":"ready", "privacy":"public"},
+    {"themeId":"theme:private", "themeTitle":"非公開テーマ", "videoId":"private0001", "lang":"ja", "status":"ready", "privacy":"private"},
+    {"themeId":"theme:english", "themeTitle":"English video", "videoId":"english0001", "lang":"en", "status":"ready", "privacy":"public"},
+]
 excluded = []
 failed_run = {"id":"aeffc0b9-9939-4619-a64b-36fa7e0eb561","state":"failed","reason":"VPSが投稿案の入力形式を受け付けませんでした。",
     "created":datetime.now(timezone.utc).timestamp(),"canRetryDelivery":True,
@@ -40,11 +48,16 @@ def read(env, query):
     tab = query.get("tab")
     selected = english if query.get("accountId") == english["id"] else account
     upcoming = [post] if post["state"] == "scheduled" else []
-    visible = upcoming + [accepted] if tab == "planned" else [post] if tab == "issues" and post["state"] == "cancelled" else []
-    post["text"] = post["body"] + "\n\n" + post["link"]
+    visible = upcoming + [accepted] if tab == "planned" else drafts if tab == "draft" else [post] if tab == "issues" and post["state"] == "cancelled" else []
+    if query.get("themeId"):
+        visible = [item for item in visible if item["theme_id"] == query["themeId"]]
+    for item in visible:
+        item["text"] = item["body"] + "\n\n" + item["link"]
     if selected is english:
         upcoming, visible = [], []
     return {"remote":{"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
+                      "inventory":[{"theme_id":"theme:sample","count":len(drafts)}] if selected is account else [],
+                      "draftCount":len(drafts) if selected is account else 0,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
@@ -61,6 +74,12 @@ def action(env,data):
     if verb=="configure": replenish[data["accountId"]]=data["replenish"]
     if verb=="edit": post["body"]=data["body"]; post["scheduled_at"]=data["scheduledAt"]
     if verb=="cancel": post["state"]="cancelled"; post["reason"]="operator"
+    if verb=="generate":
+        replace=data.get("replace")
+        body="作り直した新しい案。" if replace else "既存案と見どころが違う別案。"
+        if replace:
+            drafts[:] = [draft for draft in drafts if draft["id"] != replace["postId"]]
+        drafts.append({**post, "id":str(uuid4()), "state":"draft", "scheduled_at":None, "body":body})
     if verb=="count": return {"length":57,"valid":True}
     if verb=="exclude":
         if data["excluded"]: excluded.append(data["themeId"])
@@ -69,6 +88,8 @@ def action(env,data):
 server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
 server.ledger = None
 server.access = None
+server.youtube = SimpleNamespace(summary=lambda: {"items":videos})
+server.placements = SimpleNamespace(summary=lambda: [])
 server.x_posting = SimpleNamespace(read=read,action=action,
     models=lambda: {"items":[{"id":"gpt-6.2-sol","label":"GPT-6.2-Sol ／ 高"}],"defaultId":"gpt-6.2-sol"})
 print("http://127.0.0.1:"+str(server.server_port), flush=True)
@@ -103,10 +124,25 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.goto(root+"/#x-posts");
     const heading=page.getByRole("heading",{name:"日本語 · @plunode_isolated · 自動投稿中"});
     await heading.waitFor();
+    const themeList=page.locator(".x-theme-list");
+    const theme=themeList.getByRole("link",{name:"隔離試験の固定版"});
+    await theme.waitFor();
+    assert.equal(await themeList.getByRole("link").count(),2);
+    const search=page.getByLabel("テーマ名で絞り込み");
+    await search.fill("もう一つ");
+    assert.equal(await themeList.getByRole("link").count(),1);
+    await search.clear();
+
+    const settings=page.locator("#x-desk-settings");
+    const openDetails=async details=>{
+      if(!await details.evaluate(item=>item.open))await details.locator(":scope > summary").click();
+    };
+    assert.equal(await settings.evaluate(item=>item.open),false);
+    await openDetails(settings);
     await page.getByText("Buffer投稿先 隔離組織 · @plunode_isolated",{exact:true}).waitFor();
-    await page.getByRole("heading",{name:"Buffer連携の隔離検証 · Bufferで公開処理中"}).waitFor();
-    await page.getByRole("heading",{name:"直近の投稿結果"}).waitFor();
-    await page.getByText("生成・配送履歴",{exact:true}).click();
+    await page.getByRole("button",{name:"予定",exact:true}).click();
+    await page.locator(".x-post-row summary").filter({hasText:"Bufferで公開処理中"}).waitFor();
+    await openDetails(page.locator("#x-generation-history"));
     await page.getByText(/gpt-6.2-sol ／ 高 · 資料を開く（1回・2件）/).waitFor();
     await page.getByRole("button",{name:"生成済みの案を再送"}).click();
     await page.getByText(/VPSで受領済み/).waitFor();
@@ -117,29 +153,27 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await english.click();
     await page.getByRole("heading",{name:"English · @plunode_en_isolated · 下書きのみ"}).waitFor();
     assert.equal(await page.getByText("条件Aで結果が変わった。",{exact:false}).count(),0);
-    await page.getByText("頻度・利用枠・動作設定",{exact:true}).click();
+    const frequency=page.locator("#x-frequency-settings");
+    await openDetails(frequency);
     await page.getByLabel("1日の上限",{exact:true}).fill("3");
     await page.getByRole("button",{name:"VPSへ設定を保存"}).click();
     await page.getByText("VPSで操作を受領しました。",{exact:true}).waitFor();
-    await page.getByText("接続と補充",{exact:true}).click();
-    await page.getByLabel("@plunode_en_isolated の候補を制作室の起動中に自動補充").check();
+    await openDetails(page.locator("#x-connection-settings"));
+    const replenish=page.getByLabel("@plunode_en_isolated の候補を制作室の起動中に自動補充");
+    await replenish.check();
     await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")),
       page.getByRole("button",{name:"制作室の設定を保存"}).click()]);
     await japanese.click();
     await heading.waitFor();
-    await page.getByText("頻度・利用枠・動作設定",{exact:true}).click();
     await page.getByLabel("1日の上限",{exact:true}).fill("1");
     await page.getByRole("button",{name:"VPSへ設定を保存"}).click();
     await page.getByText("VPSで操作を受領しました。",{exact:true}).waitFor();
-    await page.getByText("頻度・利用枠・動作設定",{exact:true}).click();
     assert.equal(await page.getByLabel("1日の上限",{exact:true}).inputValue(),"1");
     await page.setViewportSize({width:390,height:844});
     await english.click();
     await page.getByRole("heading",{name:"English · @plunode_en_isolated · 下書きのみ"}).waitFor();
-    await page.getByText("頻度・利用枠・動作設定",{exact:true}).click();
     assert.equal(await page.getByLabel("1日の上限",{exact:true}).inputValue(),"3");
-    await page.getByText("接続と補充",{exact:true}).click();
-    assert.equal(await page.getByLabel("@plunode_en_isolated の候補を制作室の起動中に自動補充").isChecked(),true);
+    assert.equal(await replenish.isChecked(),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     await japanese.click();
     await heading.waitFor();
@@ -151,51 +185,74 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByRole("heading",{name:"日本語 · @plunode_isolated · 停止中"}).waitFor();
     await page.getByRole("button",{name:"再開",exact:true}).click();
     await heading.waitFor();
-    await page.getByText("本文・日時を変更",{exact:true}).click();
-    const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
-    const card=page.locator(".x-card").filter({has:page.getByRole("heading",{name:"隔離試験の固定版 · 予約済み"})});
-    const preview=card.locator(".x-preview");
+    await settings.locator(":scope > summary").click();
+
+    const row=page.locator("#x-post-729a1e2d-f4be-495b-9bd2-337ef91de9b4");
+    await openDetails(row);
+    const preview=row.locator(".x-preview");
     const previewBody=preview.locator(".x-preview-body");
+    await row.getByText("本文・日時を変更",{exact:true}).click();
+    const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
     const linkCard=preview.getByRole("link",{name:/公開版のOGPタイトル/});
     await linkCard.waitFor();
     assert.equal(await linkCard.getAttribute("href"),"https://plunode.net/t/theme%3Asample?krev=7");
     assert.equal(await linkCard.locator("img").getAttribute("src"),"https://plunode.net/test-preview.png");
     await page.setViewportSize({width:1280,height:900});
     const narrow=(await previewBody.boundingBox()).width;
+    assert(narrow<310);
     assert.equal(await preview.getByRole("button",{name:"スマホ幅"}).getAttribute("aria-pressed"),"true");
     await preview.getByRole("button",{name:"PC幅"}).click();
     assert((await previewBody.boundingBox()).width>narrow);
     await preview.getByRole("button",{name:"スマホ幅"}).click();
-    assert.equal(await preview.getByRole("button",{name:"スマホ幅"}).getAttribute("aria-pressed"),"true");
     await page.setViewportSize({width:390,height:844});
-    await page.getByLabel("本文",{exact:true}).fill(editedBody);
+    await row.getByLabel("本文",{exact:true}).fill(editedBody);
     assert.equal(await previewBody.textContent(),editedBody);
-    await page.getByText("57/280",{exact:true}).waitFor();
-    await page.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
-    await page.getByRole("button",{name:"本文・日時を保存"}).click();
-    await page.waitForFunction(()=>document.querySelector(".x-card .x-preview-body")?.textContent.includes("編集した新しい本文です。"));
+    await row.getByText("57/280",{exact:true}).waitFor();
+    await row.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
+    await row.getByRole("button",{name:"本文・日時を保存"}).click();
+    await row.locator("summary .x-opening").getByText("編集した新しい本文です。",{exact:true}).waitFor();
     assert.equal(await previewBody.textContent(),editedBody);
     assert.equal(await previewBody.evaluate(element=>getComputedStyle(element).whiteSpace),"pre-wrap");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
-    await page.getByRole("button",{name:"この候補を取消"}).click();
-    await page.getByRole("heading",{name:"隔離試験の固定版 · 予約済み"}).waitFor({state:"hidden"});
+    await row.getByRole("button",{name:"この候補を取消"}).click();
+    await row.waitFor({state:"hidden"});
     await page.getByRole("button",{name:"要対応",exact:true}).click();
-    await page.getByRole("heading",{name:"隔離試験の固定版 · 取消済み"}).waitFor();
-    await page.goto(root+"/#x-posts/theme/theme%3Asample");
-    await page.getByText("投稿案を生成",{exact:true}).click();
-    await page.getByRole("button",{name:"このテーマを対象外にする"}).click();
-    await page.getByRole("button",{name:"このテーマの対象除外を解除"}).click();
+    await row.locator("summary .x-row-state").getByText("取消済み",{exact:true}).waitFor();
+
+    await page.getByRole("button",{name:"テーマ一覧",exact:true}).click();
+    await theme.click();
+    await page.getByRole("heading",{name:"隔離試験の固定版",exact:true}).waitFor();
+    const original=page.locator("#x-post-fc330732-a074-4eed-99c2-b03ba4cdaa73");
+    await original.locator("summary").first().waitFor();
+    await openDetails(page.locator("#x-theme-options"));
+    const exclude=page.getByRole("button",{name:"このテーマを対象外にする"});
+    const include=page.getByRole("button",{name:"このテーマの対象除外を解除"});
+    await exclude.click();
+    await include.waitFor();
+    assert.equal(await page.getByRole("button",{name:"別案を追加"}).isDisabled(),true);
+    await include.click();
+    await page.getByRole("button",{name:"別案を追加"}).waitFor();
+    await openDetails(page.locator("#x-post-generation"));
     const reading=page.getByLabel("資料の読み方");
     await reading.selectOption("気になる資料を開く（試用）");
-    const [generation]=await Promise.all([
+    const captureGenerate=button=>Promise.all([
       page.waitForRequest(request=>request.method()==="POST"&&request.url().endsWith("/api/x-posts")
-        &&request.postDataJSON().action==="generate"),
-      page.getByRole("button",{name:"案を生成",exact:true}).click(),
-    ]);
-    assert.equal(generation.postDataJSON().materialMode,"browse");
-    assert.equal(generation.postDataJSON().themeId,"theme:sample");
-    await reading.waitFor();
+        &&request.postDataJSON().action==="generate"),button.click(),
+    ]).then(([request])=>request.postDataJSON());
+    const addition=await captureGenerate(page.getByRole("button",{name:"別案を追加"}));
+    assert.equal(addition.materialMode,"browse");
+    assert.equal(addition.themeId,"theme:sample");
+    assert.equal(addition.replace,undefined);
+    await page.locator(".x-post-row .x-opening").getByText("既存案と見どころが違う別案。",{exact:true}).waitFor();
+    assert.equal(await page.locator(".x-post-row").count(),2);
     assert.equal(await reading.inputValue(),"browse");
+    await openDetails(original);
+    const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
+    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:1});
+    assert.notEqual(addition.operationId,replacement.operationId);
+    await original.waitFor({state:"detached"});
+    await page.locator(".x-post-row .x-opening").getByText("作り直した新しい案。",{exact:true}).waitFor();
+    assert.equal(await page.locator(".x-post-row").count(),2);
   }finally{
     await browser?.close();
     python.kill();

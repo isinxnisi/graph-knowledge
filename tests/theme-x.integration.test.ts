@@ -25,12 +25,18 @@ const proposal=(i:number):XProposal=>({
     url:"https://example.org/"+i,locator:"第1節",excerpt:"根拠の原文 "+i}],
   linkKind:"theme",generation:{model:"gpt-6.2-sol",effort:"medium",instruction:"theme-x-v1",inputHash:hash("test"),output:"{}",usage:{input_tokens:37}},
 });
+const variantTheme="theme:editorial-variants";
+const variants=[
+  {...proposal(21),themeId:variantTheme,title:"道具が変えた暮らし",body:"街の改札は、磁気の帯を読み取るようになった。",fact:"改札の磁気読み取り"},
+  {...proposal(22),themeId:variantTheme,title:"道具が変えた暮らし",body:"紙の海図を広げなくても、船の位置が見える。",fact:"海図と測位"},
+  {...proposal(23),themeId:variantTheme,title:"道具が変えた暮らし",body:"夜空の流星を離れた場所から同じ時刻に記録した。",fact:"流星の同時観測"},
+];
 const cmd=(i:number)=>({action:"enqueue",accountId:account,operationId:randomUUID(),proposal:proposal(i)} as const);
 function published(p:XProposal){
   const ref=p.evidence[0];
   return {theme:{id:p.themeId,revision:p.themeRevision},records:[{record:{id:ref.recordId,revision:ref.recordRevision,content:{evidence:[
     {stance:"support",source:{id:ref.sourceId,revision:ref.sourceRevision},locator:ref.locator,excerpt:ref.excerpt}]}},
-    sources:[{id:ref.sourceId,revision:ref.sourceRevision,content:{url:ref.url}}]}]} as never;
+    sources:[{id:ref.sourceId,revision:ref.sourceRevision,content:{url:ref.url}}]}]};
 }
 function emit(res:ServerResponse,status:number,value:unknown){
   res.writeHead(status,{"content-type":"application/json"});res.end(JSON.stringify(value));
@@ -172,7 +178,13 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
   const verifier:ThemeXVerifier={async checkVideos(items,read,fresh){
     if(fresh&&inCheck){const hook=inCheck;inCheck=null;await hook();}
     return items.map(item=>({...item,state:verifierState}));
-  },async theme(target){return allowTheme?published(proposal(Number(target.themeId.split("-").at(-1)))):null;}};
+  },async theme(target){
+    if(!allowTheme)return null;
+    if(target.themeId===variantTheme){
+      return {...published(variants[0]),records:variants.flatMap(item=>published(item).records)} as never;
+    }
+    return published(proposal(Number(target.themeId.split("-").at(-1)))) as never;
+  }};
   const store=new ThemeXStore(pool,env,verifier),worker=new ThemeXWorker(pool,env,api,verifier);
   const stage=Array(40).fill(false);stage[0]=true;stage[1]=true;
   beforeAll(async()=>{
@@ -410,6 +422,24 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
       [randomUUID(),enPost.postId,config.organizationId,config.channelId])).rejects.toThrow("registered Buffer destination");
   });
 
+  it("adds multiple distinct drafts for one theme and replaces only the selected draft on success",async()=>{
+    const current=(await pool.query("SELECT version,settings FROM theme_x.accounts WHERE environment=$1 AND id=$2",[env,account])).rows[0];
+    await mutate({action:"settings",accountId:account,version:current.version,mode:"draft",settings:current.settings});
+    const request={action:"enqueue",accountId:account,operationId:randomUUID(),proposal:variants[0]} as const;
+    const first=await store.mutate(request);
+    const second=await mutate({action:"enqueue",accountId:account,proposal:variants[1]});
+    expect(first.postId).not.toBe(second.postId);
+    expect(await store.mutate(request)).toEqual(first);
+    expect(await state(first.postId)).toMatchObject({state:"draft",theme_id:variantTheme});
+    expect(await state(second.postId)).toMatchObject({state:"draft",theme_id:variantTheme});
+    const replace={postId:first.postId,version:(await state(first.postId)).version};
+    await expect(mutate({action:"enqueue",accountId:account,proposal:variants[1],replace})).rejects.toMatchObject({code:"DUPLICATE"});
+    expect(await state(first.postId)).toMatchObject({state:"draft"});
+    const third=await mutate({action:"enqueue",accountId:account,proposal:variants[2],replace});
+    expect(await state(first.postId)).toMatchObject({state:"cancelled",reason:"replaced"});
+    expect(await state(second.postId)).toMatchObject({state:"draft"});
+    expect(await state(third.postId)).toMatchObject({state:"draft"});
+  });
 });
 
 
