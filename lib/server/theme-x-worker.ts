@@ -126,7 +126,7 @@ export class ThemeXWorker {
         return;
       }
       if(!["sending","uncertain"].includes(current.state))throw Error("Unexpected X post state");
-      await recordPosted(c,current,attempt!.id,id,new Date(this.now()));
+      await recordPosted(c,current,attempt!.id,id,new Date(this.now()),201);
     });
     return true;
   }

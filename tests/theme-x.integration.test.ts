@@ -184,6 +184,7 @@ describe.skipIf(!dsn)("X posting with isolated PostgreSQL and mock X over HTTP",
     const saved=await state(first.postId);
     expect(saved.state).toBe("posted");
     expect(saved.x_id).toBe("19004881977890000001");
+    expect((await pool.query("SELECT http_status FROM theme_x.attempts WHERE post_id=$1",[first.postId])).rows[0].http_status).toBe(201);
     expect(sendCalls).toBe(1);
     await expect(store.mutate({...cmd(9),proposal:{...proposal(1),themeRevision:2}})).rejects.toMatchObject({code:"DUPLICATE"});
     await pool.query("UPDATE theme_x.observations SET next_check=now() WHERE post_id=$1 AND hours=24",[first.postId]);
@@ -243,6 +244,7 @@ describe.skipIf(!dsn)("X posting with isolated PostgreSQL and mock X over HTTP",
     remote!.created_at=new Date(Date.now()-5000).toISOString();
     await worker.reconcileOnce();
     expect(await state(pending)).toMatchObject({state:"posted",x_id:"19004881977890000002"});
+    expect((await pool.query("SELECT http_status FROM theme_x.attempts WHERE post_id=$1",[pending])).rows[0].http_status).toBeNull();
     expect(sendCalls).toBe(2);
   });
 

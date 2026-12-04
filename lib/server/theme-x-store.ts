@@ -98,8 +98,8 @@ function noLongerEditable(row:Post){
     throw new XProblem(409,"SENDING","外部送信の結果を確認中です。履歴から結果を確認してください。");
   if(!editable.includes(row.state))throw new XProblem(409,"POST_STATE","投稿の状態が変わりました。読み直してください。");
 }
-export async function recordPosted(c:PoolClient,post:Post,attempt:string,xid:string,postedAt:Date){
-  await c.query("UPDATE theme_x.attempts SET result='posted',http_status=coalesce(http_status,201),finished_at=now(),x_id=$2 WHERE id=$1",[attempt,xid]);
+export async function recordPosted(c:PoolClient,post:Post,attempt:string,xid:string,postedAt:Date,httpStatus?:number){
+  await c.query("UPDATE theme_x.attempts SET result='posted',http_status=coalesce($3,http_status),finished_at=now(),x_id=$2 WHERE id=$1",[attempt,xid,httpStatus??null]);
   await c.query("UPDATE theme_x.posts SET state='posted',x_id=$2,posted_at=$3,lease_id=NULL,lease_until=NULL,reason=NULL,next_check=NULL,version=version+1,updated_at=now() WHERE id=$1",
     [post.id,xid,postedAt]);
   await c.query("INSERT INTO theme_x.observations(post_id,hours,next_check) VALUES($1,24,$2::timestamptz+interval '24 hours'),"+
