@@ -156,7 +156,9 @@ function xThemeList(rows){
   return section;
 }
 function renderXDesk(data,version){
-  const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
+  const desk=$("x-posts-desk");
+  const remote=data.remote&&{...data.remote,englishAdaptationEnabled:data.local.englishAdaptationEnabled===true};
+  const account=remote?.account;
   const environment=xDesk.environment;
   if(xDesk.tab==="adopted"&&!remote?.adoptionEnabled){
     xDesk.tab="draft"; xDesk.offset=0;
@@ -567,6 +569,29 @@ function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposa
   });
 }
 
+function xEnglishDraftButton(post,remote,version){
+  const {accountId,environment,tab}=xDesk;
+  if(!remote.englishAdaptationEnabled||remote.account.buffer_language!=="ja"||post.language!=="ja"||!post.adopted_at||
+     !["adopted","planned","posted"].includes(tab))return null;
+  const english=remote.accounts.find(account=>account.buffer_language==="en"&&account.buffer_ready);
+  if(!english)return null;
+  const operationId=xOperation();
+  const button=publishingButton("英語案を作る",async()=>{
+    if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
+    await xPost({action:"generate",operationId,accountId:english.id,themeId:post.theme_id,language:"en",
+      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",
+      sourceJapanese:{accountId,postId:post.id,version:post.version,tab}});
+    if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
+    xDesk.accountId=english.id;
+    xDesk.tab="draft";
+    xDesk.offset=0;
+    notify();
+    await refreshXDesk(version);
+  });
+  button.title="@"+english.username+" の下書きに保存";
+  return button;
+}
+
 function xPostRow(post,remote,version,canGenerate,opened){
   const row=node("article",null,"x-post-row");
   row.id="x-post-"+post.id;
@@ -584,6 +609,8 @@ function xPostRow(post,remote,version,canGenerate,opened){
     line.append(xMutation(post.adopted_at?"採用を取り消す":"採用","adopt",
       ()=>({...payload,adopted:!post.adopted_at}),version,post.adopted_at?undefined:"primary small"));
   }
+  const englishDraft=xEnglishDraftButton(post,remote,version);
+  if(englishDraft)line.append(englishDraft);
   row.append(line);
   if(remote.adoptionEnabled&&editable&&(post.adopted_at||post.scheduled_at)){
     const timing=node("div",null,"x-controls x-schedule-form");
@@ -605,6 +632,24 @@ function xCard(post,remote,version,canGenerate,opened){
   const card=node("section",null,"x-card");
   const {preview,body}=xPostPreview(post,remote.account);
   layout.append(preview,card);
+  let englishDraft;
+  if(post.language==="en"&&post.generation?.output){
+    try{ englishDraft=JSON.parse(post.generation.output); }catch{ /* Older records can hold plain text. */ }
+  }
+  const sourceJapanese=englishDraft?.sourceJapanese;
+  if(sourceJapanese){
+    const review=node("details",null,"x-options x-translation-review");
+    review.id="x-post-translation-"+post.id;
+    review.open=opened.has(review.id);
+    review.append(node("summary","日本語で確認"));
+    if(englishDraft.body?.normalize("NFC")===post.body&&englishDraft.reviewJapanese){
+      review.append(node("strong","生成時の英語案の和訳"),node("p",englishDraft.reviewJapanese));
+    }else{
+      review.append(node("p","英語本文は生成後に編集されています。","subtle"));
+    }
+    review.append(node("strong","元の日本語案"),node("p",sourceJapanese.body));
+    card.append(review);
+  }
   if(!xDesk.themeId&&xDesk.tab!=="draft")card.append(xThemeLink(post.theme_id,"このテーマの投稿案"));
   if(post.provider==="direct")card.append(node("p","旧X直接送信"+(post.x_id?" · X投稿ID "+post.x_id:""),"subtle"));
   if(post.buffer_id)card.append(node("p","Buffer投稿ID "+post.buffer_id,"subtle"));
@@ -645,11 +690,14 @@ function xCard(post,remote,version,canGenerate,opened){
     }),version));
     edit.append(form);
     const controls=node("div",null,"x-controls");
-    const regenerate=xMutation("この案を作り直す","generate",()=>({themeId:post.theme_id,language:post.language,
-      linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload,materialMode:xMaterialMode}),version);
-    regenerate.disabled=!canGenerate||remote.excluded.includes(post.theme_id);
-    regenerate.title="新しい切り口の案が受理されたときに差し替えます";
-    controls.append(regenerate,xMutation("この候補を取消","cancel",()=>payload,version));
+    if(!sourceJapanese){
+      const regenerate=xMutation("この案を作り直す","generate",()=>({themeId:post.theme_id,language:post.language,
+        linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload,materialMode:xMaterialMode}),version);
+      regenerate.disabled=!canGenerate||remote.excluded.includes(post.theme_id);
+      regenerate.title="新しい切り口の案が受理されたときに差し替えます";
+      controls.append(regenerate);
+    }
+    controls.append(xMutation("この候補を取消","cancel",()=>payload,version));
     card.append(edit,controls);
   }
   if(post.state==="uncertain"&&post.provider==="direct")

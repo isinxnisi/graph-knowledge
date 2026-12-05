@@ -10,8 +10,8 @@ import uuid
 from editor import _DATA_NOTICE, _writer_events, WriterInputTooLarge
 from ledger import Ledger
 from x_posting import (
-    EDITORIAL_PROMPT_VERSION, EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, MATERIAL_DATA_NOTICE,
-    XBridgeError, XPosting, resolve_evidence, writing_context,
+    EDITORIAL_PROMPT_VERSION, ENGLISH_ADAPTATION, EXAMPLES, INSTRUCTION, JAPANESE_LAYOUT_INSTRUCTION, MATERIAL_DATA_NOTICE,
+    XBridgeError, XPosting, evidence_options, resolve_evidence, writing_context,
 )
 from x_posting_materials import _read_records, reading_package
 
@@ -237,6 +237,115 @@ class XStudioTest(unittest.TestCase):
         self.assertEqual(self.payloads[0]["language"], "en")
         self.assertEqual(self.writes[0]["proposal"]["videoId"], english["videoId"])
         self.assertEqual(self.writes[0]["proposal"]["videoLanguage"], "en")
+
+    def test_english_adaptation_reads_the_japanese_revision_even_if_latest_changed(self):
+        latest = {"theme": {"id": THEME, "revision": 8}, "localeEdition": {"state": "translation-pending"}}
+        pending = {**SNAPSHOT, "localeEdition": {"state": "translation-pending"}}
+        with patch("editor._fetch", side_effect=[latest, SNAPSHOT, latest, pending]) as fetch:
+            self.assertEqual(self.service._snapshot(ENV, THEME, "en", 7), SNAPSHOT)
+            self.assertEqual(fetch.call_args.args[0]["revision"], 7)
+            with self.assertRaisesRegex(ValueError, "固定版は対象言語で公開されていません"):
+                self.service._snapshot(ENV, THEME, "en", 7)
+
+    def prepare_english_adaptation(self):
+        english_account = "1869472122270123457"
+        english_video = {**VIDEO, "videoId": "englishVid1", "videoLanguage": "en", "channelId": "UC" + "b" * 22}
+        pins, _ = evidence_options(SNAPSHOT)
+        original = {"id": str(uuid.uuid4()), "version": 3, "theme_id": THEME, "theme_revision": 7,
+                    "language": "ja", "adopted_at": "2026-12-04T00:00:00Z", "body": "条件Aで結果が変わった。",
+                    "fact": "条件A限定", "evidence": list(pins.values())}
+
+        def bridge(env, query=None, command=None):
+            self.assertEqual(env, ENV)
+            if command and command["action"] == "video-check":
+                self.assertEqual(command["videos"], [english_video])
+                return {"videos": [{**english_video, "state": self.video_state}]}
+            if command:
+                self.writes.append(command)
+                return {"state": "draft", "postId": "english-draft"}
+            if query.get("history"):
+                self.assertEqual(query["language"], "en")
+                return {"history": [{"body": "An existing English draft."}]}
+            if query["accountId"] == ACCOUNT:
+                self.assertEqual((query["themeId"], query["tab"]), (THEME, "adopted"))
+                return {"account": {"id": ACCOUNT, "buffer_language": "ja"}, "posts": [original], "more": False}
+            self.assertEqual(query["accountId"], english_account)
+            return {"account": {"id": english_account, "buffer_language": "en", "buffer_ready": True,
+                                "settings": {"languages": ["en"]}}, "excluded": [], "inventory": [], "adoptionEnabled": True}
+
+        self.service.bridge = bridge
+        self.service.youtube = SimpleNamespace(summary=lambda: {"items": [
+            {"themeId": THEME, "videoId": english_video["videoId"], "lang": "en", "channelId": english_video["channelId"]},
+        ]})
+        self.service.snapshot = lambda env, ident, lang, revision: {
+            **SNAPSHOT, "theme": {"id": ident, "revision": revision, "content": {"title": "Fixed English theme"}},
+        }
+        return {"accountId": english_account, "themeId": THEME, "language": "en", "operationId": str(uuid.uuid4()),
+                "sourceJapanese": {"accountId": ACCOUNT, "postId": original["id"], "version": 3, "tab": "adopted"}}, original
+
+    def test_adopted_japanese_post_produces_an_english_draft_with_fixed_evidence_and_review(self):
+        payload, original = self.prepare_english_adaptation()
+        # Browser values never replace the stored Japanese body.
+        payload["sourceJapanese"]["body"] = "ブラウザーから偽の本文"
+        catalogue = {"defaultId": "sol", "items": [
+            {"id": "sol", "modelId": "gpt-6.2-sol", "effort": "high", "family": "Sol"},
+        ]}
+        model_output = {"fact": "Condition A", "paragraphs": ["The outcome changed under condition A."],
+                        "reviewJapanese": "条件Aでは結果が変わった。"}
+        self.service.writer = XPosting._writer
+        with (patch.object(XPosting, "models", return_value=catalogue),
+              patch("editor._call_writer", return_value=(model_output, {})) as writer):
+            self.assertTrue(self.service.request(ENV, payload)["queued"])
+            self.assertTrue(self.service.request(ENV, payload)["queued"])
+            self.assertTrue(self.service.work_once())
+            self.assertTrue(self.service.work_once())
+        request = writer.call_args.args[0]
+        self.assertTrue(request["prompt"].startswith(ENGLISH_ADAPTATION))
+        self.assertIn(_DATA_NOTICE, request["prompt"])
+        model_data = json.loads(request["prompt"].split("\n\n"+_DATA_NOTICE+"\n\n")[1])
+        self.assertEqual(model_data["theme"], {"title": "Fixed English theme", "revision": 7})
+        self.assertEqual(model_data["sourceJapanese"]["body"], original["body"])
+        self.assertEqual(model_data["evidence"], original["evidence"])
+        self.assertEqual(model_data["pastPosts"], [{"body": "An existing English draft."}])
+        self.assertEqual(list(request["outputSchema"]["properties"]), ["fact", "paragraphs", "reviewJapanese"])
+        self.assertEqual(len(self.writes), 1)
+        command = self.writes[0]
+        self.assertEqual((command["accountId"], command["action"]), (payload["accountId"], "enqueue"))
+        self.assertNotIn("autoSchedule", command)
+        self.assertNotIn("replace", command)
+        proposal = command["proposal"]
+        self.assertEqual((proposal["language"], proposal["videoLanguage"], proposal["themeRevision"]), ("en", "en", 7))
+        self.assertEqual(proposal["evidence"], original["evidence"])
+        result = json.loads(proposal["generation"]["output"])
+        self.assertEqual(result["sourceJapanese"]["postId"], original["id"])
+        self.assertEqual(result["sourceJapanese"]["version"], 3)
+        self.assertEqual(result["reviewJapanese"], model_output["reviewJapanese"])
+        self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "saved")
+
+    def test_english_adaptation_stops_if_source_changes_or_pins_or_video_fail(self):
+        for failure, message in [("withdrawn", "採用を取り消"), ("pins", "英語資料"),
+                                 ("video", "英語の公開動画"), ("concurrent", "採用を取り消")]:
+            with self.subTest(failure=failure):
+                self.video_state = "private" if failure == "video" else "public"
+                payload, original = self.prepare_english_adaptation()
+                if failure == "withdrawn":
+                    original["adopted_at"] = None
+                if failure == "pins":
+                    original["evidence"][0]["excerpt"] = "英語資料に存在しない原文"
+                if failure == "concurrent":
+                    def edit_during_generation(_):
+                        original["version"] += 1
+                        return OUTPUT, MODEL
+                    self.service.writer = edit_during_generation
+                else:
+                    self.service.writer = self.writer
+                self.service.request(ENV, payload)
+                self.assertTrue(self.service.work_once())
+                result = self.service.local(ENV)["runs"][0]
+                self.assertEqual(result["state"], "failed")
+                self.assertIn(message, result["reason"])
+                self.assertEqual(self.writes, [])
+                self.assertEqual(self.payloads, [])
 
     def test_background_replenishment_is_per_account_and_an_error_does_not_block_the_other(self):
         english = "1869472122270123457"

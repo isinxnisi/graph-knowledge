@@ -34,6 +34,7 @@ accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer�
 drafts = [{**post, "id":"fc330732-a074-4eed-99c2-b03ba4cdaa73", "state":"draft",
            "scheduled_at":None, "body":"保存してある最初の案。",
            "link":"https://plunode.net/s/AbCdEf012_-3", "shareCode":"AbCdEf012_-3"}]
+english_drafts = []
 published = [{**post, "id":"29da321c-f4aa-4195-a61a-5e872ab8919e", "state":"posted", "posted_at":when,
              "theme_id":"theme:completed", "title":"投稿を完了したテーマ", "body":"公開済みの案。"}]
 videos = [
@@ -56,20 +57,20 @@ def read(env, query):
     selected_drafts = [item for item in drafts if item["state"]=="draft" and item.get("adopted_at")]
     visible = (upcoming + [accepted] if tab == "planned" else unselected if tab == "draft" else published if tab == "posted"
                else selected_drafts if tab == "adopted" else [post] if tab == "issues" and post["state"] == "cancelled" else [])
+    if selected is english:
+        upcoming, visible = [], english_drafts if tab == "draft" else []
     if query.get("themeId"):
         visible = [item for item in visible if item["theme_id"] == query["themeId"]]
     for item in visible:
         item["text"] = item["body"] + "\n\n" + item["link"]
-    if selected is english:
-        upcoming, visible = [], []
     return {"remote":{"adoptionEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
                       "inventory":[{"theme_id":"theme:sample","count":len(drafts)}] if selected is account else [],
-                      "draftCount":len(unselected) if selected is account else 0,"adoptedCount":len(selected_drafts) if selected is account else 0,
+                      "draftCount":len(unselected) if selected is account else len(english_drafts),"adoptedCount":len(selected_drafts) if selected is account else 0,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
                                 "url":"https://developers.buffer.com/guides/api-limits.html"}},
-            "local":{"configured":True,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
+            "local":{"configured":True,"englishAdaptationEnabled":True,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
             }
 def action(env,data):
     verb=data["action"]
@@ -82,7 +83,7 @@ def action(env,data):
         if "replenish" in data: replenish[data["accountId"]]=data["replenish"]
         if "model" in data: model_preferences[data["accountId"]]=data["model"]
     if verb in ("edit","adopt","schedule"):
-        target=next(item for item in [post]+drafts if item["id"]==data["postId"])
+        target=next(item for item in [post]+drafts+english_drafts if item["id"]==data["postId"])
         if verb=="edit": target["body"]=data["body"]
         if verb=="adopt": target["adopted_at"]=when if data["adopted"] else None
         if verb=="schedule":
@@ -91,7 +92,16 @@ def action(env,data):
             target["adopted_at"]=target.get("adopted_at") or when
         target["version"]+=1
     if verb=="cancel": post["state"]="cancelled"; post["reason"]="operator"
-    if verb=="generate":
+    if verb=="generate" and data.get("sourceJapanese"):
+        source=data["sourceJapanese"]
+        japanese=next(item for item in drafts if item["id"]==source["postId"] and item.get("adopted_at"))
+        assert selected is english and source["accountId"]==id and source["version"]==japanese["version"]
+        body="Here is the English adaptation."
+        from json import dumps
+        english_drafts.append({**japanese, "id":str(uuid4()), "version":1, "language":"en", "adopted_at":None,
+            "scheduled_at":None, "body":body, "generation":{"model":"gpt-6.2-sol", "effort":"high",
+            "output":dumps({"body":body,"sourceJapanese":{"body":japanese["body"]},"reviewJapanese":"英語本文の確認用和訳です。"})}})
+    elif verb=="generate":
         replace=data.get("replace")
         body="作り直した新しい案。" if replace else "既存案と見どころが違う別案。"
         if replace:
@@ -387,6 +397,27 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await candidate.waitFor({state:"detached"});
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
     await candidate.getByRole("button",{name:"採用を取り消す"}).waitFor();
+
+    const englishRequest=page.waitForRequest(request=>request.method()==="POST"&&
+      request.url().endsWith("/api/x-posts")&&request.postDataJSON().sourceJapanese);
+    await candidate.getByRole("button",{name:"英語案を作る"}).click();
+    const translation=(await englishRequest).postDataJSON();
+    assert.equal(translation.accountId,"1869472122270123457");
+    assert.equal(translation.language,"en");
+    assert.equal(translation.sourceJapanese.accountId,"1869472122270123456");
+    assert.equal(translation.sourceJapanese.tab,"adopted");
+    const englishCard=page.locator(".x-post-row").filter({has:page.getByText("日本語で確認",{exact:true})});
+    await englishCard.waitFor();
+    const compare=englishCard.getByText("日本語で確認",{exact:true});
+    await compare.click();
+    await englishCard.getByText("英語本文の確認用和訳です。",{exact:true}).waitFor();
+    await englishCard.locator(".x-translation-review").getByText("既存案と見どころが違う別案。",{exact:true}).waitFor();
+    await englishCard.getByText("本文を変更",{exact:true}).click();
+    await englishCard.getByLabel("本文",{exact:true}).fill("The English draft was edited.");
+    await englishCard.getByRole("button",{name:"本文を保存"}).click();
+    await englishCard.getByText("英語本文は生成後に編集されています。",{exact:true}).waitFor();
+    assert.equal(await englishCard.getByText("英語本文の確認用和訳です。",{exact:true}).count(),0);
+    await japanese.click();
     await light.click();
     await page.reload();
     await light.waitFor();
