@@ -384,6 +384,40 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await light.waitFor();
     assert.equal(await light.getAttribute("aria-pressed"),"true");
     assert.equal(await page.locator(".x-list").getAttribute("data-preview-theme"),"light");
+
+    await page.route("**/api/themes",route=>route.fulfill({json:{items:[
+      {id:"theme:sample",title:"隔離試験の固定版",firstPublishedAt:"2026-11-08T00:00:00Z"},
+      {id:"theme:another",title:"もう一つの公開テーマ",firstPublishedAt:"2026-11-14T00:00:00Z"},
+    ]}}));
+    await page.route("**/api/cases",route=>route.fulfill({json:{items:[
+      {id:"fixture-case",themeId:"theme:sample",title:"制作済みの動画",completedLangs:["ja"]},
+    ]}}));
+    await page.route("**/api/theme-video/checks",route=>route.fulfill({json:{checks:{}}}));
+    await page.setViewportSize({width:1680,height:1000});
+    await page.getByRole("link",{name:"テーマ別動画",exact:true}).click();
+    const themeHeaders=page.locator(".theme-video-header");
+    await themeHeaders.last().waitFor();
+    const layout=await themeHeaders.evaluateAll(headers=>headers.map(header=>{
+      const controls=[header.querySelector(".theme-video-posts"),header.querySelector(".theme-video-checks"),
+        header.querySelector(".quiet")].map(element=>element.getBoundingClientRect());
+      const center=controls.map(rect=>rect.top+rect.height/2);
+      return {color:getComputedStyle(header).backgroundColor,
+        sameRow:Math.max(...center)-Math.min(...center)<2,
+        ordered:controls[0].right<=controls[1].left&&controls[1].right<=controls[2].left};
+    }));
+    assert.equal(layout.length,2);
+    assert(layout.every(row=>row.sameRow&&row.ordered));
+    assert.equal(layout[0].color,layout[1].color);
+    for(const width of [390,641,671]){
+      await page.setViewportSize({width,height:844});
+      const overflow=await page.locator("#themes-view").evaluate(view=>[...view.querySelectorAll("*")]
+        .filter(element=>element.getBoundingClientRect().right>innerWidth+1)
+        .map(element=>element.className||element.id||element.tagName));
+      assert.deepEqual(overflow,[],width+"px");
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    }
+    await themeHeaders.first().getByRole("link",{name:"X投稿",exact:true}).click();
+    await page.locator(".x-theme-focus").getByRole("heading",{name:"隔離試験の固定版",exact:true}).waitFor();
   }finally{
     await browser?.close();
     python.kill();

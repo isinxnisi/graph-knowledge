@@ -625,7 +625,7 @@ function drawThemeVideoList() {
     count++;
 
     const block = node("section", null, "theme-video-group");
-    const header = node("div", null, group.works.length ? "theme-video-header" : "theme-video-header unstarted");
+    const header = node("div", null, "theme-video-header");
     const heading = node("h2");
     const worksList = node("ul", null, "theme-video-works");
     const summary = node("div", null, "theme-video-group-status");
@@ -660,7 +660,7 @@ function drawThemeVideoList() {
       date.title = "初回公開日時 " + new Date(group.firstPublishedAt).toLocaleString("ja-JP", {timeZone: "Asia/Tokyo"});
       date.textContent = themePublishedDate.format(new Date(group.firstPublishedAt));
     }
-    const posts = node("a", "X投稿", "text-link");
+    const posts = node("a", "X投稿", "text-link theme-video-posts");
     posts.href = "#x-posts/theme/" + encodeURIComponent(group.id);
     header.append(heading, date, summary, posts, themeStageChecks(group, checks));
     if (group.current) {
