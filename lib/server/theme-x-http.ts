@@ -54,7 +54,7 @@ export async function operateThemeX(request:Request){
       const store=new ThemeXStore(pool,env,publicThemeXVerifier(env));
       return json(await store.mutate(cmd,async()=>{
         const enabling=cmd.action==="settings"&&cmd.mode==="auto"||cmd.action==="pause"&&!cmd.paused;
-        if((enabling||cmd.action==="enqueue")&&"accountId" in cmd){
+        if((enabling||cmd.action==="enqueue"||cmd.action==="schedule"&&cmd.scheduledAt)&&"accountId" in cmd){
           const target=(await readTargets(pool,env)).find(item=>item.account_id===cmd.accountId);
           if(!bufferConfigs(env).some(destination=>verifiedTarget(destination,target)))
             throw new XProblem(409,"BUFFER_CONFIG","運営画面でこのアカウントのBuffer投稿先を確認してください。");
@@ -100,11 +100,12 @@ export async function operateThemeX(request:Request){
     const gate=shared??gates.find(item=>item.buffer_channel_id)??null;
     const usage=(await pool.query("SELECT coalesce(sum(reads),0)::int AS reads,coalesce(sum(writes),0)::int AS writes "+
       "FROM theme_x.buffer_usage WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[env])).rows[0];
-    const base={environment:env,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
+    const base={environment:env,adoptionEnabled:true,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
       buffer:{target,destinations,ready,gate,usage,requestLimit:BUFFER_REQUEST_LIMIT,freeRequests:BUFFER_FREE_REQUESTS,
         freeQueue:BUFFER_FREE_QUEUE,url:BUFFER_LIMIT_URL}};
     if(!account)return json({...base,posts:[],excluded:[],schedule:[],inventory:[],more:false});
-    const select=q.get("tab"),conditions=select==="draft"?"state='draft'":select==="posted"?"state='posted'":
+    const select=q.get("tab"),conditions=select==="draft"?"state='draft' AND adopted_at IS NULL":
+      select==="adopted"?"state='draft' AND adopted_at IS NOT NULL":select==="posted"?"state='posted'":
       select==="issues"?"state IN ('uncertain','blocked','expired','cancelled') OR (state='accepted' AND reason IS NOT NULL)":
         "state IN ('scheduled','checking','sending','accepted')";
     const offset=Math.min(100_000,Math.max(0,Number(q.get("offset"))||0));
@@ -119,14 +120,16 @@ export async function operateThemeX(request:Request){
         "AND (state IN ('draft','scheduled','checking','sending','accepted','posted','uncertain') OR buffer_id IS NOT NULL) GROUP BY theme_id",params),
       pool.query("SELECT count(*)::int AS direct_attempts,coalesce(sum(a.estimated_cents),0)::int AS direct_estimated_cents "+
         "FROM theme_x.attempts a JOIN theme_x.posts p ON p.id=a.post_id WHERE p.environment=$1 AND p.account_id=$2 AND a.provider='direct'",params),
-      pool.query("SELECT count(*)::int AS count FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND state='draft'",params),
+      pool.query("SELECT count(*) FILTER (WHERE adopted_at IS NULL)::int AS count,"+
+        "count(*) FILTER (WHERE adopted_at IS NOT NULL)::int AS adopted,"+
+        "count(*) FILTER (WHERE auto_schedule)::int AS automatic FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND state='draft'",params),
     ]);
     const ids=list.rows.slice(0,30).map(p=>p.id);
     const metrics=ids.length?(await pool.query("SELECT post_id,hours,sampled_at,elapsed_seconds,status,metrics,provider_updated_at "+
       "FROM theme_x.observations WHERE post_id=ANY($1::uuid[]) ORDER BY hours",[ids])).rows:[];
     const posts=list.rows.slice(0,30).map(row=>({...status(row),observations:metrics.filter(value=>value.post_id===row.id)}));
     return json({...base,posts,excluded:exclusions.rows.map(r=>r.theme_id),schedule:schedule.rows.map(status),inventory:inventory.rows,
-      draftCount:drafts.rows[0].count,legacyUsage:history.rows[0],more:list.rows.length>30});
+      draftCount:drafts.rows[0].count,adoptedCount:drafts.rows[0].adopted,autoDraftCount:drafts.rows[0].automatic,legacyUsage:history.rows[0],more:list.rows.length>30});
   }catch(e){return error(e);}
 }
 

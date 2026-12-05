@@ -489,6 +489,11 @@ if __name__ == "__main__":
     if action == "codex":
         executable = codex_path()
         os.execv(executable, [str(executable), *arguments])
+    elif action == "claude-exec":
+        folder, *arguments = arguments
+        os.chdir(folder)
+        executable = claude_path()
+        os.execv(executable, [executable, *arguments])
     elif action == "claude-models":
         try:
             print(json.dumps({"models": claude_models()}))

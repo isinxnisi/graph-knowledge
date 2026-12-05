@@ -7,7 +7,7 @@ let xLinkKind = "theme";
 let xDraftLanguage = "";
 let xThemeSearch = "";
 let xPublishedVideos = null;
-const xTabs = [["draft","下書き"],["planned","予定"],["posted","投稿済み"],["issues","要対応"]];
+const xTabs = [["draft","下書き"],["adopted","採用済み"],["planned","予定"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
   queued:"生成待ち",generating:"生成中",delivery:"VPSの受領を確認中",delivery_hold:"受領の再確認が必要",
@@ -62,7 +62,9 @@ function xMutation(label,action,payload,version,style){
       return;
     }
     await refreshXDesk(version);
-    notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":"VPSで操作を受領しました。");
+    if(action==="adopt")notify(fields.adopted?"採用しました。「採用済み」から日時を指定できます。":"採用を取り消し、下書きに戻しました。");
+    else if(action==="schedule")notify(fields.scheduledAt?"投稿日時を予約しました。":"予約を外し、採用済みに戻しました。");
+    else notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":"VPSで操作を受領しました。");
   },style);
 }
 async function openXPosts(hash,version){
@@ -151,6 +153,11 @@ function xThemeList(rows){
 function renderXDesk(data,version){
   const desk=$("x-posts-desk"), remote=data.remote, account=remote?.account;
   const environment=xDesk.environment;
+  if(xDesk.tab==="adopted"&&!remote?.adoptionEnabled){
+    xDesk.tab="draft"; xDesk.offset=0;
+    void refreshXDesk(version).catch(error=>notify(error.message,true));
+    return;
+  }
   const opened=new Set([...desk.querySelectorAll("details[open][id]")].map(item=>item.id));
   const closedDrafts=new Set([...desk.querySelectorAll(".x-draft-group:not([open])")].map(item=>item.id));
   xLinkObserver.disconnect();
@@ -210,7 +217,8 @@ function renderXDesk(data,version){
   const next=reserved[0];
   const status=node("div",null,"x-status-strip");
   status.append(node("h2",(account.buffer_language?languageName[account.buffer_language]+" · ":"")+"@"+account.username+" · "+mode),
-    node("span","下書き "+(remote.draftCount??0)+"件 · 予約 "+reserved.length+"件","subtle"));
+    node("span","下書き "+(remote.draftCount??0)+"件"+
+      (remote.adoptionEnabled?" · 採用済み "+(remote.adoptedCount??0)+"件":"")+" · 予約 "+reserved.length+"件","subtle"));
   if(next)status.append(node("span","次回 "+xDate(next.scheduled_at)+" · "+next.title,"x-next-post"));
   if(running)status.append(node("span",xStates[running.state],"x-active"));
   else if(latest?.state==="saved")status.append(node("span","直近の案を保存済み","subtle"));
@@ -239,7 +247,8 @@ function renderXDesk(data,version){
     " · 送信側 "+(health?.problem?"要確認":online?"稼働中":"未接続・停止")+" · 最終同期 "+xDate(remote.syncedAt),"subtle"));
   if(buffer?.target)setup.append(node("p","Buffer投稿先 "+buffer.target.organization_name+" · @"+buffer.target.handle,"subtle"));
 
-  const modelOptions=xModelCatalogue?.items??[], savedModel=data.local.modelAccounts?.[account.id]||"";
+  const modelOptions=(xModelCatalogue?.items??[]).filter(item=>remote.adoptionEnabled||item.family!=="Claude");
+  const savedModel=data.local.modelAccounts?.[account.id]||"";
   const defaultModel=modelOptions.find(item=>item.id===xModelCatalogue?.defaultId);
   const selectedModel=savedModel?modelOptions.find(item=>item.id===savedModel):defaultModel;
   const choices=[["",defaultModel?"既定 · "+defaultModel.label:"既定モデルを取得できません"],
@@ -248,9 +257,10 @@ function renderXDesk(data,version){
   const generate=node("details",null,"x-options");
   generate.id="x-post-generation";
   generate.open=opened.has(generate.id);
-  generate.append(node("summary","生成設定"));
+  generate.append(node("summary","リンク・資料"));
+  const modelField=node("div",null,"x-model-select");
+  const model=publishSelect(modelField,"生成モデル","model",choices,savedModel);
   const form=node("div",null,"x-controls");
-  const model=publishSelect(form,"生成モデル","model",choices,savedModel);
   model.disabled=!modelOptions.length;
   const languageChoices=account.settings.languages;
   if(!languageChoices.includes(xDraftLanguage))xDraftLanguage=languageChoices[0];
@@ -288,7 +298,7 @@ function renderXDesk(data,version){
       ()=>({themeId:xDesk.themeId,excluded:!excluded}),version));
     actions.append(exclusions);
   }
-  actions.append(generate,setup);
+  actions.append(modelField,generate,setup);
   model.onchange=async()=>{
     const selection=model.value;
     model.disabled=generateButton.disabled=true;
@@ -314,7 +324,8 @@ function renderXDesk(data,version){
   desk.append(actions);
   const nav=node("nav",null,"x-toolbar x-list-tabs");
   nav.setAttribute("aria-label","X投稿の一覧");
-  const visibleTabs=xDesk.themeId?xTabs:[xTabs[0],["themes","テーマ一覧"],...xTabs.slice(1)];
+  const tabs=xTabs.filter(([id])=>id!=="adopted"||remote.adoptionEnabled);
+  const visibleTabs=xDesk.themeId?tabs:[...tabs,["themes","テーマ一覧"]];
   for(const [id,label] of visibleTabs){
     const button=publishingButton(label,async()=>{
       xDesk.tab=id; xDesk.offset=0; await refreshXDesk(version);
@@ -327,8 +338,9 @@ function renderXDesk(data,version){
   else{
     const list=node("section",null,"x-list");
     if(!remote.posts.length)list.append(node("p",xDesk.tab==="draft"?"下書きはありません。":
-      xDesk.tab==="planned"?"表示する予約はありません。":"該当する投稿はありません。","subtle x-empty"));
-    if(xDesk.tab==="draft"||xDesk.tab==="posted"){
+      xDesk.tab==="adopted"?"日時未定の採用案はありません。":xDesk.tab==="planned"?"表示する予約はありません。":
+      "該当する投稿はありません。","subtle x-empty"));
+    if(["draft","adopted","posted"].includes(xDesk.tab)){
       if(xDesk.tab==="draft"&&!xDesk.themeId)list.classList.add("x-draft-list");
       list.append(...xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposal));
     }else for(const post of remote.posts)list.append(xPostRow(post,remote,version,canGenerate,opened));
@@ -391,7 +403,9 @@ function xSettings(remote,version){
     times:times.value.trim().split(/\s+/),daily:Number(daily.value),monthly:Number(monthly.value),horizon:Number(horizon.value),
     intervalMinutes:Number(interval.value),
     languages:languages()}}),version));
-  panel.append(form,node("p","設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"));
+  panel.append(form,node("p",remote.adoptionEnabled?
+    "自動補充の予約は設定に合わせて割り当て直します。指定した日時は維持し、下書きのみの間は送信を停止します。":
+    "設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"));
   if(buffer){
     panel.append(node("p","直近約30日のVPS使用量 · Buffer作成・取消 "+buffer.usage.writes+"回、読取 "+buffer.usage.reads+
       "回。VPSの全チャンネル合計の運用上限 "+buffer.requestLimit+"回。"),
@@ -486,14 +500,14 @@ function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposa
   return [...groups].map(([id,posts])=>{
     const posted=xDesk.tab==="posted";
     const group=node("details",null,posted?"x-completed-group":"x-draft-group");
-    group.id=(posted?"x-completed-":"x-draft-")+id+(xDesk.themeId?"-focus":"");
+    group.id="x-group-"+xDesk.tab+"-"+id+(xDesk.themeId?"-focus":"");
     group.open=posted?opened.has(group.id):!closedDrafts.has(group.id);
     group.dataset.multiple=String(posts.length>1);
     const label=node("summary",null,"x-group-heading");
-    label.append(node("strong",xDesk.themeId?(posted?"投稿済み":"下書き"):posts[0].title),
+    label.append(node("strong",xDesk.themeId?xTabs.find(([tab])=>tab===xDesk.tab)[1]:posts[0].title),
       node("span",posts.length+"件","subtle"));
     group.append(label);
-    if(!posted&&!xDesk.themeId){
+    if(xDesk.tab==="draft"&&!xDesk.themeId){
       const tools=node("div",null,"x-draft-tools");
       tools.append(addProposal(id),xThemeLink(id,"このテーマを開く"));
       group.append(tools);
@@ -510,8 +524,9 @@ function xPostRow(post,remote,version,canGenerate,opened){
   row.id="x-post-"+post.id;
   const display=post.state==="accepted"?(xBufferStatuses[post.buffer_status]||xStates.accepted):xStates[post.state];
   const line=node("div",null,"x-post-meta");
-  if(!xDesk.themeId&&xDesk.tab!=="draft"&&xDesk.tab!=="posted")line.append(node("strong",post.title));
-  line.append(node("span",display||post.state,"x-row-state"));
+  if(!xDesk.themeId&&!["draft","adopted","posted"].includes(xDesk.tab))line.append(node("strong",post.title));
+  if(post.adopted_at)line.append(node("span","採用","x-adopted-badge"));
+  if(!post.adopted_at||post.state!=="draft")line.append(node("span",display||post.state,"x-row-state"));
   const date=post.posted_at||post.scheduled_at;
   if(date)line.append(node("span",xDate(date),"x-row-meta subtle"));
   line.append(node("span",post.length+"/280","x-row-meta subtle"));
@@ -537,7 +552,7 @@ function xCard(post,remote,version,canGenerate,opened){
     const edit=node("details",null,"x-options"), form=node("div",null,"x-controls");
     edit.id="x-post-edit-"+post.id;
     edit.open=opened.has(edit.id);
-    edit.append(node("summary","本文・日時を変更"));
+    edit.append(node("summary",remote.adoptionEnabled?"本文を変更":"本文・日時を変更"));
     const text=node("textarea"); text.value=post.body; text.rows=5; text.maxLength=1500;
     publishField(edit,"本文","body",text);
     const count=node("p",post.length+"/280");
@@ -557,13 +572,28 @@ function xCard(post,remote,version,canGenerate,opened){
       timer=setTimeout(check,450);
     };
     edit.append(count,externalLink(post.link,"投稿に載るリンクを確認"));
-    const scheduled=xField(form,"予定日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
-    scheduled.disabled=remote.account.mode!=="auto";
-    form.append(xMutation("本文・日時を保存","edit",()=>({...payload,body:text.value,
-      ...(scheduled.value&&!scheduled.disabled?{scheduledAt:new Date(scheduled.value+":00+09:00").toISOString()}:{}),
+    const scheduled=remote.adoptionEnabled?null:xField(form,"予定日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
+    if(scheduled)scheduled.disabled=remote.account.mode!=="auto";
+    form.append(xMutation(remote.adoptionEnabled?"本文を保存":"本文・日時を保存","edit",()=>({...payload,body:text.value,
+      ...(scheduled?.value&&!scheduled.disabled?{scheduledAt:new Date(scheduled.value+":00+09:00").toISOString()}:{}),
     }),version));
     edit.append(form);
     const controls=node("div",null,"x-controls");
+    if(remote.adoptionEnabled&&post.state==="draft"){
+      controls.append(xMutation(post.adopted_at?"採用を取り消す":"採用","adopt",
+        ()=>({...payload,adopted:!post.adopted_at}),version,post.adopted_at?undefined:"primary small"));
+    }
+    if(remote.adoptionEnabled&&(post.adopted_at||post.scheduled_at)){
+      const timing=node("div",null,"x-controls x-schedule-form");
+      const date=xField(timing,"投稿日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
+      const confirm=xMutation(post.scheduled_at?"日時を変更":"日時を予約","schedule",
+        ()=>({...payload,scheduledAt:new Date(date.value+":00+09:00").toISOString()}),version,"primary small");
+      confirm.disabled=!date.value;
+      date.oninput=()=>{confirm.disabled=!date.value;};
+      timing.append(confirm);
+      if(post.scheduled_at)timing.append(xMutation("予約を外す","schedule",()=>({...payload,scheduledAt:null}),version));
+      card.append(timing);
+    }
     const regenerate=xMutation("この案を作り直す","generate",()=>({themeId:post.theme_id,language:post.language,
       linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload,materialMode:xMaterialMode}),version);
     regenerate.disabled=!canGenerate||remote.excluded.includes(post.theme_id);

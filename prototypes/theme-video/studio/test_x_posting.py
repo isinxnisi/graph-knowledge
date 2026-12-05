@@ -307,7 +307,7 @@ class XStudioTest(unittest.TestCase):
         self.assertEqual((metadata["model"], metadata["effort"]), ("gpt-6.2-sol", "high"))
         self.assertEqual(metadata["instruction"], "theme-x-v3")
         self.assertEqual(metadata["usage"], {"input_tokens": 80})
-        catalogue.assert_called_once_with(author=True, include_claude=False)
+        catalogue.assert_called_once_with(author=True)
         self.assertTrue(writer.call_args.kwargs["author_cli"])
         prompt = writer.call_args.args[0]["prompt"]
         instructions, data = prompt.split("\n\n" + _DATA_NOTICE + "\n\n", 1)
@@ -426,6 +426,36 @@ class XStudioTest(unittest.TestCase):
             self.assertEqual(payload["pastPosts"], self.payloads[0]["pastPosts"])
             with self.assertRaisesRegex(ValueError, "利用可能な生成モデル"):
                 self.service.configure(ENV, {"accountId": ACCOUNT, "model": "not-available"})
+
+    def test_x_model_catalog_filters_old_codex_and_claude_and_runs_new_claude(self):
+        choices = [
+            ("gpt-6.1-astra", "Astra", "high"),
+            ("gpt-6.2-sol", "Sol", "low"),
+            ("gpt-6.2-sol", "Sol", "high"),
+            ("gpt-6.2-astra", "Astra", "low"),
+            ("claude-opus-4-8", "Claude", "high"),
+            ("claude-sonnet-5-5", "Claude", "high"),
+        ]
+        models = [{"id": model if family != "Claude" and effort == "high" else f"{model}@{effort}",
+                   "modelId": model, "family": family, "effort": effort, "available": True} for model, family, effort in choices]
+        result = dict(fact=OUTPUT["fact"], evidence=OUTPUT["evidence"], paragraphs=[OUTPUT["body"]])
+        with patch("editor.list_models", return_value=models), \
+             patch("x_posting_claude.call_claude_writer", return_value=(result, {"input_tokens": 30})) as claude:
+            self.assertEqual([item["id"] for item in self.service.models()["items"]],
+                             ["gpt-6.2-sol", "gpt-6.2-astra@low", "claude-sonnet-5-5@high"])
+            output, record = self.service._writer({"theme": SNAPSHOT, "language": "ja", "evidenceOptions": {"1": [0, 0]},
+                                                    "model": "claude-sonnet-5-5@high"})
+        self.assertEqual(record["instruction"], "theme-x-v4")
+        self.assertEqual(output, OUTPUT)
+        self.assertEqual(claude.call_args.args[0]["model"], "claude-sonnet-5-5")
+
+    def test_claude_writer_rejects_extra_tools_and_keeps_structured_output(self):
+        from x_posting_claude import claude_result
+        result = {"type": "result", "structured_output": {"fact": ""}, "usage": {"input_tokens": 7, "extra": {}}}
+        self.assertEqual(claude_result([result], False), ({"fact": ""}, {"input_tokens": 7}))
+        shell = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
+        with self.assertRaisesRegex(RuntimeError, "許可されていない"):
+            claude_result([shell, result], True)
 
     def test_usage_limit_is_visible_and_no_alternative_model_is_called(self):
         self.writer_error = "モデルの利用上限に達しました。"

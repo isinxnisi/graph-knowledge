@@ -55,6 +55,11 @@ it("uses X weighting for Japanese, emoji sequences, NFC and the fixed link",()=>
 it("accepts historical and current generation records with the supported models and effort",()=>{
   const previous=cmd(1);
   expect(xCommand.parse(previous)).toEqual(previous);
+  const claude={...previous,proposal:{...previous.proposal,generation:{
+    ...previous.proposal.generation,model:"claude-sonnet-5-5",instruction:"theme-x-v4",effort:"high"}}};
+  expect(xCommand.parse(claude)).toEqual(claude);
+  expect(xCommand.safeParse({...claude,proposal:{...claude.proposal,generation:{
+    ...claude.proposal.generation,model:"claude-opus-4-8"}}}).success).toBe(false);
   for(const model of ["gpt-6.2-sol","gpt-6.2-astra"]){
     for(const effort of ["low","medium","high","xhigh","max","ultra"]){
       for(const instruction of ["theme-x-v2","theme-x-v3"]){
@@ -438,7 +443,31 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     const third=await mutate({action:"enqueue",accountId:account,proposal:variants[2],replace});
     expect(await state(first.postId)).toMatchObject({state:"cancelled",reason:"replaced"});
     expect(await state(second.postId)).toMatchObject({state:"draft"});
-    expect(await state(third.postId)).toMatchObject({state:"draft"});
+    expect(await state(third.postId)).toMatchObject({state:"draft",adopted_at:null});
+  });
+
+  it("plans only adopted drafts and lets the operator undo a reservation or adoption",async()=>{
+    const candidate={...proposal(24),body:"木版の文字が港の案内板に使われた。",fact:"港の木版案内"};
+    const queued=await mutate({action:"enqueue",accountId:account,proposal:candidate});
+    const postId=queued.postId as string;
+    const postCommand=async()=>({postId,accountId:account,version:(await state(postId)).version});
+    const scheduledAt=new Date(Date.now()+28*3600_000).toISOString();
+    await expect(mutate({action:"schedule",...await postCommand(),scheduledAt})).rejects.toMatchObject({code:"ADOPTION_REQUIRED"});
+    await mutate({action:"adopt",...await postCommand(),adopted:true});
+    expect(await state(postId)).toMatchObject({state:"draft",adopted_at:expect.any(Date),scheduled_at:null});
+    await mutate({action:"schedule",...await postCommand(),scheduledAt});
+    expect(await state(postId)).toMatchObject({state:"scheduled",scheduled_at:new Date(scheduledAt),auto_schedule:false});
+    const current=(await pool.query("SELECT version,settings FROM theme_x.accounts WHERE environment=$1 AND id=$2",[env,account])).rows[0];
+    await mutate({action:"settings",accountId:account,version:current.version,mode:"auto",settings:current.settings});
+    expect(await state(postId)).toMatchObject({state:"scheduled",scheduled_at:new Date(scheduledAt)});
+    await mutate({action:"schedule",...await postCommand(),scheduledAt:null});
+    expect(await state(postId)).toMatchObject({state:"draft",adopted_at:expect.any(Date),scheduled_at:null});
+    await mutate({action:"adopt",...await postCommand(),adopted:false});
+    expect(await state(postId)).toMatchObject({state:"draft",adopted_at:null,scheduled_at:null});
+    const automatic={...proposal(25),body:"投球の計測から縫い目の役割がわかった。",fact:"投球回転と縫い目"};
+    const auto=await mutate({action:"enqueue",accountId:account,proposal:automatic,autoSchedule:true});
+    expect(await state(auto.postId)).toMatchObject({state:"scheduled",auto_schedule:true});
+    expect(await state(postId)).toMatchObject({state:"draft",scheduled_at:null});
   });
 });
 

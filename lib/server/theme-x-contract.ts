@@ -54,6 +54,9 @@ const generation = z.discriminatedUnion("instruction",[
   z.object({...generationDetails,instruction:z.literal(["theme-x-v2","theme-x-v3"]),
     model:z.string().max(64).regex(/^gpt-\d+(?:\.\d+)*-(?:sol|astra)$/),
     effort:z.enum(["low","medium","high","xhigh","max","ultra"])}),
+  z.object({...generationDetails,instruction:z.literal("theme-x-v4"),
+    model:z.string().max(64).regex(/^claude-[a-z][a-z0-9]*-(?:[5-9]|[1-9]\d+)(?:-\d+)*$/),
+    effort:z.enum(["low","medium","high","xhigh","max","ultra"])}),
 ]);
 
 const operation = {operationId:z.uuid(), accountId:xId};
@@ -67,12 +70,15 @@ const proposal = target.extend({
 export const xCommand = z.discriminatedUnion("action",[
   z.object({action:z.literal("video-check"),videos:z.array(video).max(100)}),
   z.object({action:z.literal("count"),...target.pick({themeId:true,themeRevision:true,videoId:true,language:true}).shape,body:z.string().max(1500),linkKind:z.enum(["theme","video"])}),
-  z.object({action:z.literal("enqueue"),...operation, proposal, replace:z.object({postId:z.uuid(),version:z.number().int().positive()}).optional()}),
+  z.object({action:z.literal("enqueue"),...operation, proposal, autoSchedule:z.boolean().optional(),
+    replace:z.object({postId:z.uuid(),version:z.number().int().positive()}).optional()}),
   z.object({action:z.literal("settings"),...operation,version:z.number().int().positive(), settings,mode:z.enum(["draft","auto"])}),
   z.object({action:z.literal("global-pause"),operationId:z.uuid(),paused:z.boolean()}),
   z.object({action:z.literal("pause"),...operation,paused:z.boolean()}),
   z.object({action:z.literal("exclude"),...operation,themeId,excluded:z.boolean()}),
   z.object({action:z.literal("edit"),...versioned,body:z.string().min(1).max(1500),scheduledAt:z.iso.datetime().optional()}),
+  z.object({action:z.literal("adopt"),...versioned,adopted:z.boolean()}),
+  z.object({action:z.literal("schedule"),...versioned,scheduledAt:z.iso.datetime().nullable()}),
   z.object({action:z.literal("cancel"),...versioned}),
   z.object({action:z.literal("reconcile"),...versioned,xId:xId.optional(),bufferId:bufferId.optional()}),
 ]);

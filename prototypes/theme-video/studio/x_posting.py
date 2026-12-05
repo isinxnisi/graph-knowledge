@@ -16,6 +16,7 @@ THEME = re.compile(r"theme:[\w.-]{1,160}", re.ASCII)
 STEP = 15 * 60
 DEFAULT_MODEL = "gpt-6.2-sol"
 INSTRUCTION_VERSION = "theme-x-v3"
+CLAUDE_INSTRUCTION_VERSION = "theme-x-v4"
 EDITORIAL_PROMPT_VERSION = 2
 GENERATION_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
 INSTRUCTION = """Xのタイムラインで流れてきたら、自分でも指を止めて読みたくなる話を、資料の中から探してください。
@@ -68,6 +69,20 @@ Preservation groups formed. Signs marked the old route, and roadside businesses 
 A road people took to get somewhere became a destination.""",
     ),
 }
+
+
+def x_model_supported(model_id, effort):
+    codex = re.fullmatch(r"gpt-(\d+(?:\.\d+)*)-(astra|sol)", model_id)
+    if codex:
+        version = tuple(map(int, codex[1].split(".")))
+        return version >= (6, 2) and not (version[:2] == (6, 2) and codex[2] == "sol" and effort == "low")
+    claude = re.fullmatch(r"claude-[a-z][a-z0-9]*-(\d+)(?:-\d+)*", model_id)
+    return bool(claude and int(claude[1]) >= 5)
+
+
+def retained_model(selection):
+    model, _, effort = selection.partition("@")
+    return selection if x_model_supported(model, effort or "high") else ""
 
 
 class XBridgeError(RuntimeError):
@@ -162,7 +177,8 @@ class XPosting:
                                  WHERE environment=? ORDER BY created DESC LIMIT 20""", (env,)).fetchall()
         return {"configured": bool(row), "replenish": bool(row and row["replenish"]),
                 "replenishAccounts": {item["account_id"]: bool(item["enabled"]) for item in preferences},
-                "modelAccounts": models,
+                "modelAccounts": {account: effective for account, selection in models.items()
+                                  if (effective := retained_model(selection))},
                 "problem": row["problem"] if row else None, "synced": row["synced"] if row else None,
                 "checked": row["checked"] if row else None,
                 "runs": [{**dict(r), "generation": json.loads(r["generation"]) if r["generation"] else None} for r in logs]}
@@ -231,7 +247,7 @@ class XPosting:
                     raise ValueError("再送できる生成済みの投稿案がありません。状態を更新してください。")
             self.wake.set()
             return {"ok": True}
-        if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "cancel", "reconcile", "count"):
+        if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "adopt", "schedule", "cancel", "reconcile", "count"):
             raise ValueError("X投稿の操作を確認してください。")
         return self.bridge(env, command=payload)
 
@@ -273,7 +289,9 @@ class XPosting:
                 "SELECT selection FROM x_studio_models WHERE environment=? AND account_id=?", (env, account)
             ).fetchone()
             if preference:
-                values["model"] = preference["selection"]
+                effective = retained_model(preference["selection"])
+                if effective:
+                    values["model"] = effective
             now = time.time()
             db.execute("""INSERT INTO x_studio_delivery(id,environment,account_id,request,state,created,next_run)
                           VALUES(?,?,?,?,'queued',?,?)""", (ident, env, account, json.dumps(values, sort_keys=True), now, now))
@@ -294,8 +312,9 @@ class XPosting:
     @staticmethod
     def models():
         from editor import list_models
-        options = [item for item in list_models(author=True, include_claude=False)
-                   if item["available"] and item["effort"] in GENERATION_EFFORTS]
+        options = [item for item in list_models(author=True)
+                   if item["available"] and item["effort"] in GENERATION_EFFORTS
+                   and x_model_supported(item["modelId"], item["effort"])]
         preferred = next((item for item in options if item["id"] == DEFAULT_MODEL), None)
         sol_high = next((item for item in options if item["family"] == "Sol" and item["effort"] == "high"), None)
         sol_medium = next((item for item in options if item["family"] == "Sol" and item["effort"] == "medium"), None)
@@ -337,10 +356,16 @@ class XPosting:
             instructions += "\n\n" + JAPANESE_LAYOUT_INSTRUCTION
         instructions += f"\n\n表現の見本\n\n{examples}"
         request_options = {"data_notice": MATERIAL_DATA_NOTICE} if materials is not None else {}
-        req = _writer_request(choice["modelId"], choice["effort"], INSTRUCTION_VERSION, instructions, data, shape,
-                              **request_options)
-        writer_options = {"materials": materials} if materials is not None else {}
-        parsed, usage = _call_writer(req, author_cli=True, **writer_options)
+        claude = choice["family"] == "Claude"
+        version = CLAUDE_INSTRUCTION_VERSION if claude else INSTRUCTION_VERSION
+        req = _writer_request(choice["modelId"], choice["effort"], version, instructions, data, shape, **request_options)
+        if claude:
+            from x_posting_claude import call_claude_writer
+
+            parsed, usage = call_claude_writer(req, materials=materials)
+        else:
+            writer_options = {"materials": materials} if materials is not None else {}
+            parsed, usage = _call_writer(req, author_cli=True, **writer_options)
         paragraphs = [paragraph.strip() for paragraph in parsed["paragraphs"]]
         output = {"fact": parsed["fact"], "body": "\n\n".join(filter(None, paragraphs)), "evidence": parsed["evidence"]}
         generation_output = {**output, "editorialPromptVersion": EDITORIAL_PROMPT_VERSION}
@@ -353,7 +378,7 @@ class XPosting:
             output["openedRecords"] = [index for index, ident in enumerate(materials["records"]) if ident in opened]
             generation_output["materialAccess"] = {"calls": len(reads), "records": len(opened)}
             input_hash.update(b"\0" + json.dumps(materials, ensure_ascii=False, sort_keys=True).encode())
-        return output, {"model": choice["modelId"], "effort": choice["effort"], "instruction": INSTRUCTION_VERSION,
+        return output, {"model": choice["modelId"], "effort": choice["effort"], "instruction": version,
                         "inputHash": input_hash.hexdigest(),
                         "output": json.dumps(generation_output, ensure_ascii=False, sort_keys=True),
                         "usage": usage if isinstance(usage, dict) else None}
@@ -390,6 +415,8 @@ class XPosting:
         account = remote.get("account")
         if not account or account["id"] != row["account_id"]:
             raise ValueError("VPS側でXアカウントを接続してください。")
+        if (request.get("model") or "").startswith("claude-") and not remote.get("adoptionEnabled"):
+            raise ValueError("接続先のWebを更新するとClaudeの投稿案を保存できます。")
         languages = account["settings"]["languages"]
         lang = request["language"] or languages[int(row["created"] / STEP) % len(languages)]
         if lang not in languages:
@@ -457,6 +484,8 @@ class XPosting:
             command = {"action": "enqueue", "operationId": row["id"], "accountId": row["account_id"], "proposal": proposal}
             if request["replace"]:
                 command["replace"] = request["replace"]
+            elif request["automatic"] and remote.get("adoptionEnabled"):
+                command["autoSchedule"] = True
             with self.ledger.db() as db:
                 db.execute("UPDATE x_studio_delivery SET command=?,state='delivery',next_run=? WHERE id=?",
                            (json.dumps(command, ensure_ascii=False, sort_keys=True), time.time(), row["id"]))
@@ -525,7 +554,8 @@ class XPosting:
         remote = self.bridge(env, query={"accountId": ident, "tab": "draft"})
         limit = min(account["settings"]["daily"], len(account["settings"]["times"]))
         goal = limit * account["settings"]["horizon"] if account["mode"] == "auto" else limit
-        if len(remote["schedule"]) + remote["draftCount"] >= goal or remote["draftCount"] >= 2 * limit:
+        candidates = remote.get("autoDraftCount", remote["draftCount"]) if account["mode"] == "auto" else remote["draftCount"]
+        if len(remote["schedule"]) + candidates >= goal or candidates >= 2 * limit:
             return
         gate = (remote.get("buffer") or {}).get("gate") or {}
         if account["mode"] == "auto" and gate.get("problem") in ("BUFFER_ACCESS", "BUFFER_DISCONNECTED"):

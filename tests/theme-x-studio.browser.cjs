@@ -23,6 +23,7 @@ english = {**account, "id":"1869472122270123457", "username":"plunode_en_isolate
 destinations = [{"language":"ja","handle":account["username"],"accountId":id},
                 {"language":"en","handle":english["username"],"accountId":english["id"]}]
 replenish = {}
+model_preferences = {}
 post = {"id":"729a1e2d-f4be-495b-9bd2-337ef91de9b4","version":1,"theme_id":"theme:sample","theme_revision":7,
         "title":"隔離試験の固定版","body":"条件Aで結果が変わった。","link":"https://plunode.net/t/theme%3Asample?krev=7",
         "language":"ja","state":"scheduled","scheduled_at":when,"posted_at":None,"reason":None,
@@ -49,23 +50,25 @@ control = {"paused": False}
 def read(env, query):
     tab = query.get("tab")
     selected = english if query.get("accountId") == english["id"] else account
-    upcoming = [post] if post["state"] == "scheduled" else []
-    visible = (upcoming + [accepted] if tab == "planned" else drafts if tab == "draft" else published if tab == "posted"
-               else [post] if tab == "issues" and post["state"] == "cancelled" else [])
+    upcoming = [item for item in [post]+drafts if item["state"]=="scheduled"]
+    unselected = [item for item in drafts if item["state"]=="draft" and not item.get("adopted_at")]
+    selected_drafts = [item for item in drafts if item["state"]=="draft" and item.get("adopted_at")]
+    visible = (upcoming + [accepted] if tab == "planned" else unselected if tab == "draft" else published if tab == "posted"
+               else selected_drafts if tab == "adopted" else [post] if tab == "issues" and post["state"] == "cancelled" else [])
     if query.get("themeId"):
         visible = [item for item in visible if item["theme_id"] == query["themeId"]]
     for item in visible:
         item["text"] = item["body"] + "\n\n" + item["link"]
     if selected is english:
         upcoming, visible = [], []
-    return {"remote":{"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
+    return {"remote":{"adoptionEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
                       "inventory":[{"theme_id":"theme:sample","count":len(drafts)}] if selected is account else [],
-                      "draftCount":len(drafts) if selected is account else 0,
+                      "draftCount":len(unselected) if selected is account else 0,"adoptedCount":len(selected_drafts) if selected is account else 0,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
                                 "url":"https://developers.buffer.com/guides/api-limits.html"}},
-            "local":{"configured":True,"replenish":False,"replenishAccounts":replenish,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
+            "local":{"configured":True,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
             }
 def action(env,data):
     verb=data["action"]
@@ -74,8 +77,18 @@ def action(env,data):
     if verb=="global-pause": control["paused"]=data["paused"]
     if verb=="pause": selected["paused"]=data["paused"]
     if verb=="settings": selected["settings"]=data["settings"]; selected["mode"]=data["mode"]
-    if verb=="configure": replenish[data["accountId"]]=data["replenish"]
-    if verb=="edit": post["body"]=data["body"]; post["scheduled_at"]=data["scheduledAt"]
+    if verb=="configure":
+        if "replenish" in data: replenish[data["accountId"]]=data["replenish"]
+        if "model" in data: model_preferences[data["accountId"]]=data["model"]
+    if verb in ("edit","adopt","schedule"):
+        target=next(item for item in [post]+drafts if item["id"]==data["postId"])
+        if verb=="edit": target["body"]=data["body"]
+        if verb=="adopt": target["adopted_at"]=when if data["adopted"] else None
+        if verb=="schedule":
+            target["scheduled_at"]=data["scheduledAt"]
+            target["state"]="scheduled" if data["scheduledAt"] else "draft"
+            target["adopted_at"]=target.get("adopted_at") or when
+        target["version"]+=1
     if verb=="cancel": post["state"]="cancelled"; post["reason"]="operator"
     if verb=="generate":
         replace=data.get("replace")
@@ -94,7 +107,9 @@ server.access = None
 server.youtube = SimpleNamespace(summary=lambda: {"items":videos})
 server.placements = SimpleNamespace(summary=lambda: [])
 server.x_posting = SimpleNamespace(read=read,action=action,
-    models=lambda: {"items":[{"id":"gpt-6.2-sol","label":"GPT-6.2-Sol ／ 高"}],"defaultId":"gpt-6.2-sol"})
+    models=lambda: {"items":[{"id":"gpt-6.2-sol","label":"GPT-6.2-Sol ／ 高","family":"Sol"},
+                     {"id":"claude-sonnet-5-5@high","label":"Claude Sonnet 5.5 ／ 高","family":"Claude"}],
+                     "defaultId":"gpt-6.2-sol"})
 print("http://127.0.0.1:"+str(server.server_port), flush=True)
 server.serve_forever()
 `;
@@ -132,6 +147,13 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await original.locator(".x-preview").waitFor();
     assert.equal(await original.evaluate(item=>item.tagName),"ARTICLE");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
+    const visibleModel=page.getByLabel("生成モデル");
+    assert.equal(await visibleModel.isVisible(),true);
+    assert.equal(await page.getByLabel("資料の読み方").isVisible(),false);
+    assert.equal(await page.getByLabel("投稿に載せるリンク").isVisible(),false);
+    await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")&&response.url().includes("tab=draft")),
+      visibleModel.selectOption("claude-sonnet-5-5@high")]);
+    assert.equal(await visibleModel.inputValue(),"claude-sonnet-5-5@high");
     const generationProblem=page.locator(".x-generation-problem");
     assert.match(await generationProblem.textContent(),/直近の案を保存できませんでした.*VPSが投稿案の入力形式/);
     assert.equal(await page.getByRole("button",{name:"下書き",exact:true}).getAttribute("aria-pressed"),"true");
@@ -225,7 +247,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const preview=row.locator(".x-preview");
     await preview.waitFor();
     const previewBody=preview.locator(".x-preview-body");
-    await row.getByText("本文・日時を変更",{exact:true}).click();
+    await row.getByText("本文を変更",{exact:true}).click();
     const editedBody="編集した新しい本文です。\n\n続きに根拠を置きます。";
     const linkCard=preview.getByRole("link",{name:/公開版のOGPタイトル/});
     await linkCard.waitFor();
@@ -242,9 +264,8 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await row.getByLabel("本文",{exact:true}).fill(editedBody);
     assert.equal(await previewBody.textContent(),editedBody);
     await row.getByText("57/280",{exact:true}).waitFor();
-    await row.getByLabel("予定日時（JST）",{exact:true}).fill("2027-01-20T20:00");
     await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")
-        &&response.request().method()==="GET"),row.getByRole("button",{name:"本文・日時を保存"}).click()]);
+        &&response.request().method()==="GET"),row.getByRole("button",{name:"本文を保存"}).click()]);
     const saved=await page.request.get(root+"/api/x-posts?tab=planned");
     assert.equal((await saved.json()).remote.posts.find(item=>item.id.includes("729a1e2d")).body,editedBody);
     assert.equal(await previewBody.textContent(),editedBody);
@@ -286,6 +307,26 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const left=await boxes.first().boundingBox(), right=await boxes.last().boundingBox();
     assert.equal(left.y,right.y);
     assert(right.x-left.x-left.width<70);
+    const rowsAtWidth=async width=>{
+      await page.setViewportSize({width,height:1080});
+      return page.locator(".x-post-variants").evaluate(grid=>{
+        const extras=Array.from({length:4},()=>{
+          const item=document.createElement("article");
+          item.className="x-post-row";
+          item.style.height="20px";
+          grid.append(item);
+          return item;
+        });
+        const tops=[...grid.children].map(item=>item.getBoundingClientRect().top);
+        for(const item of extras)item.remove();
+        return tops;
+      });
+    };
+    for(const width of [1920,2500]){
+      const rows=await rowsAtWidth(width);
+      assert(rows.slice(0,5).every(y=>Math.abs(y-rows[0])<1),JSON.stringify(rows));
+      assert(rows[5]>rows[0]);
+    }
     await original.getByRole("button",{name:"PC幅"}).click();
     assert((await boxes.first().boundingBox()).width>left.width);
     await page.setViewportSize({width:390,height:844});
@@ -296,6 +337,27 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await original.waitFor({state:"detached"});
     await page.locator(".x-post-row .x-preview-body").getByText("作り直した新しい案。",{exact:true}).waitFor();
     assert.equal(await page.locator(".x-post-row").count(),2);
+
+    const candidate=page.locator(".x-post-row").filter({hasText:"既存案と見どころが違う別案。"});
+    assert.equal(await candidate.getByLabel("投稿日時（JST）").count(),0);
+    await candidate.getByRole("button",{name:"採用",exact:true}).click();
+    await candidate.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"採用済み",exact:true}).click();
+    await candidate.getByText("採用",{exact:true}).waitFor();
+    await candidate.getByRole("button",{name:"採用を取り消す"}).click();
+    await candidate.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"下書き",exact:true}).click();
+    await candidate.getByRole("button",{name:"採用",exact:true}).click();
+    await candidate.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"採用済み",exact:true}).click();
+    await candidate.getByLabel("投稿日時（JST）").fill("2027-01-20T20:00");
+    await candidate.getByRole("button",{name:"日時を予約"}).click();
+    await candidate.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"予定",exact:true}).click();
+    await candidate.getByRole("button",{name:"予約を外す"}).click();
+    await candidate.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"採用済み",exact:true}).click();
+    await candidate.getByRole("button",{name:"採用を取り消す"}).waitFor();
   }finally{
     await browser?.close();
     python.kill();

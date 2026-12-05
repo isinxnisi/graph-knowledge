@@ -11,7 +11,8 @@ type PostState="draft"|"scheduled"|"checking"|"sending"|"uncertain"|"accepted"|"
 export type Post={
   id:string;account_id:string;environment:XEnvironment;state:PostState;version:number;theme_id:string;theme_revision:number;
   title:string;language:"ja"|"en";video_language:"ja"|"en";video_id:string;channel_id:string;body:string;link:string;fact:string;
-  evidence:Evidence[];generation:unknown;scheduled_at:Date|null;posted_at:Date|null;x_id:string|null;
+  evidence:Evidence[];generation:unknown;adopted_at:Date|null;auto_schedule:boolean;
+  scheduled_at:Date|null;posted_at:Date|null;x_id:string|null;
   provider:"direct"|"buffer";buffer_id:string|null;buffer_status:string|null;published_url:string|null;
   buffer_actions:string[];buffer_lookup_id:string|null;buffer_cancel_requested:boolean;buffer_cancel_started_at:Date|null;
   reason:string|null;failures:number;lease_id:string|null;reconcile_checks:number;created_at:Date;updated_at:Date;
@@ -80,7 +81,7 @@ export async function fillSchedule(c:PoolClient,env:XEnvironment,account:Account
     "(state=ANY($3::text[]) OR (state='posted' AND posted_at>$4)) ORDER BY coalesce(posted_at,scheduled_at)",
     [...params,active,new Date(now-32*86_400_000)])).rows;
   const drafts=(await c.query<Post>("SELECT p.* FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND "+
-     "state='draft' AND provider='buffer' AND language=ANY($3::text[]) AND ($4::text IS NULL OR language=$4 AND video_language=$4) "+
+     "state='draft' AND auto_schedule AND adopted_at IS NULL AND provider='buffer' AND language=ANY($3::text[]) AND ($4::text IS NULL OR language=$4 AND video_language=$4) "+
     "AND NOT EXISTS (SELECT 1 FROM theme_x.exclusions e WHERE "+
     "e.environment=p.environment AND e.account_id=p.account_id AND e.theme_id=p.theme_id) ORDER BY created_at,id LIMIT 120",
     [...params,account.settings.languages,account.buffer_language??null])).rows;
@@ -144,7 +145,7 @@ export class ThemeXStore {
           [...scope,cmd.mode,cmd.settings]);
         await c.query("UPDATE theme_x.posts SET state=CASE WHEN scheduled_at>now() THEN 'draft' ELSE 'expired' END,reason=CASE WHEN scheduled_at>now() THEN NULL ELSE 'missed_slot' END,"+
           "scheduled_at=NULL,lease_id=NULL,lease_until=NULL,next_check=NULL,version=version+1,updated_at=now() "+
-          "WHERE environment=$1 AND account_id=$2 AND state IN ('scheduled','checking')",scope);
+          "WHERE environment=$1 AND account_id=$2 AND auto_schedule AND state IN ('scheduled','checking')",scope);
         account.mode=cmd.mode; account.settings=cmd.settings;
       }else{
         account.paused=cmd.paused;
@@ -181,9 +182,9 @@ export class ThemeXStore {
       await rejectDuplicate(c,this.env,null,{...item,body});
       if(old)await c.query("UPDATE theme_x.posts SET state='cancelled',reason='replaced',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[old.id]);
       const id=randomUUID();
-      await c.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,body,link,fact,evidence,generation) "+
-        "VALUES($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
-        [id,...scope,item.themeId,item.themeRevision,item.title,item.language,item.videoLanguage,item.videoId,item.channelId,body,link,item.fact,JSON.stringify(item.evidence),item.generation]);
+      await c.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,body,link,fact,evidence,generation,auto_schedule) "+
+        "VALUES($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+        [id,...scope,item.themeId,item.themeRevision,item.title,item.language,item.videoLanguage,item.videoId,item.channelId,body,link,item.fact,JSON.stringify(item.evidence),item.generation,cmd.autoSchedule===true&&!old]);
       await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,1,$2)",[id,body]);
       await fillSchedule(c,this.env,account,now);
       const saved=await getPost(c,this.env,account.id,id);
@@ -213,23 +214,40 @@ export class ThemeXStore {
     noLongerEditable(row);
     if(cmd.action==="cancel"){
       await c.query("UPDATE theme_x.posts SET state='cancelled',reason='operator',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[row.id]);
-    }else if(cmd.action==="edit"){
-      const {body}=requireText(cmd.body,row.link);
-      await rejectDuplicate(c,this.env,row.id,{body,fact:row.fact,evidence:row.evidence,themeId:row.theme_id,language:row.language});
+    }else if(cmd.action==="adopt"){
+      if(row.state!=="draft")throw new XProblem(409,"POST_STATE","下書きまたは日時未定の採用案を開いてください。");
+      await c.query("UPDATE theme_x.posts SET adopted_at=CASE WHEN $2 THEN coalesce(adopted_at,now()) ELSE NULL END,"+
+        "auto_schedule=false,version=version+1,updated_at=now() WHERE id=$1",[row.id,cmd.adopted]);
+    }else if(cmd.action==="edit"||cmd.action==="schedule"){
+      const scheduling=cmd.action==="schedule"||cmd.scheduledAt!==undefined;
+      if(scheduling&&!row.adopted_at&&!row.scheduled_at)
+        throw new XProblem(409,"ADOPTION_REQUIRED","下書きを採用してから投稿日時を指定してください。");
       const when=cmd.scheduledAt?Date.parse(cmd.scheduledAt):null;
       if(when){
         if(account.buffer_language&&(row.language!==account.buffer_language||row.video_language!==account.buffer_language))
           throw new XProblem(409,"DESTINATION_LANGUAGE","投稿先と同じ言語の公開動画から案を作成してください。");
-        const timeline=(await c.query<Post>("SELECT scheduled_at,posted_at FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id<>$3 "+
-          "AND (state=ANY($4::text[]) OR (state='posted' AND posted_at>now()-interval '32 days'))",[...scope,row.id,active])).rows;
-        if(account.mode!=="auto"||when<=now+60_000||when>now+account.settings.horizon*86_400_000||!compatible(account.settings,when,timeline)||
+        const timeline=(await c.query<Post>("SELECT scheduled_at,posted_at,theme_id FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id<>$3 "+
+          "AND (state=ANY($4::text[]) OR (state='posted' AND posted_at>now()-interval '32 days'))", [...scope,row.id,active])).rows;
+        const adjacent=timeline.filter(post=>post.posted_at||post.scheduled_at)
+          .map(post=>({theme:post.theme_id,time:+(post.posted_at??post.scheduled_at!)})).sort((a,b)=>a.time-b.time);
+        const before=adjacent.findLast(post=>post.time<when), after=adjacent.find(post=>post.time>when);
+        if(when<=now+60_000||when>now+account.settings.horizon*86_400_000||!compatible(account.settings,when,timeline)||
+          before?.theme===row.theme_id||after?.theme===row.theme_id||
           !account.settings.languages.includes(row.language)||await excluded(c,this.env,account.id,row.theme_id))
-          throw new XProblem(409,"SCHEDULE","予約期間、件数、投稿間隔とテーマの対象設定を確認してください。");
+          throw new XProblem(409,"SCHEDULE","予約期間、件数、投稿間隔、直前・直後のテーマと対象設定を確認してください。");
       }
-      await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,$2,$3)",[row.id,row.version+1,body]);
+      let body=row.body;
+      if(cmd.action==="edit"){
+        body=requireText(cmd.body,row.link).body;
+        await rejectDuplicate(c,this.env,row.id,{body,fact:row.fact,evidence:row.evidence,themeId:row.theme_id,language:row.language});
+        await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,$2,$3)",[row.id,row.version+1,body]);
+      }
+      const slot=scheduling?(when?new Date(when):null):row.scheduled_at;
+      const nextState=scheduling?(when?"scheduled":"draft"):row.state==="checking"?"scheduled":row.state;
       await c.query("UPDATE theme_x.posts SET body=$2,state=$3,scheduled_at=$4,lease_id=NULL,lease_until=NULL,next_check=NULL,"+
+        "adopted_at=CASE WHEN $5 THEN coalesce(adopted_at,now()) ELSE adopted_at END,auto_schedule=auto_schedule AND NOT $5,"+
         "reason=NULL,failures=0,version=version+1,updated_at=now() WHERE id=$1",
-        [row.id,body,when?"scheduled":"draft",when?new Date(when):null]);
+        [row.id,body,nextState,slot,scheduling]);
     }else throw new XProblem(409,"POST_STATE","確認中の投稿を読み直してください。");
     await fillSchedule(c,this.env,account,now);
     return {ok:true,state:(await getPost(c,this.env,account.id,row.id)).state};
