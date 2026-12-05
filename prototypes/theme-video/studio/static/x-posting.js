@@ -55,10 +55,14 @@ function xMutation(label,action,payload,version,style){
     previous=packed;
     const result=await xPost({action,operationId,accountId,environment,...fields});
     if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
-    if(action==="generate"&&xDesk.tab==="themes"){xDesk.tab="draft"; xDesk.offset=0;}
+    if(action==="generate"){
+      if(xDesk.tab==="themes"){xDesk.tab="draft"; xDesk.offset=0;}
+      notify();
+      await refreshXDesk(version);
+      return;
+    }
     await refreshXDesk(version);
-    notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":
-      action==="generate"?"生成依頼を受け付けました。":"VPSで操作を受領しました。");
+    notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":"VPSで操作を受領しました。");
   },style);
 }
 async function openXPosts(hash,version){
@@ -199,8 +203,9 @@ function renderXDesk(data,version){
 
   const health=remote.health, online=health&&Date.now()-Date.parse(health.checked_at)<150000;
   const mode=remote.globalPaused?"全体停止中":account.paused?"停止中":account.mode==="auto"?"自動投稿中":"下書きのみ";
-  const running=data.local.runs.find(run=>(!run.account_id||run.account_id===account.id)&&
-    ["generating","queued","delivery","delivery_hold"].includes(run.state));
+  const accountRuns=data.local.runs.filter(run=>!run.account_id||run.account_id===account.id);
+  const latest=accountRuns[0];
+  const running=accountRuns.find(run=>["generating","queued","delivery","delivery_hold"].includes(run.state));
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));
   const next=reserved[0];
   const status=node("div",null,"x-status-strip");
@@ -208,13 +213,22 @@ function renderXDesk(data,version){
     node("span","下書き "+(remote.draftCount??0)+"件 · 予約 "+reserved.length+"件","subtle"));
   if(next)status.append(node("span","次回 "+xDate(next.scheduled_at)+" · "+next.title,"x-next-post"));
   if(running)status.append(node("span",xStates[running.state],"x-active"));
+  else if(latest?.state==="saved")status.append(node("span","直近の案を保存済み","subtle"));
   desk.append(status);
+  if(latest?.state==="failed"&&latest.reason){
+    const label=latest.generation?"直近の案を保存できませんでした":"直近の案を生成できませんでした";
+    const note=node("p",null,"error x-generation-problem");
+    note.append(node("strong",label)," · "+xDate(latest.created*1000)+" · "+latest.reason);
+    desk.append(note);
+  }
 
   const buffer=remote.buffer, problem=buffer?.gate?.problem;
   if(problem&&xReasons[problem])desk.append(node("p",xReasons[problem]+(buffer.gate.retry_at&&Date.parse(buffer.gate.retry_at)>Date.now()?
     " · 次回確認 "+xDate(buffer.gate.retry_at):""),"error"));
   if(!account.buffer_ready)desk.append(node("p","履歴表示中。Bufferの投稿先を確認してください。","subtle"));
-  if(data.local.problem||health?.problem)desk.append(node("p",data.local.problem||"VPSのワーカーとDBの状態を確認してください。","error"));
+  if(data.local.problem&&!data.local.runs.some(run=>run.reason===data.local.problem))
+    desk.append(node("p",data.local.problem,"error"));
+  if(health?.problem)desk.append(node("p","VPSのワーカーとDBの状態を確認してください。","error"));
   const settings=xSettings(remote,version);
   settings.open=opened.has(settings.id);
   setup.append(settings);
@@ -484,7 +498,7 @@ function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposa
       tools.append(addProposal(id),xThemeLink(id,"このテーマを開く"));
       group.append(tools);
     }
-    const grid=node("div",null,"x-post-grid");
+    const grid=node("div",null,posts.length>1?"x-post-grid x-post-variants":"x-post-grid");
     grid.append(...posts.map(post=>xPostRow(post,remote,version,canGenerate,opened)));
     group.append(grid);
     return group;

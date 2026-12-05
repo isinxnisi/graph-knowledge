@@ -132,6 +132,8 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await original.locator(".x-preview").waitFor();
     assert.equal(await original.evaluate(item=>item.tagName),"ARTICLE");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
+    const generationProblem=page.locator(".x-generation-problem");
+    assert.match(await generationProblem.textContent(),/直近の案を保存できませんでした.*VPSが投稿案の入力形式/);
     assert.equal(await page.getByRole("button",{name:"下書き",exact:true}).getAttribute("aria-pressed"),"true");
     const draftToggle=draftGroup.locator(":scope > summary");
     await draftToggle.click();
@@ -176,6 +178,8 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.getByText(/gpt-6.2-sol ／ 高 · 資料を開く（1回・2件）/).waitFor();
     await page.getByRole("button",{name:"生成済みの案を再送"}).click();
     await page.getByText(/VPSで受領済み/).waitFor();
+    await generationProblem.waitFor({state:"hidden"});
+    await page.getByText("直近の案を保存済み",{exact:true}).waitFor();
 
     const japanese=page.getByRole("button",{name:/^日本語 · @plunode_isolated/});
     const english=page.getByRole("button",{name:/^English · @plunode_en_isolated/});
@@ -277,6 +281,15 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.locator(".x-post-row .x-preview-body").getByText("既存案と見どころが違う別案。",{exact:true}).waitFor();
     assert.equal(await page.locator(".x-post-row").count(),2);
     assert.equal(await reading.inputValue(),"browse");
+    await page.setViewportSize({width:1920,height:1080});
+    const boxes=page.locator(".x-post-variants .x-preview");
+    const left=await boxes.first().boundingBox(), right=await boxes.last().boundingBox();
+    assert.equal(left.y,right.y);
+    assert(right.x-left.x-left.width<70);
+    await original.getByRole("button",{name:"PC幅"}).click();
+    assert((await boxes.first().boundingBox()).width>left.width);
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
     assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:1});
     assert.notEqual(addition.operationId,replacement.operationId);
