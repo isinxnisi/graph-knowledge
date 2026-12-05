@@ -7,6 +7,11 @@ let xLinkKind = "theme";
 let xDraftLanguage = "";
 let xThemeSearch = "";
 let xPublishedVideos = null;
+const xPreviewThemeKey = "plunode-x-preview-theme";
+let xPreviewTheme = "dark";
+try {
+  if(localStorage.getItem(xPreviewThemeKey)==="light")xPreviewTheme="light";
+}catch{}
 const xTabs = [["draft","下書き"],["adopted","採用済み"],["planned","予定"],["posted","投稿済み"],["issues","要対応"]];
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
@@ -322,7 +327,8 @@ function renderXDesk(data,version){
     desk.append(heading);
   }
   desk.append(actions);
-  const nav=node("nav",null,"x-toolbar x-list-tabs");
+  const toolbar=node("div",null,"x-toolbar x-list-tools");
+  const nav=node("nav",null,"x-toolbar");
   nav.setAttribute("aria-label","X投稿の一覧");
   const tabs=xTabs.filter(([id])=>id!=="adopted"||remote.adoptionEnabled);
   const visibleTabs=xDesk.themeId?tabs:[...tabs,["themes","テーマ一覧"]];
@@ -333,10 +339,12 @@ function renderXDesk(data,version){
     button.setAttribute("aria-pressed",String(xDesk.tab===id));
     nav.append(button);
   }
-  desk.append(nav);
+  toolbar.append(nav);
+  desk.append(toolbar);
   if(xDesk.tab==="themes")desk.append(xThemeList(rows));
   else{
     const list=node("section",null,"x-list");
+    toolbar.append(xPreviewThemeControls(list));
     if(!remote.posts.length)list.append(node("p",xDesk.tab==="draft"?"下書きはありません。":
       xDesk.tab==="adopted"?"日時未定の採用案はありません。":xDesk.tab==="planned"?"表示する予約はありません。":
       "該当する投稿はありません。","subtle x-empty"));
@@ -457,6 +465,30 @@ async function xShowLinkCard(card){
   }
 }
 
+function xPreviewThemeControls(list){
+  const controls=node("div",null,"x-preview-themes");
+  controls.setAttribute("role","group");
+  controls.setAttribute("aria-label","プレビュー配色");
+  controls.append(node("span","プレビュー配色"));
+  const buttons=[["dark","ダーク"],["light","ライト"]].map(([theme,label])=>{
+    const button=node("button",label);
+    button.type="button";
+    button.onclick=()=>{
+      xPreviewTheme=theme;
+      selectTheme();
+      try{localStorage.setItem(xPreviewThemeKey,theme);}catch{}
+    };
+    return [theme,button];
+  });
+  function selectTheme(){
+    list.dataset.previewTheme=xPreviewTheme;
+    for(const [theme,button] of buttons)button.setAttribute("aria-pressed",String(theme===xPreviewTheme));
+  }
+  controls.append(...buttons.map(([,button])=>button));
+  selectTheme();
+  return controls;
+}
+
 function xPostPreview(post,account){
   const preview=node("section",null,"x-preview");
   const heading=node("div",null,"x-preview-bar");
@@ -480,12 +512,14 @@ function xPostPreview(post,account){
   const accountLabel=node("p","@"+account.username,"x-preview-account");
   const body=node("p",post.body,"x-preview-body");
   body.lang=post.language;
-  preview.append(heading,accountLabel,body);
+  const surface=node("div",null,"x-preview-surface");
+  surface.append(accountLabel,body);
+  preview.append(heading,surface);
   const href=safeUrl(post.link);
   if(href){
     const card=externalLink(href,new URL(href).hostname);
     card.className="x-link-card";
-    preview.append(card);
+    surface.append(card);
     xLinkObserver.observe(card);
   }
   return {preview,body};

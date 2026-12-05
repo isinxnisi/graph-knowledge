@@ -253,6 +253,27 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await linkCard.waitFor();
     assert.equal(await linkCard.getAttribute("href"),"https://plunode.net/t/theme%3Asample?krev=7");
     assert.equal(await linkCard.locator("img").getAttribute("src"),"https://plunode.net/test-preview.png");
+    const palette=page.getByRole("group",{name:"プレビュー配色"});
+    const dark=palette.getByRole("button",{name:"ダーク",exact:true});
+    const light=palette.getByRole("button",{name:"ライト",exact:true});
+    const canvas=preview.locator(".x-preview-surface");
+    const outsideColors=()=>page.evaluate(()=>[document.body,document.querySelector(".x-preview-bar")]
+      .map(element=>[getComputedStyle(element).backgroundColor,getComputedStyle(element).color]));
+    const originalColors=await outsideColors();
+    const previewColors=()=>canvas.evaluate(element=>[
+      getComputedStyle(element).backgroundColor,
+      getComputedStyle(element.querySelector(".x-preview-body")).color,
+      getComputedStyle(element.querySelector(".x-link-card")).backgroundColor,
+    ]);
+    assert.equal(await dark.getAttribute("aria-pressed"),"true");
+    assert.deepEqual(await previewColors(),["rgb(16, 21, 24)","rgb(237, 242, 244)","rgb(24, 31, 37)"]);
+    await light.click();
+    assert.equal(await light.getAttribute("aria-pressed"),"true");
+    assert.deepEqual(await previewColors(),["rgba(0, 0, 0, 0)","rgb(24, 40, 45)","rgb(243, 247, 247)"]);
+    assert.deepEqual(await outsideColors(),originalColors);
+    assert.equal(await row.getByLabel("本文",{exact:true}).isVisible(),true);
+    await dark.click();
+    assert.equal(await dark.getAttribute("aria-pressed"),"true");
     await page.setViewportSize({width:1280,height:900});
     const narrow=(await previewBody.boundingBox()).width;
     assert(narrow<310);
@@ -358,6 +379,11 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await candidate.waitFor({state:"detached"});
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
     await candidate.getByRole("button",{name:"採用を取り消す"}).waitFor();
+    await light.click();
+    await page.reload();
+    await light.waitFor();
+    assert.equal(await light.getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator(".x-list").getAttribute("data-preview-theme"),"light");
   }finally{
     await browser?.close();
     python.kill();
