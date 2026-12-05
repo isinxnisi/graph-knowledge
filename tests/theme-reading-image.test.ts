@@ -1,8 +1,55 @@
+import {readFile} from "node:fs/promises";
 import {it,expect,vi} from "vitest";
+import sharp from "sharp";
 import input from "../data/theme-reading-webb.json";
+import {themeOgpContent,themeOgpEdition} from "../lib/server/theme-ogp-content";
+import {renderThemeOgp,themeReadingImage} from "../lib/server/theme-reading-image";
+import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
+
+const mocks=vi.hoisted(()=>({read:vi.fn(),asset:vi.fn(),setting:vi.fn()}));
 vi.mock("server-only",()=>({}));
-vi.mock("../lib/server/theme-reading-page",()=>({publicThemeRead:async()=>({theme:{id:input.id,revision:1,content:{title:input.title,description:input.description}},snapshot:{records:input.records.map(r=>({...r,revision:1})),entities:[],sources:[]},displayTranslations:[]}),hasThemeLocale:()=>true}));
-import {themeReadingImage} from "../lib/server/theme-reading-image";
-it("実画像と日本語タイトルから1200×630のPNGを最後まで生成できる",async()=>{
- const response=await themeReadingImage(input.id,"ja",1);expect(response.status).toBe(200);const b=new Uint8Array(await response.arrayBuffer());expect([...b.slice(0,8)]).toEqual([137,80,78,71,13,10,26,10]);const d=new DataView(b.buffer);expect([d.getUint32(16),d.getUint32(20)]).toEqual([1200,630]);expect(response.headers.get("cache-control")).toBe("no-store");
-},15000);
+vi.mock("../lib/server/theme-reading-page",()=>({publicThemeRead:mocks.read,hasThemeLocale:()=>true}));
+vi.mock("../lib/server/member/runtime",()=>({memberRuntime:()=>({pool:{query:mocks.asset}})}));
+vi.mock("../lib/server/theme-ogp-settings",()=>({themeOgpSetting:mocks.setting}));
+
+const basic={
+  theme:{id:input.id,revision:1,content:{title:input.title,description:input.description}},
+  snapshot:{records:[],entities:[],sources:[]},displayTranslations:[],
+} as unknown as KnowledgeThemeRead;
+
+it("固定版の実画像を1200×630 PNGに描画し、旧配色URLを維持する",async()=>{
+  const read=structuredClone(basic);
+  mocks.read.mockResolvedValue(read);
+  mocks.setting.mockImplementation(async (_:string,generation:number)=>generation===0?{generation,palette:"light"}:
+    generation===1?{generation,palette:"dark"}:null);
+  const version=new URLSearchParams({revision:"1",ogp:"0",template:"1",edition:themeOgpEdition(themeOgpContent(read,"ja"))});
+  const light=await themeReadingImage(input.id,"ja",version);
+  const original=Buffer.from(await light.arrayBuffer());
+  expect(await sharp(original).metadata()).toMatchObject({format:"png",width:1200,height:630});
+  expect(light.headers.get("cache-control")).toBe("no-store");
+  version.set("ogp","1");
+  expect(Buffer.from(await (await themeReadingImage(input.id,"ja",version)).arrayBuffer()).equals(original)).toBe(false);
+  version.set("ogp","0");
+  expect(Buffer.from(await (await themeReadingImage(input.id,"ja",version)).arrayBuffer()).equals(original)).toBe(true);
+  read.displayTranslations=[{target:{kind:"theme",id:input.id,revision:1,field:"title"},
+    originalText:input.title,text:"承認後に更新された題名",language:"ja"}] as KnowledgeThemeRead["displayTranslations"];
+  expect((await themeReadingImage(input.id,"ja",version)).status).toBe(404);
+  mocks.read.mockRejectedValue({status:410});
+  expect((await themeReadingImage(input.id,"ja",version)).status).toBe(404);
+},25_000);
+
+it("DBのWebP、長い日英、取得失敗、年表0件または1件を描画できる",async()=>{
+  const image=themeOgpContent(basic,"ja").image!;
+  const bytes=await sharp(await readFile("public"+image.src)).webp().toBuffer();
+  const id="a".repeat(64);
+  const stored={...image,id,src:"/api/knowledge/product-images/"+id,focus:"90% 10%"};
+  mocks.asset.mockResolvedValueOnce({rows:[{bytes}]}).mockRejectedValueOnce(Error("offline"));
+  const ja={title:"とても長い日本語の題名".repeat(30),intro:"説明文が長い場合。".repeat(60),image:stored,
+    events:[{date:"期間：1970 → 1974",title:"長い年表の見出し".repeat(30)}]};
+  const en={title:"English titles with very long words ".repeat(40),intro:"An introduction without a cover image. ".repeat(40),image:undefined,events:[]};
+  for(const [content,locale,palette] of [[ja,"ja","light"],[ja,"ja","dark"],[en,"en","dark"]] as const){
+    const png=Buffer.from(await (await renderThemeOgp(content,palette,locale)).arrayBuffer());
+    expect(await sharp(png).metadata()).toMatchObject({format:"png",width:1200,height:630});
+  }
+  expect(mocks.asset).toHaveBeenCalledWith(expect.stringContaining("AND t.published"),[id]);
+},25_000);

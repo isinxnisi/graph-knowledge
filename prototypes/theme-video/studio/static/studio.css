@@ -462,6 +462,15 @@ button.library-thumb { cursor: zoom-in; }
 .theme-video-group-status, .theme-video-spec { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; font-size: 11px; }
 .theme-video-muted { color: var(--muted); }
 .theme-video-posts, .theme-video-header > .quiet { white-space: nowrap; }
+.theme-video-posts { display: flex; align-items: center; gap: 8px; }
+.theme-video-ogp { background: transparent; }
+.theme-ogp-dialog { width: min(720px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; }
+.theme-ogp-dialog h2 { margin: 0 0 10px; font-size: 17px; }
+.theme-ogp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.theme-ogp-controls button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.theme-ogp-controls button:last-child { margin-inline-start: auto; }
+.theme-ogp-dialog img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; margin: 8px 0; }
+.theme-ogp-dialog img[hidden] { display: none; }
 .theme-video-published { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .theme-video-checks { display: flex; align-items: center; gap: 2px; }
 .theme-video-check { display: inline-flex; align-items: center; gap: 3px; min-height: 29px; margin: 0; padding-inline: 4px; border-radius: 4px; color: var(--muted); font-size: 11px; cursor: pointer; }

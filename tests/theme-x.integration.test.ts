@@ -1,4 +1,4 @@
-import {afterAll,beforeAll,describe,expect,it} from "vitest";
+import {vi,afterAll,beforeAll,describe,expect,it} from "vitest";
 import {createServer,type IncomingMessage,type ServerResponse} from "node:http";
 import {Buffer} from "node:buffer";
 import {randomUUID} from "node:crypto";
@@ -7,11 +7,14 @@ import {Pool} from "pg";
 import {migrateMemberDatabase} from "../lib/server/member/migrate";
 import {canonical,compose,hash,themeXLink,xCommand,type XMutation,type XProposal} from "../lib/server/theme-x-contract";
 import {bufferConfigs,ThemeBufferAPI,type BufferConfig,type BufferPost} from "../lib/server/theme-x-api";
+import {fixedThemeUrl,themeShareTarget} from "../lib/server/theme-share";
+import {saveThemeOgpSetting} from "../lib/server/theme-ogp-settings";
 import {ThemeXStore} from "../lib/server/theme-x-store";
 import {ThemeXWorker} from "../lib/server/theme-x-worker";
 import type {ThemeXVerifier} from "../lib/server/theme-x-publication";
 import {publicVideoStates} from "../lib/server/theme-media-youtube";
 
+vi.mock("server-only",()=>({}));
 const dsn=process.env.PLUNODE_X_TEST_DB;
 const env="beta";
 const account="11693197799442432001",other="11693197799442432002";
@@ -191,7 +194,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     return published(proposal(Number(target.themeId.split("-").at(-1)))) as never;
   }};
   const store=new ThemeXStore(pool,env,verifier),worker=new ThemeXWorker(pool,env,api,verifier);
-  const stage=Array(40).fill(false);stage[0]=true;stage[1]=true;
+  const stage=Array(41).fill(false);stage[0]=true;stage[1]=true;
   beforeAll(async()=>{
     if(!(await pool.query("SELECT current_database() AS db")).rows[0].db.startsWith("plunode_x_test_"))
       throw Error("An isolated plunode_x_test_ database is required");
@@ -221,7 +224,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     await pool.query("INSERT INTO member_migration(name,checksum) VALUES('056-theme-x-buffer.sql',$1)",[hash(current)]);
     await pool.query("INSERT INTO theme_x.buffer_targets(environment,account_id,organization_id,buffer_channel_id,handle,organization_name) "+
       "VALUES($1,$2,$3,$4,$5,'Mock')",[env,account,config.organizationId,config.channelId,config.handle]);
-    stage[39]=true;
+    stage[39]=stage[40]=true;
     await migrateMemberDatabase(pool,...stage);
     await migrateMemberDatabase(pool,...stage);
     await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -246,7 +249,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
 
   it("migrates a scheduled delivery in place and fences the old sender",async()=>{
     expect(await store.mutate(legacy)).toEqual(legacyReceipt);
-    expect(await state(legacyReceipt.postId)).toMatchObject({state:"scheduled",provider:"buffer",body:"既存の本文"});
+    expect(await state(legacyReceipt.postId)).toMatchObject({state:"scheduled",provider:"buffer",body:"既存の本文",link:"https://example.org"});
     expect(await state(directPosted)).toMatchObject({state:"posted",provider:"direct",x_id:"1357924680"});
     expect(await state(directUnknown)).toMatchObject({state:"uncertain",provider:"direct"});
     await worker.expireLeases();
@@ -421,10 +424,36 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
       const attempts=(await pool.query("SELECT buffer_channel_id FROM theme_x.attempts WHERE post_id=$1",[id])).rows;
       expect(attempts).toEqual([{buffer_channel_id:destination.channelId}]);
     }
-    expect(posts.get((await state(enPost.postId)).buffer_id)?.text).toContain("/en/t/");
+    for (const [post,item] of [[jpPost,proposal(14)],[enPost,en]] as const) {
+      const row=await state(post.postId);
+      const code=new URL(row.link).pathname.split("/").at(-1)!;
+      expect(row.link).toMatch(/^https:\/\/graph-beta\.isinxnisi\.com\/s\/[A-Za-z0-9_-]{12}$/);
+      expect(posts.get(row.buffer_id)?.text).toBe(compose(row.body,row.link).text);
+      const target=await themeShareTarget(pool,env,code);
+      expect(target).toMatchObject({themeId:item.themeId,themeRevision:item.themeRevision,language:item.language});
+      expect(await themeShareTarget(pool,"production",code)).toBeNull();
+      const destination=new URL(fixedThemeUrl(env,target!,code));
+      expect(destination.pathname).toContain(item.language==="en"?"/en/t/":"/t/");
+      expect(Object.fromEntries(destination.searchParams)).toEqual({krev:"1",utm_source:"x",utm_medium:"social",utm_campaign:"theme_share",utm_content:code});
+      expect((await pool.query("SELECT count(*)::int AS count FROM site_theme_share_link WHERE post_id=$1",[post.postId])).rows[0].count).toBe(1);
+    }
     await expect(pool.query("INSERT INTO theme_x.attempts(id,post_id,revision,text,content_hash,estimated_cents,provider,"+
       "buffer_organization_id,buffer_channel_id) VALUES($1,$2,1,'wrong','wrong',0,'buffer',$3,$4)",
       [randomUUID(),enPost.postId,config.organizationId,config.channelId])).rejects.toThrow("registered Buffer destination");
+  });
+
+  it("appends only theme OGP revisions, replays a receipt and rejects stale settings",async()=>{
+    const change={themeId:"theme:settings-a",palette:"dark" as const,expectedGeneration:0,requestId:randomUUID()};
+    const reauthorize=vi.fn(async()=>{});
+    await expect(saveThemeOgpSetting(pool,"studio:beta",change,reauthorize)).resolves.toEqual({generation:1,palette:"dark",replayed:false});
+    await expect(saveThemeOgpSetting(pool,"studio:beta",change,reauthorize)).resolves.toEqual({generation:1,palette:"dark",replayed:true});
+    await expect(saveThemeOgpSetting(pool,"studio:beta",{...change,palette:"light"},reauthorize)).rejects.toMatchObject({code:"REQUEST_REUSED"});
+    await expect(saveThemeOgpSetting(pool,"studio:beta",{...change,requestId:randomUUID()},reauthorize)).rejects.toMatchObject({code:"OGP_CHANGED"});
+    expect(reauthorize).toHaveBeenCalledTimes(1);
+    await saveThemeOgpSetting(pool,"studio:beta",{...change,expectedGeneration:1,palette:"light",requestId:randomUUID()},reauthorize);
+    const {rows}=await pool.query("SELECT generation,palette FROM site_theme_ogp_revision WHERE theme_id=$1 ORDER BY generation",[change.themeId]);
+    expect(rows).toEqual([{generation:1,palette:"dark"},{generation:2,palette:"light"}]);
+    expect((await pool.query("SELECT generation FROM site_theme_ogp_revision WHERE theme_id='theme:settings-b'")).rows).toEqual([]);
   });
 
   it("adds multiple distinct drafts for one theme and replaces only the selected draft on success",async()=>{

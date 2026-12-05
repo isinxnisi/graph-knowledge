@@ -1,15 +1,18 @@
 "use client";
 import { localizedPublicHref } from "../lib/domain/public-routes";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useUiLocale } from "../lib/client/ui-locale";
 import { advertisingAllowed, privacyKey, readPrivacy, type PrivacyPreferences } from "../lib/client/privacy-preferences";
-import { AD_ORIGIN, PUBLIC_EVENTS, PUBLIC_ORIGIN, publicPagePath, type PublicServicesPolicy } from "../lib/domain/publication";
+import { AD_ORIGIN, PUBLIC_EVENTS, PUBLIC_ORIGIN, publicPagePath, publicThemePathPattern, type PublicServicesPolicy } from "../lib/domain/publication";
+import { themeShareCodePattern,type ThemeAnalyticsEntry } from "../lib/domain/theme-share";
 import { publicEventName } from "../lib/client/public-events";
 import DialogCloseButton from "./DialogCloseButton";
 import styles from "./PublicServices.module.css";
 
+// In-memory state belongs to the current document and survives iframe recreation.
+let pageEntry: {key:string; sent:boolean}|undefined;
 export type PublicServicesHandle = { openSettings: () => void };
-export default function PublicServices({ ref, policy, inline = false, active = true, preferencesOnly = false, beforeNavigation }: { ref?: Ref<PublicServicesHandle>; policy: PublicServicesPolicy; inline?: boolean; active?: boolean; preferencesOnly?: boolean; beforeNavigation?: () => boolean }) {
+export default function PublicServices({ ref, policy, inline = false, active = true, preferencesOnly = false, beforeNavigation, analyticsEntry }: { ref?: Ref<PublicServicesHandle>; policy: PublicServicesPolicy; inline?: boolean; active?: boolean; preferencesOnly?: boolean; beforeNavigation?: () => boolean; analyticsEntry?:ThemeAnalyticsEntry }) {
   const { locale } = useUiLocale(), en = locale === "en";
   const [choice, setChoice] = useState<PrivacyPreferences | null>(null), [ready, setReady] = useState(false), [storageFailed, setStorageFailed] = useState(false);
   const [draft, setDraft] = useState<PrivacyPreferences>({ analytics: false, ads: false });
@@ -19,6 +22,8 @@ export default function PublicServices({ ref, policy, inline = false, active = t
   const container = useRef<HTMLDivElement>(null);
   const deviceRef = useRef<"mobile" | "desktop" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null), ad = useRef<HTMLIFrameElement>(null), analytics = useRef<HTMLIFrameElement>(null), metricReady = useRef(false);
+  const initializeFrame = useRef<() => void>(()=>{});
+  const {path:entryPath,revision:entryRevision,campaignCode:entryCode}=analyticsEntry??{};
   const measure = policy.analytics && choice?.analytics && !preferencesOnly;
   const defaultOn = policy.adDefault === true;
   const effectiveAds = advertisingAllowed(choice, defaultOn);
@@ -45,19 +50,38 @@ export default function PublicServices({ ref, policy, inline = false, active = t
   }, []);
   // Mobile search/details take priority. Once shown, keep the frame mounted across tab changes.
   useEffect(() => { const timer = setTimeout(() => { if (device === "desktop" || active) setAdActivated(true); }, 0); return () => clearTimeout(timer); }, [active, device]);
-  useEffect(() => {
-    metricReady.current = false;
+  useLayoutEffect(() => {
+    const theme=entryPath&&publicThemePathPattern.test(entryPath);
+    const path=theme?entryPath:publicPagePath(location.pathname);
+    const campaignCode=theme&&entryCode&&themeShareCodePattern.test(entryCode)?entryCode:undefined;
+    const key=JSON.stringify([path,theme?entryRevision:undefined,campaignCode]);
+    if(pageEntry?.key!==key)pageEntry={key,sent:false};
+    const entry=pageEntry;
     if (!measure) return;
+    const initialize=()=>{
+      const frame=analytics.current?.contentWindow;
+      if(!frame||metricReady.current)return;
+      frame.postMessage({type:"plunode-metric",event:entry.sent?"resume":"page_view",path,campaignCode},PUBLIC_ORIGIN);
+      entry.sent=true;
+      metricReady.current=true;
+    };
+    initializeFrame.current=initialize;
     const receive = (event: MessageEvent) => {
-      if (event.source === analytics.current?.contentWindow && event.origin === PUBLIC_ORIGIN && event.data?.type === "plunode-analytics-ready") {
-        metricReady.current = true;
-        analytics.current?.contentWindow?.postMessage({ type: "plunode-metric", event: "page_view", path: publicPagePath(location.pathname) }, PUBLIC_ORIGIN);
+      if(event.source===analytics.current?.contentWindow&&event.origin===PUBLIC_ORIGIN&&event.data?.type==="plunode-analytics-ready"){
+        // A reloaded iframe needs its context again, even when its WindowProxy is unchanged.
+        metricReady.current=false;
+        initialize();
       }
     };
     const send = (event: Event) => { const name = (event as CustomEvent).detail; if (metricReady.current && PUBLIC_EVENTS.includes(name)) analytics.current?.contentWindow?.postMessage({ type: "plunode-metric", event: name }, PUBLIC_ORIGIN); };
     window.addEventListener("message", receive); window.addEventListener(publicEventName, send);
-    return () => { metricReady.current = false; window.removeEventListener("message", receive); window.removeEventListener(publicEventName, send); };
-  }, [measure]);
+    return () => {
+      initializeFrame.current=()=>{};
+      metricReady.current=false;
+      window.removeEventListener("message",receive);
+      window.removeEventListener(publicEventName,send);
+    };
+  }, [measure,entryPath,entryRevision,entryCode]);
   useEffect(() => {
     const receive = (event: MessageEvent) => { if (event.source === ad.current?.contentWindow && event.origin === adOrigin && event.data?.type === "plunode-ad-status" && typeof event.data.filled === "boolean" && event.data.height === (device === "mobile" ? 50 : 90)) setAdReady(event.data.filled); };
     window.addEventListener("message", receive); return () => window.removeEventListener("message", receive);
@@ -73,7 +97,7 @@ export default function PublicServices({ ref, policy, inline = false, active = t
       {/* AdMax uses document.referrer when the parent is cross-origin. Send only the site origin, never the exploration path, query or hash. */}
       <iframe ref={ad} title={en ? "Advertisement" : "広告"} width={device === "mobile" ? 320 : 728} height={device === "mobile" ? 50 : 90} src={`${adOrigin}/integrations/ad/${device}`} sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="origin" scrolling="no" />
     </div>}
-    {measure && <iframe ref={analytics} title="Analytics" hidden src="/integrations/analytics" referrerPolicy="no-referrer" onLoad={() => { metricReady.current = true; analytics.current?.contentWindow?.postMessage({ type: "plunode-metric", event: "page_view", path: publicPagePath(location.pathname) }, PUBLIC_ORIGIN); }} />}
+    {measure && <iframe key={JSON.stringify([entryPath,entryRevision,entryCode])} ref={analytics} title="Analytics" hidden src="/integrations/analytics" referrerPolicy="no-referrer" onLoad={() => initializeFrame.current()} />}
     {!inline && <footer className={styles.footer}><span>Plunode β</span>{!preferencesOnly && <a href={localizedPublicHref("/privacy", locale)} onClick={event => { if (beforeNavigation && !beforeNavigation()) event.preventDefault(); }}>{en ? "Privacy" : "プライバシー"}</a>}<button onClick={openSettings}>{en ? "Analytics & ads settings" : "計測・広告の設定"}</button></footer>}
     {ready && device && !defaultOn && policy.ads && !preferencesOnly && (!choice || (choice.ads && choice.adsConsent === false)) && <div className={styles.notice}><p>{en ? "Ads support Plunode. With your permission, Ninja AdMax and its partners use cookies and device information for ad delivery, measurement and personalization. Exploration works without ads. Analytics is a separate setting." : "広告でPlunodeの運営を支えています。許可した場合、忍者AdMaxと配信事業者がCookie・端末情報等を広告配信・効果測定・パーソナライズに利用します。広告なしでも探索でき、利用状況の計測は別の設定です。"} <a href="https://corp.ninja.co.jp/privacy/tieup/" target="_blank" rel="noopener noreferrer">{en ? "Advertising partners" : "配信事業者の一覧"}</a></p><div><button onClick={() => save({ analytics: choice?.analytics ?? false, ads: true, adsConsent: true })}>{en ? "Allow ads" : "広告を許可"}</button><button onClick={() => save({ analytics: choice?.analytics ?? false, ads: false, adsConsent: false })}>{en ? "Continue without ads" : "広告なしで続ける"}</button></div></div>}
     {storageFailed && <p role="status">{en ? "Your choice applies in this tab; browser storage is unavailable." : "設定を保存できないため、このタブでのみ適用します。"}</p>}

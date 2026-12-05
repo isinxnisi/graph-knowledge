@@ -1,5 +1,6 @@
 import {randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
+import {issueThemeShareLink} from "./theme-share";
 import {postgresTransaction} from "./postgres-transaction";
 import {canonical,hash,jstDay,plannedTimes,requireText,similar,themeXLink,XProblem,
   type Evidence,type Target,type XEnvironment,type XMutation,type XSettings} from "./theme-x-contract";
@@ -177,18 +178,19 @@ export class ThemeXStore {
         if(old.version!==cmd.replace!.version||old.theme_id!==item.themeId)throw new XProblem(409,"VERSION","投稿を読み直してください。");
         noLongerEditable(old);
       }
-      const link=themeXLink(this.env,item,item.linkKind),{body}=requireText(item.body,link);
+      const id=randomUUID();
+      const share=item.linkKind==="theme"?await issueThemeShareLink(c,this.env,id,item):null;
+      const link=share?.url??themeXLink(this.env,item,item.linkKind),{body}=requireText(item.body,link);
       // A replacement still has to differ from the previous angle.
       await rejectDuplicate(c,this.env,null,{...item,body});
       if(old)await c.query("UPDATE theme_x.posts SET state='cancelled',reason='replaced',lease_id=NULL,lease_until=NULL,version=version+1,updated_at=now() WHERE id=$1",[old.id]);
-      const id=randomUUID();
       await c.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,body,link,fact,evidence,generation,auto_schedule) "+
         "VALUES($1,$2,$3,'draft',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
         [id,...scope,item.themeId,item.themeRevision,item.title,item.language,item.videoLanguage,item.videoId,item.channelId,body,link,item.fact,JSON.stringify(item.evidence),item.generation,cmd.autoSchedule===true&&!old]);
       await c.query("INSERT INTO theme_x.text_revisions(post_id,version,body) VALUES($1,1,$2)",[id,body]);
       await fillSchedule(c,this.env,account,now);
       const saved=await getPost(c,this.env,account.id,id);
-      return {ok:true,postId:id,state:saved.state,scheduledAt:saved.scheduled_at?.toISOString()??null};
+      return {ok:true,postId:id,link:saved.link,shareCode:share?.code??null,state:saved.state,scheduledAt:saved.scheduled_at?.toISOString()??null};
     }
     const row=await getPost(c,this.env,account.id,cmd.postId,true);
     if(row.version!==cmd.version)throw new XProblem(409,"VERSION","投稿が更新されています。読み直してください。");

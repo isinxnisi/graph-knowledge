@@ -15,6 +15,7 @@ import { discoveryHomeLabels } from "../lib/i18n/discovery-home";
 import Icon from "./Icon";
 import {createSelectionSubmission,graphSubmissionSelection,submissionHandoffError} from "../lib/client/knowledge-submission-handoff";
 import PublicServices, { type PublicServicesHandle } from "./PublicServices";
+import type { ThemeAnalyticsEntry } from "../lib/domain/theme-share";
 import type { PublicServicesPolicy } from "../lib/domain/publication";
 import { trackPublicEvent } from "../lib/client/public-events";
 import { rememberExplorationReturn } from "../lib/client/account-navigation";
@@ -76,11 +77,11 @@ import {useKnowledgeSubmissionsEnabled} from "./KnowledgeSubmissionAvailability"
 import KnowledgeRelatedInformation from "./KnowledgeRelatedInformation";
 import RelatedThemes from "./RelatedThemes";
 
-type ExplorerProps = { dataset?: DatasetMode; initialRoot?: string; initialKnowledgeEntityId?: string; services?: PublicServicesPolicy; publicOverview?: import("react").ReactNode; discoveryHome?: DiscoveryHomeData; knowledgeEnabled?: boolean; knowledgeOperatorEnabled?: boolean; initialThemes?: KnowledgeThemeHome | null;initialKnowledgeTheme?:import("../lib/domain/knowledge-theme-reader").KnowledgeThemeRead };
+type ExplorerProps = { dataset?: DatasetMode; initialRoot?: string; initialKnowledgeEntityId?: string; services?: PublicServicesPolicy; analyticsEntry?:ThemeAnalyticsEntry; publicOverview?: import("react").ReactNode; discoveryHome?: DiscoveryHomeData; knowledgeEnabled?: boolean; knowledgeOperatorEnabled?: boolean; initialThemes?: KnowledgeThemeHome | null;initialKnowledgeTheme?:import("../lib/domain/knowledge-theme-reader").KnowledgeThemeRead };
 export default function Explorer(props: ExplorerProps) {
   return props.knowledgeEnabled ? <KnowledgeReading initialEntityId={props.initialKnowledgeEntityId} relatedCatalogue={props.initialThemes?.relatedCatalogue} initialTheme={props.initialKnowledgeTheme} operatorEnabled={props.knowledgeOperatorEnabled}><ExplorerBody {...props}/></KnowledgeReading> : <ExplorerBody {...props} />;
 }
-function ExplorerBody({ dataset = "demo", initialRoot, services, publicOverview, discoveryHome, knowledgeOperatorEnabled, initialThemes,initialKnowledgeTheme,initialKnowledgeEntityId }: ExplorerProps) {
+function ExplorerBody({ dataset = "demo", initialRoot, services, analyticsEntry, publicOverview, discoveryHome, knowledgeOperatorEnabled, initialThemes,initialKnowledgeTheme,initialKnowledgeEntityId }: ExplorerProps) {
   const knowledge=useKnowledgeReading(),submissionsEnabled=useKnowledgeSubmissionsEnabled();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -282,7 +283,7 @@ function ExplorerBody({ dataset = "demo", initialRoot, services, publicOverview,
           <div className={`${styles.feedback} ${!graph.centerId ? styles.initialFeedback : ""}`} aria-live="polite"><div key={feedbackKey} className={styles.feedbackContent}><p data-testid="selection-status">{ui.selected}：{selectionText}</p><p>{selectedEntity ? graph.expansions[selectedEntity.id]?.expanded ? ui.expanded : graph.expansions[selectedEntity.id]?.pages.length ? ui.closed : ui.expandHelp : <><span className={styles.desktopRelationHelp}>{ui.grouped}</span><span className={styles.touchRelationHelp}>{entry.touchRelationHelp}</span></>}</p></div></div>
         </>} />
       </section>
-      {services && (services.ads || services.analytics) && <PublicServices ref={publicServices} inline active={activePane === "graph" && !atHome} policy={services} beforeNavigation={beforeAccountNavigation} />}
+      {services && (services.ads || services.analytics) && <PublicServices ref={publicServices} inline active={activePane === "graph" && !atHome} policy={services} analyticsEntry={analyticsEntry} beforeNavigation={beforeAccountNavigation} />}
       <section hidden={atHome || knowledge?.active} className={`${styles.panel} ${styles.adjacencyPanel}`} data-testid="adjacency-card">
         <RelationsList dataset={dataset} graph={graph} selection={selection} onEntity={selectEntity} onClaim={id => { selectClaim(id); moveToPane("detail"); }} onExpand={(id, more) => void expand(id, more)} />
         {submissionError&&<p role="alert" className={styles.error}>{submissionError}</p>}

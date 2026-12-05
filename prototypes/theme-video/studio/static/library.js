@@ -603,6 +603,125 @@ function themeStageChecks(group, stages) {
   return controls;
 }
 
+async function openThemeOgp(theme) {
+  const dialog = node("dialog", null, "theme-ogp-dialog");
+  const title = node("h2", theme.title);
+  title.id = "theme-ogp-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const controls = node("div", null, "theme-ogp-controls");
+  const environment = node("select");
+  environment.setAttribute("aria-label", "反映先");
+  const language = node("select");
+  language.setAttribute("aria-label", "プレビュー言語");
+  language.append(option("ja", "日本語"), option("en", "English"));
+  const light = node("button", "ライト", "quiet small");
+  const dark = node("button", "ダーク", "quiet small");
+  const save = node("button", "保存して反映", "primary");
+  const refresh = node("button", "読み直す", "quiet small");
+  const close = node("button", "閉じる", "quiet small");
+  const status = node("p", "", "subtle");
+  status.setAttribute("role", "status");
+  const image = node("img");
+  image.width = 1200; image.height = 630;
+  image.alt = "実際のOGPプレビュー";
+  image.hidden = true;
+  const published = node("div", null, "theme-ogp-published");
+  const actions = node("div", null, "theme-ogp-controls");
+  actions.append(save, refresh, published, close);
+  controls.append(environment, language, node("span", "OGPの配色"), light, dark);
+  dialog.append(title, controls, status, image, actions);
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), {once: true});
+  close.onclick = () => dialog.close();
+  dialog.showModal();
+
+  let saved, selected, request, busy = false;
+  let previewSequence = 0;
+  const url = (extra = {}) => "/api/theme-ogp?" + new URLSearchParams({
+    environment: environment.value, themeId: theme.id, locale: language.value, ...extra,
+  });
+  function update(message) {
+    light.setAttribute("aria-pressed", String(selected === "light"));
+    dark.setAttribute("aria-pressed", String(selected === "dark"));
+    light.disabled = dark.disabled = busy || !saved;
+    save.disabled = busy || !saved || selected === saved.palette;
+    refresh.disabled = environment.disabled = language.disabled = busy;
+    status.textContent = message || (saved && selected !== saved.palette ? "未保存" : saved ? "保存済み" : "読み込み中");
+    published.replaceChildren(...(saved ? [externalLink(saved.publicImage, "公開OGPを開く")] : []));
+  }
+  function preview() {
+    if (!saved) return;
+    const sequence = ++previewSequence;
+    image.hidden = true;
+    image.onload = () => { if (sequence === previewSequence) image.hidden = false; };
+    image.onerror = () => { if (sequence === previewSequence) update("OGPプレビューを表示できません。"); };
+    image.src = url({revision: saved.revision, preview: selected});
+  }
+  async function read() {
+    busy = true; saved = undefined; request = undefined; image.hidden = true;
+    previewSequence += 1;
+    image.removeAttribute("src");
+    update();
+    let message;
+    try {
+      saved = await api(url());
+      selected = saved.palette;
+      preview();
+    } catch (error) {
+      message = error.message;
+    } finally {
+      busy = false;
+      update(message);
+    }
+  }
+  function select(palette) {
+    if (selected === palette) return;
+    selected = palette;
+    request = undefined;
+    update();
+    preview();
+  }
+  light.onclick = () => select("light");
+  dark.onclick = () => select("dark");
+  environment.onchange = language.onchange = refresh.onclick = read;
+  save.onclick = async () => {
+    if (!saved || selected === saved.palette || busy) return;
+    request ??= {environment: environment.value, themeId: theme.id, expectedGeneration: saved.generation,
+      palette: selected, requestId: crypto.randomUUID()};
+    busy = true;
+    update("保存中");
+    let message;
+    try {
+      await api("/api/theme-ogp", request);
+      const current = await api(url());
+      saved = current;
+      selected = current.palette;
+      message = current.palette === request.palette ? "保存済み・公開OGPを確認できます。" : "最新の保存済み設定を表示しています。";
+      request = undefined;
+      preview();
+    } catch (error) {
+      message = error.message;
+    } finally {
+      busy = false;
+      update(message);
+    }
+  };
+
+  busy = true;
+  update();
+  try {
+    const {environments} = await api("/api/placement/settings");
+    const available = environments.filter(item => item.configured);
+    if (!available.length) throw new Error("制作室の掲載先接続を確認してください。");
+    environment.append(...available.map(item => option(item.id, item.id === "production" ? "正式" : "β")));
+    environment.value = available.some(item => item.id === "production") ? "production" : available[0].id;
+    await read();
+  } catch (error) {
+    busy = false;
+    update(error.message);
+  }
+}
+
 function drawThemeVideoList() {
   const results = $("theme-video-groups");
   const q = themeText($("theme-video-query").value.trim());
@@ -662,7 +781,16 @@ function drawThemeVideoList() {
     }
     const posts = node("a", "X投稿", "text-link theme-video-posts");
     posts.href = "#x-posts/theme/" + encodeURIComponent(group.id);
-    header.append(heading, date, summary, posts, themeStageChecks(group, checks));
+    const sharing = node("div", null, "theme-video-posts");
+    sharing.append(posts);
+    if (group.current) {
+      const ogp = node("button", "OGP", "theme-video-ogp small");
+      ogp.type = "button";
+      ogp.setAttribute("aria-label", group.title + "のOGP");
+      ogp.onclick = () => openThemeOgp(group);
+      sharing.append(ogp);
+    }
+    header.append(heading, date, summary, sharing, themeStageChecks(group, checks));
     if (group.current) {
       const create = node("button", "＋ 新規制作", "quiet small");
       create.type = "button";

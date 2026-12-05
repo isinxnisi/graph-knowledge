@@ -1,5 +1,6 @@
 import {knowledgeCapability} from "./knowledge-deployment";
 import "server-only";
+import type {ThemeAnalyticsEntry} from "../domain/theme-share";
 import Explorer from "../../components/Explorer";
 import PublicDiscovery from "../../components/PublicDiscovery";
 import { datasetMode } from "../domain/dataset";
@@ -21,7 +22,7 @@ export async function discoveryMetadata(locale: PublicLocale, stateful: boolean,
     subject ? text.entityDescription(subject.entity.name, text.kinds[subject.entity.kind]) : text.description, !id || !!subject?.neighbors.claims.length,
     { locale, paired: true, ...(subject ? { image: `${path}/opengraph-image` } : {}) });
 }
-export async function ExplorationPage({ locale, id,initialKnowledgeTheme }: { locale: PublicLocale; id?: string;initialKnowledgeTheme?:import("../domain/knowledge-theme-reader").KnowledgeThemeRead }) {
+export async function ExplorationPage({ locale, id,initialKnowledgeTheme,analyticsEntry }: { locale: PublicLocale; id?: string;initialKnowledgeTheme?:import("../domain/knowledge-theme-reader").KnowledgeThemeRead; analyticsEntry?:ThemeAnalyticsEntry }) {
   if(id){const decoded=decodePublicEntityId(id);if(!decoded)notFound();id=decoded;}
   const knowledgeOperatorEnabled=process.env.THEME_WORKBENCH_ENABLED === "1";
   const knowledgeEnabled=(()=>{try{return (knowledgeOperatorEnabled||knowledgeCapability("public-read")) && process.env.KNOWLEDGE_WORKSPACE_ENABLED === "1";}catch{return false;}})();
@@ -35,5 +36,5 @@ export async function ExplorationPage({ locale, id,initialKnowledgeTheme }: { lo
     dataset === "public-kg" && knowledgeEnabled ? initialKnowledgeThemeHome() : undefined,
     publicationPolicy(),
   ]);
-  return <Explorer key={common?.id??"legacy"} initialKnowledgeEntityId={common?.id} initialKnowledgeTheme={initialKnowledgeTheme} knowledgeOperatorEnabled={knowledgeOperatorEnabled} knowledgeEnabled={knowledgeEnabled} dataset={dataset} initialRoot={common?undefined:id} services={services} publicOverview={overview} discoveryHome={home} initialThemes={initialThemes} />;
+  return <Explorer key={common?.id??"legacy"} initialKnowledgeEntityId={common?.id} initialKnowledgeTheme={initialKnowledgeTheme} knowledgeOperatorEnabled={knowledgeOperatorEnabled} knowledgeEnabled={knowledgeEnabled} dataset={dataset} initialRoot={common?undefined:id} services={services} analyticsEntry={analyticsEntry} publicOverview={overview} discoveryHome={home} initialThemes={initialThemes} />;
 }

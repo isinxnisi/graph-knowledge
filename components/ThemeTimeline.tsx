@@ -7,8 +7,8 @@ import type {
   ThemeTimelineConfig,
 } from "../lib/domain/theme-workbench";
 import { timelineRecordId, type TimelineDisplayRecord, type TimelineDisplayEntity } from "../lib/domain/timeline-display";
-import { buildTimelineGroups, type ThemeTimelineGroup } from "../lib/domain/theme-timeline";
-import { calendarMeaning, themeTimeLabel } from "../lib/domain/theme-time";
+import { buildTimelineGroups, orderTimelineRecords, type ThemeTimelineGroup } from "../lib/domain/theme-timeline";
+import { calendarMeaning, readingCalendarLabel, themeTimeLabel } from "../lib/domain/theme-time";
 import css from "./ThemeTimeline.module.css";
 import Image from "next/image";
 import CalendarTimelineGraph from "./CalendarTimelineGraph";
@@ -45,18 +45,6 @@ type CalendarTime = Extract<
   { kind: "calendar" }
 >;
 const colors = ["#376f9a", "#aa6b32", "#5b7e59", "#8b668f", "#537e84"];
-
-/** Keep source notation in the details, not in the reading date line. */
-function readingCalendarLabel(time: CalendarTime, locale: string) {
-  if (calendarMeaning(time) === "occurrence-window") {
-    const range = time.to && time.to !== time.from
-      ? `${time.from}${locale === "en" ? "–" : "〜"}${time.to}`
-      : time.from;
-    return locale === "en" ? `Sometime in ${range}`
-      : `${range}${/^\d{4}$/.test(time.from) && (!time.to || /^\d{4}$/.test(time.to)) ? "年" : ""}のどこか`;
-  }
-  return themeTimeLabel({ ...time, label: "", expression: undefined }, locale);
-}
 
 const meaningLabels = {
   point: "時点",
@@ -129,32 +117,6 @@ function timeText(record: TimelineDisplayRecord,locale:string="ja") {
   if (t.kind === "cycle")
     return `${t.from} → ${t.to} ${t.unit}${t.wrap ? tr("（折り返し）"," (wraps)") : ""}`;
   return t.from + (t.to ? ` → ${t.to}` : "");
-}
-
-function orderedRecords<R extends TimelineDisplayRecord>(group: Group<R>) {
-  if (group.kind === "calendar") {
-    return [...group.records].sort((a,b)=>calendarLayoutBounds(a.time?.kind==="calendar"?a.time.from:"")[0]-calendarLayoutBounds(b.time?.kind==="calendar"?b.time.from:"")[0]);
-  }
-  if (group.kind === "qualitative" && group.order?.length) {
-    const rank = (r: TimelineDisplayRecord) =>
-      r.time?.kind === "qualitative" ? group.order!.indexOf(r.time.from) : -1;
-    return [...group.records].sort((a, b) => {
-      const x = rank(a),
-        y = rank(b);
-      return (
-        (x < 0 ? Number.MAX_SAFE_INTEGER : x) -
-        (y < 0 ? Number.MAX_SAFE_INTEGER : y)
-      );
-    });
-  }
-  if (group.kind === "cycle") {
-    return [...group.records].sort(
-      (a, b) =>
-        (a.time?.kind === "cycle" ? a.time.from : 0) -
-        (b.time?.kind === "cycle" ? b.time.from : 0),
-    );
-  }
-  return group.records;
 }
 
 function Period({ record }: { record: TimelineDisplayRecord }) {
@@ -327,7 +289,7 @@ export default function ThemeTimeline<R extends TimelineDisplayRecord>({
   function renderGroup(group: Group<R>, ancestors: string[] = [], inline = false) {
     if (ancestors.includes(group.id)) return null;
     if(group.id.startsWith("fallback:")&&(group.kind==="cycle"||group.kind==="qualitative")){const t=group.records[0]?.displayTime;if(t&&t.kind!=="calendar")group={...group,label:t.axis};}
-    const rows = orderedRecords(group);
+    const rows = orderTimelineRecords(group);
     const subjectIds = [...new Set(rows.map((r) => r.subject).filter((id): id is string => id !== null))];
     const sharedSubject = reading&&ancestors.length>0&&group.kind!=="calendar"&&subjectIds.length===1&&(!activeTrace||activeTrace===subjectIds[0])&&rows.every(r=>r.subject===subjectIds[0]);
     const lanes = activeTrace

@@ -509,9 +509,23 @@ function xPostPreview(post,account){
   choices.append(...buttons.map(([,button])=>button));
   selectWidth("narrow");
   heading.append(choices);
+  if(typeof post.text==="string"&&post.text){
+    const copy=node("button","投稿文をコピー","quiet small");
+    copy.type="button";
+    copy.onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(post.text);
+        notify("保存済みの投稿文をコピーしました。");
+      }catch{notify("投稿文をコピーできませんでした。",true);}
+    };
+    heading.append(copy);
+  }
   const accountLabel=node("p","@"+account.username,"x-preview-account");
   const body=node("p",post.body,"x-preview-body");
   body.lang=post.language;
+  if(post.shareCode){
+    heading.append(node("span","配布コード "+post.shareCode,"subtle"));
+  }
   const surface=node("div",null,"x-preview-surface");
   surface.append(accountLabel,body);
   preview.append(heading,surface);

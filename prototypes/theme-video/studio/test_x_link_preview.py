@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from x_link_preview import NoRedirects, public_card_url, read_link_card
+from x_link_preview import NoRedirects, public_card_url, read_link_card, short_card_destination
 
 
 THEME = "https://plunode.net/en/t/theme%3Aexample?krev=28"
@@ -28,6 +28,20 @@ class XLinkPreviewTest(unittest.TestCase):
                         THEME + "&extra=1", "https://www.youtube.com/redirect?q=http://localhost/"):
                 self.assertEqual(read_link_card(url), {"status": "unsupported"})
             opener.assert_not_called()
+
+    @patch("x_link_preview.build_opener")
+    def test_short_link_follows_only_its_plunode_edition_redirect(self, opener):
+        short = "https://plunode.net/s/AbCdEf012_-3"
+        target = THEME + "&utm_source=x&utm_medium=social&utm_campaign=theme_share&utm_content=AbCdEf012_-3"
+        opener.return_value.open.side_effect = [
+            HTTPError(short, 302, "", {"Location": target}, None),
+            html_response('<meta property="og:title" content="短縮リンクの固定版">'),
+        ]
+        self.assertEqual(read_link_card(short)["title"], "短縮リンクの固定版")
+        self.assertEqual([c.args[0].full_url for c in opener.return_value.open.call_args_list], [short, target])
+        for unsafe in (target.replace("plunode.net", "graph-beta.isinxnisi.com"), target.replace("AbCdEf", "badTag"),
+                       target + "&private=1", target.replace("/en/t/", "/member/")):
+            self.assertIsNone(short_card_destination(public_card_url(short), unsafe))
 
     @patch("x_link_preview.build_opener")
     def test_uses_published_x_tags_and_falls_back_to_safe_ogp(self, opener):

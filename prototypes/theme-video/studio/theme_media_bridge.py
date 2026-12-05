@@ -49,29 +49,38 @@ class ThemePlacement:
         return {"environments": [{"id": env, "origin": origin, "configured": bool(self.token(env))}
                                  for env, origin in ORIGINS.items()]}
 
-    def call(self, env, *, query=None, command=None):
+    def call(self, env, *, query=None, command=None, ogp=False):
         token = self.token(env)
         if not token:
             raise ValueError("掲載先の接続設定が必要です。制作室の管理手順を確認してください。")
         import requests
 
-        saving = command is not None and command["action"] == "save"
+        saving = command is not None and (ogp or command["action"] == "save")
+        preview = ogp and query is not None and "preview" in query
+        url = ORIGINS[env] + ("/api/site-operations/theme-ogp" if ogp else API)
         unavailable = ("掲載先が応答できません。掲載設定を読み直して保存結果を確認してください。" if saving else
                        "掲載先の応答を確認できません。少し時間を置いて再試行してください。")
+        if ogp:
+            unavailable = ("保存結果を確認できません。再送するか、OGP設定を読み直してください。" if saving else
+                           "OGPの応答を確認できません。接続先と公開版を確認してください。")
         headers = {"Authorization": "Bearer " + token, "X-Plunode-Media-Environment": env,
-                   "Accept": "application/json"}
+                   "Accept": "image/png" if preview else "application/json"}
         try:
-            with requests.request("POST" if command is not None else "GET", ORIGINS[env] + API,
+            with requests.request("POST" if command is not None else "GET", url,
                                   headers=headers, params=query, json=command, timeout=(8, 25),
                                   allow_redirects=False, stream=True) as response:
                 code = response.status_code
                 if code in (401,403) or 300 <= code < 400:
                     raise ValueError("掲載先に接続できません。環境と掲載権限を確認してください。")
+                limit = 4_000_000 if preview else 2_000_000
                 body = bytearray()
                 for chunk in response.iter_content(chunk_size=65_536):
                     body.extend(chunk)
-                    if len(body) > 2_000_000:
+                    if len(body) > limit:
                         break
+                if preview and code == 200 and len(body) <= limit and body.startswith(b"\x89PNG\r\n\x1a\n"):
+                    if response.headers.get("Content-Type") == "image/png":
+                        return bytes(body)
         except (requests.RequestException, OSError) as exc:
             raise RuntimeError(unavailable) from exc
         try:

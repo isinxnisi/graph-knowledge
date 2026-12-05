@@ -1,4 +1,6 @@
-import { AD_TAGS, GA_MEASUREMENT_ID, PUBLIC_EVENTS, PUBLIC_ORIGIN } from "../domain/publication";
+import { AD_TAGS, GA_MEASUREMENT_ID, PUBLIC_EVENTS, PUBLIC_ORIGIN, publicThemePathPattern, publicExplorePathPattern } from "../domain/publication";
+
+import {themeShareCodePattern,themeShareTags} from "../domain/theme-share";
 
 const head = '<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plunode</title><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body>';
 export function adFrame(device: keyof typeof AD_TAGS) {
@@ -26,17 +28,23 @@ export function analyticsFrame() {
   gtag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
   gtag('js',new Date());
   const safe={page_location:'${PUBLIC_ORIGIN}/',page_referrer:'',page_title:'Plunode',allow_google_signals:false,allow_ad_personalization_signals:false};
-  gtag('config','${GA_MEASUREMENT_ID}',{...safe,send_page_view:false,cookie_domain:'none',cookie_flags:'SameSite=Lax;Secure',cookie_expires:15552000});
-  const names=${JSON.stringify(PUBLIC_EVENTS)};let viewed=false;
+  const themePath=${publicThemePathPattern},explorePath=${publicExplorePathPattern},code=${themeShareCodePattern};
+  const names=${JSON.stringify(PUBLIC_EVENTS)};let initialized=false;
   addEventListener('message',event=>{
     if(event.source!==parent||event.origin!=='${PUBLIC_ORIGIN}')return;
     const data=event.data;if(!data||data.type!=='plunode-metric')return;
-    if(data.event==='page_view'){
-      if(viewed)return;viewed=true;
-      const path=typeof data.path==='string'&&(/^(?:\\/en)?\\/explore\\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.path)||data.path==='/en')?data.path:'/';
+    if(data.event==='page_view'||data.event==='resume'){
+      if(initialized)return;initialized=true;
+      const theme=typeof data.path==='string'&&themePath.test(data.path);
+      const path=theme||(typeof data.path==='string'&&(explorePath.test(data.path)||data.path==='/en'))?data.path:'/';
       safe.page_location='${PUBLIC_ORIGIN}'+path;
-      gtag('set',safe);gtag('event','page_view',safe);
-    }else if(viewed&&names.includes(data.event))gtag('event',data.event,safe);
+      const campaign=theme&&typeof data.campaignCode==='string'&&code.test(data.campaignCode)?{
+        campaign_source:'${themeShareTags.utm_source}',campaign_medium:'${themeShareTags.utm_medium}',
+        campaign_name:'${themeShareTags.utm_campaign}',campaign_content:data.campaignCode
+      }:{};
+      gtag('config','${GA_MEASUREMENT_ID}',{...safe,...campaign,send_page_view:false,cookie_domain:'none',cookie_flags:'SameSite=Lax;Secure',cookie_expires:15552000});
+      if(data.event==='page_view')gtag('event','page_view',safe);
+    }else if(initialized&&names.includes(data.event))gtag('event',data.event,safe);
   });
   parent.postMessage({type:'plunode-analytics-ready'},'${PUBLIC_ORIGIN}');
   </script><script async src="https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"></script></body></html>`;

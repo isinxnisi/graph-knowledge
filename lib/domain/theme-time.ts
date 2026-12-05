@@ -45,3 +45,15 @@ export function themeTimeLabel(time: ThemeTime | null, locale: string = "ja"): s
   }
   return text + (time.kind==="calendar"&&time.expression?` · ${en?"Source notation: ":"原表記："}${time.expression}`:"") + (time.label ? ` · ${time.label}` : "");
 }
+
+/** Keep source notation in the details, not in the reading date line. */
+export function readingCalendarLabel(time: CalendarTime, locale: string) {
+  if (calendarMeaning(time) === "occurrence-window") {
+    const range = time.to && time.to !== time.from
+      ? `${time.from}${locale === "en" ? "–" : "〜"}${time.to}`
+      : time.from;
+    return locale === "en" ? `Sometime in ${range}`
+      : `${range}${/^\d{4}$/.test(time.from) && (!time.to || /^\d{4}$/.test(time.to)) ? "年" : ""}のどこか`;
+  }
+  return themeTimeLabel({ ...time, label: "", expression: undefined }, locale);
+}

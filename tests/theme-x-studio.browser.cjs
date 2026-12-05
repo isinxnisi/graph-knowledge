@@ -32,7 +32,8 @@ accepted = {**post, "id":"dcbbb5a3-3f32-4341-990f-caa43e79dbdc","title":"Buffer�
             "state":"accepted","provider":"buffer","buffer_id":"mock-post-a","buffer_status":"sending","buffer_actions":[],
             "text":"Bufferへ渡した投稿"}
 drafts = [{**post, "id":"fc330732-a074-4eed-99c2-b03ba4cdaa73", "state":"draft",
-           "scheduled_at":None, "body":"保存してある最初の案。"}]
+           "scheduled_at":None, "body":"保存してある最初の案。",
+           "link":"https://plunode.net/s/AbCdEf012_-3", "shareCode":"AbCdEf012_-3"}]
 published = [{**post, "id":"29da321c-f4aa-4195-a61a-5e872ab8919e", "state":"posted", "posted_at":when,
              "theme_id":"theme:completed", "title":"投稿を完了したテーマ", "body":"公開済みの案。"}]
 videos = [
@@ -130,10 +131,14 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     ]);
     browser=await chromium.launch({headless:true,...(process.env.PLUNODE_STUDIO_BROWSER?{channel:process.env.PLUNODE_STUDIO_BROWSER}:{})});
     const page=await browser.newPage({viewport:{width:1440,height:960}});
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,"clipboard",{value:{async writeText(text){window.copiedXText=text;}}});
+    });
     await page.route("**/api/models",route=>route.fulfill({json:{items:[],authorItems:[]}}));
     await page.route("**/api/cases",route=>route.fulfill({json:{items:[]}}));
     await page.route("**/api/x-link-preview?**",async route=>{
-      assert.equal(new URL(route.request().url()).searchParams.get("url"),"https://plunode.net/t/theme%3Asample?krev=7");
+      assert(["https://plunode.net/t/theme%3Asample?krev=7","https://plunode.net/s/AbCdEf012_-3"].includes(
+        new URL(route.request().url()).searchParams.get("url")));
       await route.fulfill({json:{status:"ready",title:"公開版のOGPタイトル",image:"https://plunode.net/test-preview.png",layout:"wide"}});
     });
     await page.route("https://plunode.net/test-preview.png",route=>route.fulfill({
@@ -146,6 +151,9 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const original=page.locator("#x-post-fc330732-a074-4eed-99c2-b03ba4cdaa73");
     await original.locator(".x-preview").waitFor();
     assert.equal(await original.evaluate(item=>item.tagName),"ARTICLE");
+    assert.equal(await original.locator(".x-link-card").getAttribute("href"),"https://plunode.net/s/AbCdEf012_-3");
+    await original.getByRole("button",{name:"投稿文をコピー",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.copiedXText),"保存してある最初の案。\n\nhttps://plunode.net/s/AbCdEf012_-3");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
     const visibleModel=page.getByLabel("生成モデル");
     assert.equal(await visibleModel.isVisible(),true);

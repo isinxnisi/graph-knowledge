@@ -29,15 +29,41 @@ describe("公開・計測・広告の境界", () => {
     context.window = context;
     vm.runInContext(analyticsFrame().match(/<script>([\s\S]*?)<\/script>/)![1], context);
     const dataLayer = context.dataLayer as IArguments[];
-    const config = dataLayer.find(args => args[0] === "config")!;
-    expect(config[1]).toBe(GA_MEASUREMENT_ID); expect(config[2].send_page_view).toBe(false);
     const send = (event: string, path = "/?s=SECRET&name=PRIVATE", source: object = parent, origin = "https://plunode.net") => messages[0]({ source, origin, data: { type: "plunode-metric", event, path, name: "PRIVATE", token: "SECRET" } });
     send("page_view", "/member", {}); send("page_view", "/", parent, "https://evil.example");
     send("page_view", "/en/explore/10000000-0000-4000-8000-000000000001"); send("page_view"); send("private_capsule"); send("search");
     const events = dataLayer.filter(args => args[0] === "event");
+    const config = dataLayer.find(args => args[0] === "config")!;
+    expect(config[1]).toBe(GA_MEASUREMENT_ID); expect(config[2].send_page_view).toBe(false);
+    expect(dataLayer.indexOf(config)).toBeLessThan(dataLayer.indexOf(events[0]));
     expect(events.map(args => args[1])).toEqual(["page_view", "search"]);
     expect(JSON.stringify(events)).not.toMatch(/SECRET|PRIVATE|private_capsule|\?s=/);
     expect(events[0][2]).toMatchObject({ page_location: "https://plunode.net/en/explore/10000000-0000-4000-8000-000000000001", page_referrer: "", page_title: "Plunode" });
+  });
+  it("認証済み公開テーマの配布コードだけをGA4のキャンペーン設定へ渡す",()=>{
+    for(const [path,campaignCode,expected,event] of [
+      ["/en/t/theme%3Aexample","AbCdEf012_-3",true,"page_view"],
+      ["/t/theme%3Aexample","missing",false,"page_view"],
+      ["/t/theme%3Aexample?private=1","AbCdEf012_-3",false,"page_view"],
+      ["/t/theme%3Aexample",undefined,false,"page_view"],
+      ["/t/reading-20261110%3Awebb%3Atheme",undefined,false,"page_view"],
+      ["/t/theme%3Aexample","AbCdEf012_-3",true,"resume"],
+    ] as const){
+      const parent={postMessage(){}};
+      const messages:Array<(event:unknown)=>void>=[];
+      const context=vm.createContext({parent,Date,addEventListener:(_:string,fn:(event:unknown)=>void)=>messages.push(fn)});
+      context.window=context;
+      vm.runInContext(analyticsFrame().match(/<script>([\s\S]*?)<\/script>/)![1],context);
+      const data={type:"plunode-metric",event,path,campaignCode,campaign_source:"forged"};
+      const message={source:parent,origin:"https://plunode.net",data};
+      messages[0](message); messages[0](message);
+      const layer=Array.from(context.dataLayer as IArguments[],item=>Array.from(item));
+      const configuration=layer.find(item=>item[0]==="config")![2];
+      if(expected)expect(configuration).toMatchObject({campaign_source:"x",campaign_medium:"social",campaign_name:"theme_share",campaign_content:campaignCode});
+      else expect(configuration).not.toHaveProperty("campaign_source");
+      expect(configuration.page_location).toBe("https://plunode.net"+(path.includes("?")?"/":path));
+      expect(layer.filter(item=>item[0]==="event"&&item[1]==="page_view")).toHaveLength(event==="resume"?0:1);
+    }
   });
   it("広告タグは分離文書へ一つだけ。sandboxとno-referrer・noindexを維持", () => {
     expect(adFrame("mobile")).toContain("93ba1c5c8d797794cf1c721bce01ff42");

@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {z} from "zod";
+import {themePath} from "../domain/theme-share";
 import {knowledgeIdSchema, knowledgeRevisionSchema} from "../domain/knowledge-ids";
 
 // twitter-text ships a CommonJS-compatible ESM default without declarations.
@@ -97,8 +98,7 @@ export function canonical(value:unknown):string {
 }
 export function themeXLink(env:XEnvironment,item:Pick<Target,"themeId"|"themeRevision"|"language"|"videoId">,kind:"theme"|"video"){
   if(kind==="video")return "https://www.youtube.com/watch?v="+item.videoId;
-  const path=item.language==="en"?"/en/t/":"/t/";
-  const url=new URL(X_ORIGINS[env]+path+encodeURIComponent(item.themeId));
+  const url=new URL(themePath(item.themeId,item.language),X_ORIGINS[env]);
   url.searchParams.set("krev",String(item.themeRevision));
   return url.toString();
 }

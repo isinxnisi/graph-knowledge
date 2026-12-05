@@ -222,6 +222,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/publication/status":
                 return self.respond(200, {"youtube": self.server.youtube.summary()["items"],
                                           "placements": self.server.placements.summary()})
+            if path == "/api/theme-ogp":
+                env = query.pop("environment", [""])[0]
+                result = self.server.placements.call(env, query={key: values[0] for key, values in query.items()}, ogp=True)
+                return self.respond(200, result, "image/png") if isinstance(result, bytes) else self.respond(200, result)
             if path == "/api/placement/settings":
                 return self.respond(200, self.server.placements.settings())
             if path == "/api/placement/videos":
@@ -313,6 +317,8 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/library", path)
             if match:
                 return self.respond(200, ledger.update_case_library(match[1], data))
+            if path == "/api/theme-ogp":
+                return self.respond(200, self.server.placements.call(data.pop("environment", ""), command=data, ogp=True))
             if path == "/api/x-posts":
                 return self.respond(200, self.server.x_posting.action(data.pop("environment", ""), data))
             if path == "/api/youtube/settings":

@@ -40,7 +40,9 @@ function error(e:unknown){
   return json({error:"X投稿の状態を取得できません。サーバーの接続・移行状態を確認してください。",code:"UNAVAILABLE"},503);
 }
 function status(row:Post){
-  return {...row,...compose(row.body,row.link),xUrl:row.published_url??(row.x_id?"https://x.com/i/web/status/"+row.x_id:null)};
+  const candidate=new URL(row.link);
+  const shareCode=candidate.origin===X_ORIGINS[row.environment]&&/^\/s\/[A-Za-z0-9_-]{12}$/.test(candidate.pathname)?candidate.pathname.slice(3):null;
+  return {...row,...compose(row.body,row.link),shareCode,themeUrl:shareCode?themeXLink(row.environment,{themeId:row.theme_id,themeRevision:row.theme_revision,language:row.language,videoId:row.video_id},"theme"):null,xUrl:row.published_url??(row.x_id?"https://x.com/i/web/status/"+row.x_id:null)};
 }
 export async function operateThemeX(request:Request){
   try{

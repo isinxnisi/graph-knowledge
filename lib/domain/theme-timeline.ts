@@ -1,3 +1,4 @@
+import { calendarLayoutBounds } from "./calendar-graph";
 import type {
   ThemeRecord,
   ThemeTime,
@@ -204,4 +205,30 @@ export function subsetThemeTimeline(
       .filter((i) => axisIds.has(i.axisId) && included.has(i.parentRecordId))
       .map((i) => ({ ...i })),
   };
+}
+
+export function orderTimelineRecords<R extends TimedRecord>(group: ThemeTimelineGroup<R>) {
+  if (group.kind === "calendar") {
+    return [...group.records].sort((a,b)=>calendarLayoutBounds(a.time?.kind==="calendar"?a.time.from:"")[0]-calendarLayoutBounds(b.time?.kind==="calendar"?b.time.from:"")[0]);
+  }
+  if (group.kind === "qualitative" && group.order?.length) {
+    const rank = (r: TimedRecord) =>
+      r.time?.kind === "qualitative" ? group.order!.indexOf(r.time.from) : -1;
+    return [...group.records].sort((a, b) => {
+      const x = rank(a),
+        y = rank(b);
+      return (
+        (x < 0 ? Number.MAX_SAFE_INTEGER : x) -
+        (y < 0 ? Number.MAX_SAFE_INTEGER : y)
+      );
+    });
+  }
+  if (group.kind === "cycle") {
+    return [...group.records].sort(
+      (a, b) =>
+        (a.time?.kind === "cycle" ? a.time.from : 0) -
+        (b.time?.kind === "cycle" ? b.time.from : 0),
+    );
+  }
+  return group.records;
 }
