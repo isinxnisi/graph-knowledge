@@ -171,13 +171,22 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await page.evaluate(()=>window.copiedXText),"保存してある最初の案。\n\nhttps://plunode.net/s/AbCdEf012_-3");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
 
-    const completedMark=page.getByRole("checkbox",{name:"「隔離試験の固定版」の完了"});
+    const completedMark=page.getByRole("checkbox",{name:"「隔離試験の固定版」の下書き完了"});
     await completedMark.check();
     const archive=page.locator(".x-completed-themes");
     const archiveHeading=archive.locator(":scope > summary");
-    await archiveHeading.getByText("完了済み 1件",{exact:true}).waitFor();
+    await archiveHeading.getByText("完了済みの下書き 1テーマ",{exact:true}).waitFor();
     assert.equal(await archive.evaluate(item=>item.open),false);
     assert.equal(await original.locator(".x-preview").isVisible(),false);
+    await page.getByRole("button",{name:"テーマ一覧",exact:true}).click();
+    await page.locator(".x-theme-list").getByRole("link",{name:"隔離試験の固定版",exact:true}).waitFor();
+    assert.equal(await completedMark.count(),0);
+    assert.equal(await archive.count(),0);
+    await page.getByRole("button",{name:"採用済み",exact:true}).click();
+    await page.getByText("日時未定の採用案はありません。",{exact:true}).waitFor();
+    assert.equal(await archive.count(),0);
+    await page.getByRole("button",{name:"下書き",exact:true}).click();
+    await archiveHeading.waitFor();
     await page.reload();
     await archiveHeading.waitFor();
     await archiveHeading.click();

@@ -104,7 +104,7 @@ function xThemeLink(id,label){
   link.href="#x-posts/theme/"+encodeURIComponent(id);
   return link;
 }
-function xThemeRows(remote,completed){
+function xThemeRows(remote){
   const account=remote.account;
   const languages=account.buffer_language?[account.buffer_language]:account.settings.languages;
   const rows=new Map();
@@ -120,9 +120,6 @@ function xThemeRows(remote,completed){
     if(row)row.title=post.title||row.title;
     else rows.set(post.theme_id,{id:post.theme_id,title:post.title||post.theme_id,video:false});
   }
-  for(const [id,title] of Object.entries(completed??{})){
-    if(!rows.has(id))rows.set(id,{id,title,video:false});
-  }
   const counts=new Map(remote.inventory.map(row=>[row.theme_id,row.count]));
   const excluded=new Set(remote.excluded);
   return [...rows.values()].map(row=>({...row,excluded:excluded.has(row.id),count:counts.get(row.id)??0}))
@@ -134,8 +131,8 @@ function xThemeCompletion(themeId,title,completed,version){
   const input=node("input");
   input.type="checkbox";
   input.checked=completed;
-  input.setAttribute("aria-label","「"+title+"」の完了");
-  label.append(input,node("span","完了"));
+  input.setAttribute("aria-label","「"+title+"」の下書き完了");
+  label.append(input,node("span","下書き完了"));
   input.onchange=async()=>{
     if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
     input.disabled=true;
@@ -153,41 +150,32 @@ function xThemeCompletion(themeId,title,completed,version){
 }
 function xCompletedSection(content,opened){
   const section=node("details",null,"x-completed-themes");
-  section.id="x-completed-themes-"+xDesk.environment+"-"+xDesk.accountId+"-"+xDesk.tab;
+  section.id="x-completed-themes-"+xDesk.environment+"-"+xDesk.accountId+(xDesk.themeId?"-focus":"");
   section.open=opened.has(section.id);
-  section.append(node("summary",null,"x-group-heading"),content);
+  section.append(node("summary","完了済みの下書き "+content.childElementCount+"テーマ","x-group-heading"),content);
   return section;
 }
-function xThemeList(rows,completed,opened,version){
+function xThemeList(rows){
   const section=node("section",null,"x-list x-theme-catalog");
   const toolbar=node("div",null,"x-toolbar");
   const search=xField(toolbar,"テーマ名で絞り込み","","search");
   search.value=xThemeSearch;
   const table=node("ul",null,"x-theme-list");
-  const finished=node("ul",null,"x-theme-list");
-  const archive=xCompletedSection(finished,opened);
   const empty=node("p",null,"subtle");
   const result=node("span",null,"subtle");
   result.setAttribute("aria-live","polite");
   toolbar.append(result,node("span","案・履歴","subtle x-count-heading"));
-  section.append(toolbar,table,archive,empty);
+  section.append(toolbar,table,empty);
   const render=()=>{
     const keyword=xThemeSearch.trim().toLocaleLowerCase("ja");
     const found=rows.filter(row=>row.title.toLocaleLowerCase("ja").includes(keyword));
-    const active=[], done=[];
-    for(const row of found){
+    table.replaceChildren(...found.map(row=>{
       const item=node("li",null,"x-theme-line");
       item.append(xThemeLink(row.id,row.title),node("span",row.excluded?"対象外":row.video?"":"履歴のみ","subtle"),
         node("span",row.count?row.count+"件":"0件","x-theme-count"));
       item.lastChild.title="投稿案・履歴の件数";
-      const checked=Boolean(completed?.[row.id]);
-      if(completed)item.append(xThemeCompletion(row.id,row.title,checked,version));
-      (checked?done:active).push(item);
-    }
-    table.replaceChildren(...active);
-    finished.replaceChildren(...done);
-    archive.hidden=!done.length;
-    archive.firstElementChild.textContent="完了済み "+done.length+"件";
+      return item;
+    }));
     result.textContent=found.length+"テーマ";
     empty.hidden=found.length>0;
     empty.textContent=rows.length?"該当するテーマはありません。":xPublishedVideos?
@@ -325,8 +313,8 @@ function renderXDesk(data,version){
   generate.append(form);
 
   const canGenerate=account.buffer_ready&&Boolean(selectedModel)&&!running;
-  const completed=data.local.completedThemes?(data.local.completedThemes[account.id]??{}):null;
-  const rows=xThemeRows(remote,completed);
+  const completed=xDesk.tab==="draft"&&data.local.completedThemes?(data.local.completedThemes[account.id]??{}):null;
+  const rows=xThemeRows(remote);
   const excluded=remote.excluded.includes(xDesk.themeId);
   const actions=node("div",null,"x-toolbar x-creation");
   const addProposal=(themeId,label="別案を追加")=>{
@@ -370,7 +358,6 @@ function renderXDesk(data,version){
     const all=node("a","テーマ一覧","text-link"); all.href="#x-posts/themes";
     const theme=rows.find(row=>row.id===xDesk.themeId);
     heading.append(all,node("h3",theme?.title||"選択中のテーマ"));
-    if(completed&&theme)heading.append(xThemeCompletion(theme.id,theme.title,Boolean(completed[theme.id]),version));
     desk.append(heading);
   }
   desk.append(actions);
@@ -388,25 +375,27 @@ function renderXDesk(data,version){
   }
   toolbar.append(nav);
   desk.append(toolbar);
-  if(xDesk.tab==="themes")desk.append(xThemeList(rows,completed,opened,version));
+  if(xDesk.tab==="themes")desk.append(xThemeList(rows));
   else{
     const list=node("section",null,"x-list");
     toolbar.append(xPreviewThemeControls(list));
+    if(completed&&remote.posts.length){
+      list.append(node("p","投稿する案は「採用」して「採用済み」で日時を指定。確認を終えたテーマは「下書き完了」で片づけます。","subtle x-draft-guide"));
+    }
     if(!remote.posts.length)list.append(node("p",xDesk.tab==="draft"?"下書きはありません。":
       xDesk.tab==="adopted"?"日時未定の採用案はありません。":xDesk.tab==="planned"?"表示する予約はありません。":
       "該当する投稿はありません。","subtle x-empty"));
     if(["draft","adopted","posted"].includes(xDesk.tab)){
       const packing=xDesk.tab!=="posted"&&!xDesk.themeId;
-      const groups=xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposal,packing?completed:null);
-      if(packing){
-        const active=node("div",null,"x-draft-list"), finished=node("div",null,"x-draft-list");
+      const groups=xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposal,completed);
+      if(packing||completed){
+        const active=node("div",null,packing?"x-draft-list":null);
+        const finished=node("div",null,packing?"x-draft-list":null);
         for(const group of groups)(group.dataset.done==="true"?finished:active).append(group);
         if(active.childElementCount)list.append(active);
-        else if(finished.childElementCount)list.append(node("p","作業中のテーマはありません。","subtle x-empty"));
         if(finished.childElementCount){
-          const archive=xCompletedSection(finished,opened);
-          archive.firstElementChild.textContent="完了済み "+finished.childElementCount+"件";
-          list.append(archive);
+          if(!active.childElementCount)list.append(node("p","作業中の下書きはありません。","subtle x-empty"));
+          list.append(xCompletedSection(finished,opened));
         }
       }else list.append(...groups);
     }else for(const post of remote.posts)list.append(xPostRow(post,remote,version,canGenerate,opened));
@@ -607,7 +596,7 @@ function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposa
     const posted=xDesk.tab==="posted";
     const done=Boolean(completed?.[id]);
     const group=node("details",null,posted?"x-completed-group":"x-draft-group");
-    group.id="x-group-"+xDesk.tab+"-"+id+(xDesk.themeId?"-focus":done?"-done":"");
+    group.id="x-group-"+xDesk.tab+"-"+id+(xDesk.themeId?"-focus":"")+(done?"-done":"");
     group.open=posted||done?opened.has(group.id):!closedDrafts.has(group.id);
     const label=node("summary",null,"x-group-heading");
     label.append(node("strong",xDesk.themeId?xTabs.find(([tab])=>tab===xDesk.tab)[1]:posts[0].title),
@@ -621,7 +610,7 @@ function xGroupedPosts(remote,version,canGenerate,opened,closedDrafts,addProposa
     const grid=node("div",null,posts.length>1?"x-post-grid x-post-variants":"x-post-grid");
     grid.append(...posts.map(post=>xPostRow(post,remote,version,canGenerate,opened)));
     group.append(grid);
-    if(posted||xDesk.themeId)return group;
+    if(posted||(xDesk.themeId&&!completed))return group;
     const tile=node("div",null,"x-theme-tile");
     tile.dataset.multiple=String(posts.length>1);
     tile.style.setProperty("--x-theme-columns",String(Math.min(posts.length,5)));
