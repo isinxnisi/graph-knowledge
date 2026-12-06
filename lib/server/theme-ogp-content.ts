@@ -28,7 +28,9 @@ export function themeOgpContent(read:KnowledgeThemeRead,locale:ThemeLocale){
     const editorial=readingRecordEditorial(presentation,timelineRecordId(record),record.revision);
     return [{date:readingCalendarLabel(time,locale),title:editorial?.shortTitle||record.assertion}];
   }):[];
-  return {title:text("title"),intro:presentation?.hook||text("description"),image:presentation?.image,events};
+  const description=text("description");
+  const needsEnglishLead=locale==="en"&&theme.content.textLanguages?.description?.tag!=="en"&&description===theme.content.description;
+  return {title:text("title"),intro:presentation?.hook||(needsEnglishLead?presentation?.lead:"")||description,image:presentation?.image,events};
 }
 export type ThemeOgpContent=ReturnType<typeof themeOgpContent>;
 

@@ -112,7 +112,7 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
   let sendError:"lost"|"graphql"|"rejected"|"rate"|null=null,metricsMode:"zero"|"empty"|"permission"="zero";
   let deleteLost=false;
   let verifierState:"public"|"ineligible"|"unknown"="public",allowTheme=true;
-  let inCheck:(()=>Promise<void>)|null=null;
+  let inCheck:(()=>Promise<void>)|null=null,englishDescriptionAvailable=true;
   const legacy=cmd(31);
   const legacyReceipt={ok:true,postId:randomUUID(),state:"scheduled",scheduledAt:null};
   const directUnknown=randomUUID(),directPosted=randomUUID(),directSending=randomUUID();
@@ -191,7 +191,12 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     if(target.themeId===variantTheme){
       return {...published(variants[0]),records:variants.flatMap(item=>published(item).records)} as never;
     }
-    return published(proposal(Number(target.themeId.split("-").at(-1)))) as never;
+    const read=published(proposal(Number(target.themeId.split("-").at(-1))));
+    if(target.language==="ja")return read as never;
+    const languageTag={tag:englishDescriptionAvailable?"en":"ja"};
+    return {...read,theme:{...read.theme,content:{
+      title:"A published title",description:"A theme introduction",textLanguages:{title:{tag:"en"},description:languageTag},
+    }},snapshot:{records:[]}} as never;
   }};
   const store=new ThemeXStore(pool,env,verifier),worker=new ThemeXWorker(pool,env,api,verifier);
   const stage=Array(41).fill(false);stage[0]=true;stage[1]=true;
@@ -415,6 +420,12 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     await mutate({action:"pause",accountId:other,paused:false});
     await setDue(enPost.postId);
     const before=writes;
+    englishDescriptionAvailable=false;
+    await enWorker.sendOnce();
+    expect(await state(enPost.postId)).toMatchObject({state:"blocked",reason:"THEME_LINK_UNPUBLISHED",buffer_id:null});
+    expect(writes).toBe(before);
+    englishDescriptionAvailable=true;
+    await setDue(enPost.postId);
     await Promise.all([jpWorker.sendOnce(),enWorker.sendOnce()]);
     expect(writes).toBe(before+2);
     for(const [id,destination] of [[jpPost.postId,config],[enPost.postId,english]] as const){

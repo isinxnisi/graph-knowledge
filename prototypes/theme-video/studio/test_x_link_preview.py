@@ -44,6 +44,13 @@ class XLinkPreviewTest(unittest.TestCase):
             self.assertIsNone(short_card_destination(public_card_url(short), unsafe))
 
     @patch("x_link_preview.build_opener")
+    def test_missing_destination_is_distinct_from_a_missing_card(self, opener):
+        short = "https://plunode.net/s/AbCdEf012_-3"
+        for url in (short, THEME):
+            opener.return_value.open.side_effect = HTTPError(url, 404, "", {}, None)
+            self.assertEqual(read_link_card(url), {"status": "not_found"})
+
+    @patch("x_link_preview.build_opener")
     def test_uses_published_x_tags_and_falls_back_to_safe_ogp(self, opener):
         opener.return_value.open.return_value = html_response("""
             <meta property="og:title" content="OGP">

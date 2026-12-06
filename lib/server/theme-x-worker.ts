@@ -1,10 +1,11 @@
 import {randomUUID} from "node:crypto";
 import type {Pool} from "pg";
 import {postgresTransaction} from "./postgres-transaction";
-import {DAY,JST,POST_GRACE_MS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
+import {DAY,JST,POST_GRACE_MS,X_ORIGINS,XProblem,hash,requireText,type XEnvironment} from "./theme-x-contract";
 import {BufferError,ThemeBufferAPI,postUrl,readTarget,verifiedTarget,type BufferPost,type BufferTarget} from "./theme-x-api";
 import {getPost,lockGlobalSend,lockedAccount,excluded,latestAttempt,postTarget,type Post,type Attempt} from "./theme-x-store";
 import {verifyEvidence,verifyTarget,type ThemeXVerifier} from "./theme-x-publication";
+import {hasThemeLocale} from "../domain/theme-locale";
 
 const recoveryWait=[2,10,45,180].map(minutes=>minutes*60_000);
 const pollWait=[2,10,30,120,360].map(minutes=>minutes*60_000);
@@ -103,6 +104,8 @@ export class ThemeXWorker {
     let attempt:{id:string;text:string}|null;
     try{
       const read=await verifyTarget(this.verifier,postTarget(post),true);
+      if(post.language!=="ja"&&new URL(post.link).origin===X_ORIGINS[this.env]&&!hasThemeLocale(read,post.language))
+        throw new XProblem(409,"THEME_LINK_UNPUBLISHED","リンク先の固定版が投稿と同じ言語で公開されていません。");
       verifyEvidence(read,post.evidence);
       const actual=await this.api.channel();
       if(actual.accountId!==target.account_id)throw new BufferError("BUFFER_DESTINATION",409,true);

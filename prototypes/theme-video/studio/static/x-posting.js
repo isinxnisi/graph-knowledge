@@ -19,6 +19,7 @@ const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前�
   saved:"VPSで受領済み",failed:"生成・配送の要確認"};
 const xReasons = {
   VIDEO_UNKNOWN:"YouTubeの照合設定・接続を確認",VIDEO_INELIGIBLE:"YouTubeで処理済みの公開動画か確認",
+  THEME_LINK_UNPUBLISHED:"リンク先の固定版が投稿と同じ言語で公開されていません",
   THEME_UNKNOWN:"公開テーマの読み取り接続を確認",THEME_UNPUBLISHED:"正式テーマと固定版の公開状態を確認",
   EVIDENCE:"根拠を見直して再生成",DESTINATION_LANGUAGE:"投稿先と同じ言語の公開動画から生成",BUFFER_CONFIG:"VPSでBufferの投稿先を確認",
   BUFFER_ACCESS:"Buffer個人APIキー・権限を確認",BUFFER_DESTINATION:"設定した組織・チャンネル・Xアカウントを確認",
@@ -238,7 +239,7 @@ function renderXDesk(data,version){
     const selected=legacy.some(item=>item.id===account?.id)?account.id:"";
     publishSelect(top,destinations.length?"履歴のアカウント":"Xアカウント","account",choices,selected).onchange=switchAccount;
   }
-  top.append(publishingButton("更新",()=>{xPublishedVideos=null; return refreshXDesk(version);}));
+  top.append(publishingButton("更新",()=>{xPublishedVideos=null; xLinkCards.clear(); return refreshXDesk(version);}));
   desk.append(top);
 
   const setup=node("details",null,"x-options");
@@ -539,7 +540,8 @@ async function xShowLinkCard(card){
   if(!card.isConnected)return;
   const host=new URL(link).hostname;
   if(metadata.status!=="ready"){
-    const status=metadata.status==="missing"?"カード情報なし":"カード情報を確認できません";
+    const status={not_found:"リンク先を開けません。公開状態を確認してください。",missing:"カード情報なし"}[metadata.status]
+      ||"カード情報を確認できません";
     card.append(node("small",status,"x-link-host"));
     return;
   }

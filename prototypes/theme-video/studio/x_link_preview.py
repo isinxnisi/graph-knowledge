@@ -113,6 +113,9 @@ def read_link_card(link):
             if response.headers.get_content_type() != "text/html":
                 return {"status": "missing"}
             html = response.read(256 * 1024).decode(response.headers.get_content_charset() or "utf-8", errors="replace")
+    except HTTPError as error:
+        error.close()
+        return {"status": "not_found" if error.code in (404, 410) else "unavailable"}
     except (OSError, URLError, LookupError):
         return {"status": "unavailable"}
     parser = CardMetadata()

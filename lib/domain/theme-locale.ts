@@ -4,7 +4,9 @@ import type {KnowledgeTextTarget} from './knowledge-translation';
 /** The existing publication threshold, shared by canonical pages and their resolver. */
 export function themeLocaleRequirements(value:Pick<KnowledgeThemeRead,'theme'|'snapshot'>,locale:string){
  const t=value.theme,timed=value.snapshot.records.filter(r=>r.content.times.length),bodies=timed.length?timed:value.snapshot.records;
- return [...(['title','description'] as const).filter(field=>field==='title'||!!t.content.description).map(field=>({target:{kind:'theme',id:t.id,revision:t.revision,field} as KnowledgeTextTarget,text:t.content[field],native:t.content.textLanguages?.[field]?.tag===locale})),...bodies.map(r=>({target:{kind:'record',id:r.id,revision:r.revision,field:'assertion'} as KnowledgeTextTarget,text:r.content.assertion,native:r.content.textLanguages?.assertion?.tag===locale}))];
+ // The page already uses the authored introduction from this edition in place of the catalogue description.
+ const hasReadingLead=t.content.reading?.some(reading=>reading.locale===locale&&!!reading.lead.trim());
+ return [...(['title','description'] as const).filter(field=>field==='title'||(!!t.content.description&&!hasReadingLead)).map(field=>({target:{kind:'theme',id:t.id,revision:t.revision,field} as KnowledgeTextTarget,text:t.content[field],native:t.content.textLanguages?.[field]?.tag===locale})),...bodies.map(r=>({target:{kind:'record',id:r.id,revision:r.revision,field:'assertion'} as KnowledgeTextTarget,text:r.content.assertion,native:r.content.textLanguages?.assertion?.tag===locale}))];
 }
 export function missingThemeLocaleRequirements(value:Pick<KnowledgeThemeRead,'theme'|'snapshot'|'displayTranslations'>,locale:string){
  return locale==='ja'?[]:themeLocaleRequirements(value,locale).filter(r=>!r.native&&knowledgeDisplayText(value.displayTranslations,r.target,locale,r.text)===r.text).map(r=>r.target);

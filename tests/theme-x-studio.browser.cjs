@@ -151,9 +151,11 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     });
     await page.route("**/api/models",route=>route.fulfill({json:{items:[],authorItems:[]}}));
     await page.route("**/api/cases",route=>route.fulfill({json:{items:[]}}));
+    let shortLinkPublished=false;
     await page.route("**/api/x-link-preview?**",async route=>{
-      assert(["https://plunode.net/t/theme%3Asample?krev=7","https://plunode.net/s/AbCdEf012_-3"].includes(
-        new URL(route.request().url()).searchParams.get("url")));
+      const url=new URL(route.request().url()).searchParams.get("url");
+      assert(["https://plunode.net/t/theme%3Asample?krev=7","https://plunode.net/s/AbCdEf012_-3"].includes(url));
+      if(!shortLinkPublished&&url.endsWith("/s/AbCdEf012_-3"))return route.fulfill({json:{status:"not_found"}});
       await route.fulfill({json:{status:"ready",title:"公開版のOGPタイトル",image:"https://plunode.net/test-preview.png",layout:"wide"}});
     });
     await page.route("https://plunode.net/test-preview.png",route=>route.fulfill({
@@ -167,6 +169,10 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await original.locator(".x-preview").waitFor();
     assert.equal(await original.evaluate(item=>item.tagName),"ARTICLE");
     assert.equal(await original.locator(".x-link-card").getAttribute("href"),"https://plunode.net/s/AbCdEf012_-3");
+    await original.getByText("リンク先を開けません。公開状態を確認してください。").waitFor();
+    shortLinkPublished=true;
+    await page.getByRole("button",{name:"更新",exact:true}).click();
+    await original.getByText("公開版のOGPタイトル").waitFor();
     await original.getByRole("button",{name:"投稿文をコピー",exact:true}).click();
     assert.equal(await page.evaluate(()=>window.copiedXText),"保存してある最初の案。\n\nhttps://plunode.net/s/AbCdEf012_-3");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);

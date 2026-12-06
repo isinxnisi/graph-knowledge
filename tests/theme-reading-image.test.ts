@@ -4,6 +4,7 @@ import sharp from "sharp";
 import input from "../data/theme-reading-webb.json";
 import {themeOgpContent,themeOgpEdition} from "../lib/server/theme-ogp-content";
 import {renderThemeOgp,themeReadingImage} from "../lib/server/theme-reading-image";
+import {hasThemeLocale} from "../lib/domain/theme-locale";
 import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
 
 const mocks=vi.hoisted(()=>({read:vi.fn(),asset:vi.fn(),setting:vi.fn()}));
@@ -37,6 +38,24 @@ it("固定版の実画像を1200×630 PNGに描画し、旧配色URLを維持す
   mocks.read.mockRejectedValue({status:410});
   expect((await themeReadingImage(input.id,"ja",version)).status).toBe(404);
 },25_000);
+
+it("同じ固定版の英語導入文で英語カードを出し、題名と年表の言語条件は維持する",()=>{
+  const read=structuredClone(basic);
+  const lead="The observatory was designed to unfold in space.";
+  read.theme.content.reading=[{locale:"en",lead,records:[]}];
+  expect(hasThemeLocale(read,"en")).toBe(false);
+  read.displayTranslations=[{target:{kind:"theme",id:input.id,revision:1,field:"title"},
+    originalText:input.title,text:"How Webb Unfolded in Space",language:"en"}] as KnowledgeThemeRead["displayTranslations"];
+  expect(hasThemeLocale(read,"en")).toBe(true);
+  expect(themeOgpContent(read,"en")).toMatchObject({title:"How Webb Unfolded in Space",intro:lead});
+  read.snapshot.records.push({id:"record:fixture",revision:1,content:{
+    assertion:"2021年に打ち上げた。",times:[{id:"date",time:{kind:"calendar",from:"2021-12-25"}}],
+  }} as KnowledgeThemeRead["snapshot"]["records"][number]);
+  expect(hasThemeLocale(read,"en")).toBe(false);
+  read.snapshot.records=[];
+  read.theme.content.reading=[{locale:"ja",lead:"日本語の導入文",records:[]}];
+  expect(hasThemeLocale(read,"en")).toBe(false);
+});
 
 it("DBのWebP、長い日英、取得失敗、年表0件または1件を描画できる",async()=>{
   const image=themeOgpContent(basic,"ja").image!;
