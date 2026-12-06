@@ -42,7 +42,7 @@ it("固定版の実画像を1200×630 PNGに描画し、旧配色URLを維持す
 it("同じ固定版の英語導入文で英語カードを出し、題名と年表の言語条件は維持する",()=>{
   const read=structuredClone(basic);
   const lead="The observatory was designed to unfold in space.";
-  read.theme.content.reading=[{locale:"en",lead,records:[]}];
+  read.theme.content.reading=[{locale:"en",hook:"",lead,entityNotes:[],records:[]}];
   expect(hasThemeLocale(read,"en")).toBe(false);
   read.displayTranslations=[{target:{kind:"theme",id:input.id,revision:1,field:"title"},
     originalText:input.title,text:"How Webb Unfolded in Space",language:"en"}] as KnowledgeThemeRead["displayTranslations"];
@@ -53,7 +53,7 @@ it("同じ固定版の英語導入文で英語カードを出し、題名と年�
   }} as KnowledgeThemeRead["snapshot"]["records"][number]);
   expect(hasThemeLocale(read,"en")).toBe(false);
   read.snapshot.records=[];
-  read.theme.content.reading=[{locale:"ja",lead:"日本語の導入文",records:[]}];
+  read.theme.content.reading=[{locale:"ja",hook:"",lead:"日本語の導入文",entityNotes:[],records:[]}];
   expect(hasThemeLocale(read,"en")).toBe(false);
 });
 
