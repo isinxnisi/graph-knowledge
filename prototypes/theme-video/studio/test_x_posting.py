@@ -283,6 +283,21 @@ class XStudioTest(unittest.TestCase):
         return {"accountId": english_account, "themeId": THEME, "language": "en", "operationId": str(uuid.uuid4()),
                 "sourceJapanese": {"accountId": ACCOUNT, "postId": original["id"], "version": 3, "tab": "adopted"}}, original
 
+    def test_theme_completion_persists_per_environment_and_posting_account_without_vps_updates(self):
+        english = "1869472122270123457"
+        request = {"action": "complete-theme", "accountId": ACCOUNT, "themeId": THEME, "title": "固定版", "completed": True}
+        with patch.object(self.service, "bridge", side_effect=AssertionError("Completion is local")):
+            self.assertTrue(self.service.action(ENV, request)["completed"])
+            self.assertTrue(self.service.action("production", {**request, "accountId": english})["completed"])
+            restarted = self.studio()
+            self.assertEqual(restarted.local(ENV)["completedThemes"], {ACCOUNT: {THEME: "固定版"}})
+            self.assertEqual(restarted.local("production")["completedThemes"], {english: {THEME: "固定版"}})
+            self.assertFalse(self.service.action(ENV, {**request, "completed": False})["completed"])
+            self.assertEqual(restarted.local(ENV)["completedThemes"], {})
+            self.assertEqual(restarted.local("production")["completedThemes"], {english: {THEME: "固定版"}})
+            with self.assertRaises(ValueError):
+                self.service.action(ENV, {**request, "completed": "false"})
+
     def test_adopted_japanese_post_produces_an_english_draft_with_fixed_evidence_and_review(self):
         payload, original = self.prepare_english_adaptation()
         # Browser values never replace the stored Japanese body.

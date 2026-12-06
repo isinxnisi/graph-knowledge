@@ -24,6 +24,7 @@ destinations = [{"language":"ja","handle":account["username"],"accountId":id},
                 {"language":"en","handle":english["username"],"accountId":english["id"]}]
 replenish = {}
 model_preferences = {}
+completed_themes = {}
 post = {"id":"729a1e2d-f4be-495b-9bd2-337ef91de9b4","version":1,"theme_id":"theme:sample","theme_revision":7,
         "title":"隔離試験の固定版","body":"条件Aで結果が変わった。","link":"https://plunode.net/t/theme%3Asample?krev=7",
         "language":"ja","state":"scheduled","scheduled_at":when,"posted_at":None,"reason":None,
@@ -70,12 +71,16 @@ def read(env, query):
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
                                 "url":"https://developers.buffer.com/guides/api-limits.html"}},
-            "local":{"configured":True,"englishAdaptationEnabled":True,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
+            "local":{"configured":True,"englishAdaptationEnabled":True,"completedThemes":completed_themes,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
             }
 def action(env,data):
     verb=data["action"]
     selected = english if data.get("accountId") == english["id"] else account
     if verb=="retry-delivery" and data["operationId"]==failed_run["id"]: failed_run.update(state="saved",reason=None,canRetryDelivery=False)
+    if verb=="complete-theme":
+        completed = completed_themes.setdefault(data["accountId"], {})
+        if data["completed"]: completed[data["themeId"]] = data["title"]
+        else: completed.pop(data["themeId"], None)
     if verb=="global-pause": control["paused"]=data["paused"]
     if verb=="pause": selected["paused"]=data["paused"]
     if verb=="settings": selected["settings"]=data["settings"]; selected["mode"]=data["mode"]
@@ -165,6 +170,25 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await original.getByRole("button",{name:"投稿文をコピー",exact:true}).click();
     assert.equal(await page.evaluate(()=>window.copiedXText),"保存してある最初の案。\n\nhttps://plunode.net/s/AbCdEf012_-3");
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
+
+    const completedMark=page.getByRole("checkbox",{name:"「隔離試験の固定版」の完了"});
+    await completedMark.check();
+    const archive=page.locator(".x-completed-themes");
+    const archiveHeading=archive.locator(":scope > summary");
+    await archiveHeading.getByText("完了済み 1件",{exact:true}).waitFor();
+    assert.equal(await archive.evaluate(item=>item.open),false);
+    assert.equal(await original.locator(".x-preview").isVisible(),false);
+    await page.reload();
+    await archiveHeading.waitFor();
+    await archiveHeading.click();
+    assert.equal(await completedMark.isChecked(),true);
+    assert.equal(await draftGroup.evaluate(item=>item.open),false);
+    await draftGroup.locator(":scope > summary").click();
+    await original.locator(".x-preview").waitFor();
+    await completedMark.uncheck();
+    await archive.waitFor({state:"detached"});
+    await original.locator(".x-preview").waitFor();
+
     const visibleModel=page.getByLabel("生成モデル");
     assert.equal(await visibleModel.isVisible(),true);
     assert.equal(await page.getByLabel("資料の読み方").isVisible(),false);

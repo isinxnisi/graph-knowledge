@@ -126,6 +126,9 @@ class XPosting:
                 request TEXT NOT NULL, command TEXT, state TEXT NOT NULL, reason TEXT, result TEXT,
                 generation TEXT, attempts INTEGER NOT NULL DEFAULT 0,
                 created REAL NOT NULL, next_run REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS x_studio_theme_completion(
+                environment TEXT NOT NULL, account_id TEXT NOT NULL, theme_id TEXT NOT NULL, title TEXT NOT NULL,
+                PRIMARY KEY(environment, account_id, theme_id));
             CREATE TABLE IF NOT EXISTS x_studio_candidates(
                 environment TEXT NOT NULL, account_id TEXT NOT NULL, theme_id TEXT NOT NULL,
                 checked REAL NOT NULL, PRIMARY KEY(environment,account_id,theme_id));
@@ -185,7 +188,12 @@ class XPosting:
                                  command IS NOT NULL AND state IN ('failed','delivery_hold') AS canRetryDelivery
                                  FROM x_studio_delivery
                                  WHERE environment=? ORDER BY created DESC LIMIT 20""", (env,)).fetchall()
+            completed = {}
+            for account_id, theme_id, title in db.execute(
+                    "SELECT account_id,theme_id,title FROM x_studio_theme_completion WHERE environment=?", (env,)):
+                completed.setdefault(account_id, {})[theme_id] = title
         return {"configured": bool(row), "englishAdaptationEnabled": True, "replenish": bool(row and row["replenish"]),
+                "completedThemes": completed,
                 "replenishAccounts": {item["account_id"]: bool(item["enabled"]) for item in preferences},
                 "modelAccounts": {account: effective for account, selection in models.items()
                                   if (effective := retained_model(selection))},
@@ -247,6 +255,8 @@ class XPosting:
             return self.configure(env, payload)
         if verb == "generate":
             return self.request(env, payload)
+        if verb == "complete-theme":
+            return self.complete_theme(env, payload)
         if verb == "retry-delivery":
             with self.ledger.db() as db:
                 changed = db.execute("""UPDATE x_studio_delivery SET state='delivery',attempts=0,next_run=?,reason=NULL
@@ -260,6 +270,23 @@ class XPosting:
         if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "adopt", "schedule", "cancel", "reconcile", "count"):
             raise ValueError("X投稿の操作を確認してください。")
         return self.bridge(env, command=payload)
+
+    def complete_theme(self, env, payload):
+        account, theme = payload.get("accountId"), payload.get("themeId")
+        title, completed = payload.get("title"), payload.get("completed")
+        if not (isinstance(account, str) and re.fullmatch(r"[0-9]{1,30}", account) and
+                isinstance(theme, str) and THEME.fullmatch(theme) and type(completed) is bool and
+                isinstance(title, str) and 0 < len(title.strip()) <= 500):
+            raise ValueError("完了状態を変更するテーマと投稿先を確認してください。")
+        with self.ledger.db() as db:
+            if completed:
+                db.execute("""INSERT INTO x_studio_theme_completion VALUES(?,?,?,?)
+                              ON CONFLICT(environment,account_id,theme_id) DO UPDATE SET title=excluded.title""",
+                           (env, account, theme, title.strip()))
+            else:
+                db.execute("DELETE FROM x_studio_theme_completion WHERE environment=? AND account_id=? AND theme_id=?",
+                           (env, account, theme))
+        return {"ok": True, "completed": completed}
 
     def request(self, env, payload, *, automatic=False):
         account = payload.get("accountId", "")

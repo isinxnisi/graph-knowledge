@@ -658,12 +658,21 @@ button.library-thumb { cursor: zoom-in; }
 .x-theme-catalog { max-width: min(100%, 52rem); }
 .x-count-heading { margin-left: auto; }
 .x-theme-list { list-style: none; padding: 0; margin: .3rem 0 0; }
-.x-theme-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.1rem; align-items: baseline;
+.x-theme-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.1rem auto; align-items: baseline;
   gap: .45rem .85rem; padding: .36rem .45rem; border-bottom: 1px solid #dde5e0; }
 .x-theme-line > a { width: fit-content; overflow-wrap: anywhere; }
 .x-theme-line:hover { background: #eef3ed; }
 .x-theme-count { text-align: right; font-variant-numeric: tabular-nums; }
 .x-draft-list, .x-post-grid { display: grid; min-width: 0; gap: .65rem; align-items: start; }
+.x-theme-tile { position: relative; min-width: 0; }
+.x-theme-check { display: inline-flex; align-items: center; gap: .24rem; margin: 0; cursor: pointer;
+  white-space: nowrap; color: #305f57; font-size: .78rem; }
+.x-theme-check input { width: .9rem; height: .9rem; min-height: 0; margin: 0; accent-color: var(--teal); }
+.x-theme-tile > .x-theme-check { position: absolute; inset-block-start: .38rem; inset-inline-end: .5rem; }
+.x-theme-tile:has(> .x-theme-check) .x-group-heading { padding-inline-end: 3.85rem; }
+.x-completed-themes { margin-top: .6rem; }
+.x-completed-themes > summary { color: #305f57; font-size: .88rem; font-weight: 650; }
+.x-completed-themes .x-draft-list { margin-top: .35rem; }
 .x-draft-group, .x-completed-group { min-width: 0; }
 .x-group-heading { padding: .32rem .48rem; cursor: pointer; border-bottom: 1px solid #dde5e0;
   background: #edf2ee; }
@@ -685,10 +694,6 @@ button.library-thumb { cursor: zoom-in; }
 .x-schedule-form input { min-height: 2rem; padding: .25rem .45rem; }
 .x-inspect { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: start;
   gap: .65rem; padding: .25rem .45rem .45rem; min-width: 0; }
-@media (min-width: 1140px) {
-  .x-draft-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .x-draft-list > :is([data-multiple="true"], .x-empty) { grid-column: 1 / -1; }
-}
 @container (max-width: 31rem) {
   .x-inspect { grid-template-columns: minmax(0, 1fr); }
 }
@@ -734,10 +739,16 @@ button.library-thumb { cursor: zoom-in; }
 .x-log { font-size: .84rem; padding: .25rem .35rem; overflow-wrap: anywhere; }
 .x-log + .x-log { border-top: 1px solid #dde5e0; }
 @media (min-width: 850px) {
-  .x-post-variants { --x-variant-width: 22rem; display: flex; flex-wrap: wrap; align-items: flex-start;
-    max-width: calc(5 * var(--x-variant-width) + 2.6rem); }
-  .x-post-variants > .x-post-row { width: min(100%, var(--x-variant-width)); }
-  .x-post-variants > .x-post-row:has(.x-preview[data-width="wide"]) { width: min(100%, 36rem); }
+  :is(.x-draft-list, .x-post-variants) { --x-card-width: 22rem; display: flex; flex-wrap: wrap; align-items: flex-start;
+    max-width: calc(5 * var(--x-card-width) + 2.6rem); }
+  .x-draft-list > .x-theme-tile {
+    width: min(100%, calc(var(--x-theme-columns) * var(--x-card-width) + (var(--x-theme-columns) - 1) * .65rem));
+  }
+  .x-draft-list > .x-theme-tile[data-multiple="true"]:has(.x-preview[data-width="wide"]) { width: 100%; }
+  .x-post-variants > .x-post-row { width: min(100%, var(--x-card-width)); }
+  :is(.x-draft-list > .x-theme-tile[data-multiple="false"], .x-post-variants > .x-post-row):has(.x-preview[data-width="wide"]) {
+    width: min(100%, 36rem);
+  }
   .x-inspect .x-preview { width: calc(var(--post-width) + 1.5rem + 2px); max-width: 100%; zoom: .88; }
 }
 @media (max-width: 849px) {
@@ -747,7 +758,7 @@ button.library-thumb { cursor: zoom-in; }
   .x-toolbar > label { max-width: 100%; }
   .x-toolbar :is(input, select) { min-width: 0; }
   .x-controls label:not(.publishing-check) { flex: 1 1 100%; }
-  .x-theme-line { grid-template-columns: minmax(0, 1fr) auto 2.5rem; gap: .35rem; }
+  .x-theme-line { grid-template-columns: minmax(0, 1fr) auto 2.5rem auto; gap: .35rem; }
 }
 /* Keep touch form controls readable at the initial page scale on iOS. */
 @media (max-width: 670px), (pointer: coarse) {
