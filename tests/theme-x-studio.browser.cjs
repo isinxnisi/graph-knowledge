@@ -64,7 +64,7 @@ def read(env, query):
         visible = [item for item in visible if item["theme_id"] == query["themeId"]]
     for item in visible:
         item["text"] = item["body"] + "\n\n" + item["link"]
-    return {"remote":{"adoptionEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
+    return {"remote":{"adoptionEnabled":True,"adoptedScheduleEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
                       "inventory":[{"theme_id":"theme:sample","count":len(drafts)}] if selected is account else [],
                       "draftCount":len(unselected) if selected is account else len(english_drafts),"adoptedCount":len(selected_drafts) if selected is account else 0,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
@@ -87,6 +87,17 @@ def action(env,data):
     if verb=="configure":
         if "replenish" in data: replenish[data["accountId"]]=data["replenish"]
         if "model" in data: model_preferences[data["accountId"]]=data["model"]
+    if verb in ("preview-adopted-schedule","schedule-adopted"):
+        candidates = [item for item in drafts if item["state"]=="draft" and item.get("adopted_at")]
+        assert selected is account and candidates
+        slot = (datetime.fromisoformat(when)+timedelta(days=1)).isoformat()
+        confirmation = "a"*64
+        if verb=="preview-adopted-schedule":
+            return {"slots":[{"postId":candidates[0]["id"],"title":candidates[0]["title"],"scheduledAt":slot}],
+                    "remaining":len(candidates)-1,"confirmation":confirmation}
+        assert data["confirmation"]==confirmation
+        candidates[0].update(state="scheduled",scheduled_at=slot,version=candidates[0]["version"]+1)
+        return {"ok":True,"scheduled":1,"remaining":len(candidates)-1}
     if verb in ("edit","adopt","schedule"):
         target=next(item for item in [post]+drafts+english_drafts if item["id"]==data["postId"])
         if verb=="edit": target["body"]=data["body"]
@@ -191,6 +202,19 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.locator(".x-theme-list").getByRole("link",{name:"隔離試験の固定版",exact:true}).waitFor();
     assert.equal(await completedMark.count(),0);
     assert.equal(await archive.count(),0);
+    await page.getByRole("button",{name:"採用済み",exact:true}).click();
+    await original.getByLabel("投稿日時（JST）").waitFor();
+    const plan=page.getByRole("region",{name:"採用済み案の予定案"});
+    await page.getByRole("button",{name:"空き枠から予定を組む"}).click();
+    await plan.getByText("隔離試験の固定版",{exact:true}).waitFor();
+    assert.equal(await original.getByLabel("投稿日時（JST）").inputValue(),"");
+    await plan.getByRole("button",{name:"閉じる",exact:true}).click();
+    await plan.waitFor({state:"hidden"});
+    await page.getByRole("button",{name:"空き枠から予定を組む"}).click();
+    await plan.getByRole("button",{name:"1件を予約する"}).click();
+    await page.getByText("1件を予約しました。",{exact:true}).waitFor();
+    await original.getByRole("button",{name:"予約を外す"}).click();
+    await page.getByText("予約を外し、採用済みに戻しました。",{exact:true}).waitFor();
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
     await original.getByLabel("投稿日時（JST）").waitFor();
     assert.equal(await archive.count(),0);
@@ -423,7 +447,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
-    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:3});
+    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:5});
     assert.notEqual(addition.operationId,replacement.operationId);
     await original.waitFor({state:"detached"});
     await page.locator(".x-post-row .x-preview-body").getByText("作り直した新しい案。",{exact:true}).waitFor();

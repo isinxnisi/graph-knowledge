@@ -267,7 +267,8 @@ class XPosting:
                     raise ValueError("再送できる生成済みの投稿案がありません。状態を更新してください。")
             self.wake.set()
             return {"ok": True}
-        if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "adopt", "schedule", "cancel", "reconcile", "count"):
+        if verb not in ("settings", "pause", "global-pause", "exclude", "edit", "adopt", "schedule",
+                        "preview-adopted-schedule", "schedule-adopted", "cancel", "reconcile", "count"):
             raise ValueError("X投稿の操作を確認してください。")
         return self.bridge(env, command=payload)
 

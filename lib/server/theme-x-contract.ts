@@ -80,12 +80,14 @@ export const xCommand = z.discriminatedUnion("action",[
   z.object({action:z.literal("edit"),...versioned,body:z.string().min(1).max(1500),scheduledAt:z.iso.datetime().optional()}),
   z.object({action:z.literal("adopt"),...versioned,adopted:z.boolean()}),
   z.object({action:z.literal("schedule"),...versioned,scheduledAt:z.iso.datetime().nullable()}),
+  z.object({action:z.literal("preview-adopted-schedule"),accountId:xId}),
+  z.object({action:z.literal("schedule-adopted"),...operation,confirmation:z.string().regex(/^[a-f0-9]{64}$/)}),
   z.object({action:z.literal("cancel"),...versioned}),
   z.object({action:z.literal("reconcile"),...versioned,xId:xId.optional(),bufferId:bufferId.optional()}),
 ]);
 export type XCommand = z.infer<typeof xCommand>;
 export type XProposal = z.infer<typeof proposal>;
-export type XMutation = Exclude<XCommand,{action:"video-check"|"count"}>;
+export type XMutation = Exclude<XCommand,{action:"video-check"|"count"|"preview-adopted-schedule"}>;
 
 export function hash(value:string){return createHash("sha256").update(value).digest("hex");}
 export function canonical(value:unknown):string {

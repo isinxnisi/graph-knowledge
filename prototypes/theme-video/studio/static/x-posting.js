@@ -67,8 +67,11 @@ function xMutation(label,action,payload,version,style){
       await refreshXDesk(version);
       return;
     }
+    if(action==="schedule-adopted"&&xDesk.tab==="adopted"){xDesk.tab="planned"; xDesk.offset=0;}
     await refreshXDesk(version);
-    if(action==="adopt")notify(fields.adopted?"採用しました。「採用済み」で日時を指定できます。":"採用を取り消し、下書きに戻しました。");
+    if(action==="schedule-adopted")notify(result.scheduled+"件を予約しました。"+
+      (result.remaining?result.remaining+"件は日時未定です。":""));
+    else if(action==="adopt")notify(fields.adopted?"採用しました。「採用済み」で日時を指定できます。":"採用を取り消し、下書きに戻しました。");
     else if(action==="schedule")notify(fields.scheduledAt?"投稿日時を予約しました。":"予約を外し、採用済みに戻しました。");
     else notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":"VPSで操作を受領しました。");
   },style);
@@ -405,6 +408,11 @@ function renderXDesk(data,version){
   if(xDesk.tab==="themes")desk.append(xThemeList(rows));
   else{
     const list=node("section",null,"x-list");
+    if(xDesk.tab==="adopted"&&!xDesk.themeId&&remote.adoptedScheduleEnabled&&remote.adoptedCount){
+      const {open,plan}=xAdoptedSchedule(remote.account,version);
+      toolbar.append(open);
+      list.append(plan);
+    }
     toolbar.append(xPreviewThemeControls(list));
     if(completed&&posts.length){
       list.append(node("p","投稿する案は「採用」し、日時は「採用済み」で指定します。確認を終えたテーマは「下書き完了」で閉じられます。","subtle x-draft-guide"));
@@ -460,7 +468,7 @@ function renderXDesk(data,version){
     const poll=()=>{
       if(version!==state.routeVersion)return;
       const active=document.activeElement;
-      if(desk.contains(active)&&active.matches("input,select,textarea")){
+      if(desk.querySelector(".x-adopted-plan:not([hidden])")||desk.contains(active)&&active.matches("input,select,textarea")){
         state.poll=setTimeout(poll,4000);
         return;
       }
@@ -468,6 +476,41 @@ function renderXDesk(data,version){
     };
     state.poll=setTimeout(poll,4000);
   }
+}
+function xAdoptedSchedule(account,version){
+  const plan=node("section",null,"x-adopted-plan");
+  plan.hidden=true;
+  plan.setAttribute("aria-label","採用済み案の予定案");
+  const {environment,accountId}=xDesk;
+  const open=publishingButton("空き枠から予定を組む",async()=>{
+    const result=await xPost({action:"preview-adopted-schedule",accountId,environment});
+    if(!plan.isConnected||version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
+    const actions=node("div",null,"x-controls");
+    const close=publishingButton("閉じる",()=>{plan.hidden=true; open.focus();});
+    const heading=result.slots.length?
+      result.slots.length+"件の予定案"+(result.remaining?" · 日時未定 "+result.remaining+"件":""):
+      "設定した期間内に入れられる案がありません。";
+    actions.append(node("strong",heading));
+    if(result.slots.length){
+      const confirm=xMutation(result.slots.length+"件を予約する","schedule-adopted",()=>({confirmation:result.confirmation}),version,"primary");
+      confirm.disabled=account.buffer_ready===false;
+      actions.append(confirm);
+    }
+    actions.append(close);
+    plan.replaceChildren(actions);
+    if(result.slots.length){
+      const list=node("ul",null,"x-adopted-slots");
+      for(const item of result.slots){
+        const row=node("li"),time=node("time",xDate(item.scheduledAt));
+        time.dateTime=item.scheduledAt;
+        row.append(time,node("span",item.title));
+        list.append(row);
+      }
+      plan.append(list);
+    }
+    plan.hidden=false;
+  });
+  return {open,plan};
 }
 function xDestinationPicker(destinations,remote,selected,version){
   const nav=node("nav",null,"x-destinations");

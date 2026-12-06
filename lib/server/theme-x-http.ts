@@ -54,9 +54,10 @@ export async function operateThemeX(request:Request){
       if(cmd.action==="count")return json(compose(cmd.body,themeXLink(env,cmd,cmd.linkKind)));
       if(cmd.action==="video-check")return json({videos:await publicVideoStates(cmd.videos)});
       const store=new ThemeXStore(pool,env,publicThemeXVerifier(env));
+      if(cmd.action==="preview-adopted-schedule")return json(await store.previewAdoptedSchedule(cmd.accountId));
       return json(await store.mutate(cmd,async()=>{
         const enabling=cmd.action==="settings"&&cmd.mode==="auto"||cmd.action==="pause"&&!cmd.paused;
-        if((enabling||cmd.action==="enqueue"||cmd.action==="schedule"&&cmd.scheduledAt)&&"accountId" in cmd){
+        if((enabling||cmd.action==="enqueue"||cmd.action==="schedule-adopted"||cmd.action==="schedule"&&cmd.scheduledAt)&&"accountId" in cmd){
           const target=(await readTargets(pool,env)).find(item=>item.account_id===cmd.accountId);
           if(!bufferConfigs(env).some(destination=>verifiedTarget(destination,target)))
             throw new XProblem(409,"BUFFER_CONFIG","運営画面でこのアカウントのBuffer投稿先を確認してください。");
@@ -102,7 +103,7 @@ export async function operateThemeX(request:Request){
     const gate=shared??gates.find(item=>item.buffer_channel_id)??null;
     const usage=(await pool.query("SELECT coalesce(sum(reads),0)::int AS reads,coalesce(sum(writes),0)::int AS writes "+
       "FROM theme_x.buffer_usage WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[env])).rows[0];
-    const base={environment:env,adoptionEnabled:true,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
+    const base={environment:env,adoptionEnabled:true,adoptedScheduleEnabled:true,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
       buffer:{target,destinations,ready,gate,usage,requestLimit:BUFFER_REQUEST_LIMIT,freeRequests:BUFFER_FREE_REQUESTS,
         freeQueue:BUFFER_FREE_QUEUE,url:BUFFER_LIMIT_URL}};
     if(!account)return json({...base,posts:[],excluded:[],schedule:[],inventory:[],more:false});

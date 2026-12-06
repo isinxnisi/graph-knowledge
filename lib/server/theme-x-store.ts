@@ -74,30 +74,57 @@ function compatible(config:XSettings,when:number,rows:{scheduled_at:Date|null;po
     dates.filter(date=>jstDay(date).startsWith(month)).length<config.monthly&&
     dates.every(date=>Math.abs(date-when)>=config.intervalMinutes*60_000);
 }
+type SchedulePost=Pick<Post,"id"|"title"|"version"|"theme_id">;
+type ScheduleNeighbor=Pick<Post,"id"|"theme_id"|"scheduled_at"|"posted_at">;
+async function scheduleTimeline(c:PoolClient,env:XEnvironment,account:string,now:number){
+  return (await c.query<ScheduleNeighbor>(
+    "SELECT id,theme_id,scheduled_at,posted_at FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND "+
+    "(state=ANY($3::text[]) OR (state='posted' AND posted_at>$4))",
+    [env,account,active,new Date(now-32*86_400_000)])).rows;
+}
+function adjacentThemes(timeline:ScheduleNeighbor[],when:number){
+  const all=timeline.flatMap(row=>{
+    const date=row.posted_at??row.scheduled_at;
+    return date?[{theme:row.theme_id,time:+date}]:[];
+  }).sort((a,b)=>a.time-b.time);
+  return {before:all.findLast(row=>row.time<when)?.theme,after:all.find(row=>row.time>when)?.theme};
+}
+function scheduleDrafts(config:XSettings,now:number,timeline:ScheduleNeighbor[],drafts:SchedulePost[]){
+  const slots:{postId:string;title:string;version:number;scheduledAt:string}[]=[];
+  for(const time of plannedTimes(config,now)){
+    if(!drafts.length)break;
+    if(!compatible(config,time,timeline))continue;
+    const {before,after}=adjacentThemes(timeline,time);
+    const index=drafts.findIndex(row=>row.theme_id!==before&&row.theme_id!==after);
+    if(index<0)continue;
+    const [row]=drafts.splice(index,1),scheduledAt=new Date(time);
+    slots.push({postId:row.id,title:row.title,version:row.version,scheduledAt:scheduledAt.toISOString()});
+    timeline.push({id:row.id,theme_id:row.theme_id,scheduled_at:scheduledAt,posted_at:null});
+  }
+  return slots;
+}
+const scheduleDraftColumns="p.id,p.title,p.version,p.theme_id";
+const planEligible="language=ANY($3::text[]) AND ($4::text IS NULL OR language=$4 AND video_language=$4) "+
+  "AND NOT EXISTS(SELECT 1 FROM theme_x.exclusions e WHERE "+
+  "e.environment=p.environment AND e.account_id=p.account_id AND e.theme_id=p.theme_id)";
+async function adoptedSchedule(c:PoolClient,env:XEnvironment,account:Account,now:number){
+  const {rows}=await c.query<SchedulePost&{eligible:boolean}>("SELECT "+scheduleDraftColumns+", ("+planEligible+
+    ") AS eligible FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND state='draft' AND adopted_at IS NOT NULL "+
+    "AND scheduled_at IS NULL AND buffer_id IS NULL AND provider='buffer' ORDER BY adopted_at,created_at,id",
+    [env,account.id,account.settings.languages,account.buffer_language??null]);
+  const timeline=await scheduleTimeline(c,env,account.id,now);
+  const slots=scheduleDrafts(account.settings,now,timeline,rows.filter(row=>row.eligible));
+  return {slots,remaining:rows.length-slots.length,confirmation:hash(canonical({env,account:account.id,version:account.version,slots}))};
+}
 export async function fillSchedule(c:PoolClient,env:XEnvironment,account:Account,now:number){
   if(account.mode!=="auto"||account.paused)return;
-  const params=[env,account.id];
-  const timeline=(await c.query<Post>(
-    "SELECT * FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND "+
-    "(state=ANY($3::text[]) OR (state='posted' AND posted_at>$4)) ORDER BY coalesce(posted_at,scheduled_at)",
-    [...params,active,new Date(now-32*86_400_000)])).rows;
-  const drafts=(await c.query<Post>("SELECT p.* FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND "+
-     "state='draft' AND auto_schedule AND adopted_at IS NULL AND provider='buffer' AND language=ANY($3::text[]) AND ($4::text IS NULL OR language=$4 AND video_language=$4) "+
-    "AND NOT EXISTS (SELECT 1 FROM theme_x.exclusions e WHERE "+
-    "e.environment=p.environment AND e.account_id=p.account_id AND e.theme_id=p.theme_id) ORDER BY created_at,id LIMIT 120",
-    [...params,account.settings.languages,account.buffer_language??null])).rows;
-  for(const time of plannedTimes(account.settings,now)){
-    if(!compatible(account.settings,time,timeline))continue;
-    const all=timeline.filter(row=>row.scheduled_at||row.posted_at).sort((a,b)=>+(a.posted_at??a.scheduled_at!)-+(b.posted_at??b.scheduled_at!));
-    const before=all.findLast(row=>+(row.posted_at??row.scheduled_at!)<time);
-    const after=all.find(row=>+(row.posted_at??row.scheduled_at!)>time);
-    const index=drafts.findIndex(row=>row.theme_id!==before?.theme_id&&row.theme_id!==after?.theme_id);
-    if(index<0)continue;
-    const [row]=drafts.splice(index,1);
-    row.scheduled_at=new Date(time);
-    await c.query("UPDATE theme_x.posts SET state='scheduled',scheduled_at=$2,next_check=NULL,reason=NULL,version=version+1,updated_at=now() WHERE id=$1",[row.id,row.scheduled_at]);
-    timeline.push(row);
-  }
+  const timeline=await scheduleTimeline(c,env,account.id,now);
+  const {rows}=await c.query<SchedulePost>("SELECT "+scheduleDraftColumns+" FROM theme_x.posts p WHERE environment=$1 AND account_id=$2 AND "+
+    "state='draft' AND auto_schedule AND adopted_at IS NULL AND provider='buffer' AND "+planEligible+" ORDER BY created_at,id LIMIT 120",
+    [env,account.id,account.settings.languages,account.buffer_language??null]);
+  for(const slot of scheduleDrafts(account.settings,now,timeline,rows))
+    await c.query("UPDATE theme_x.posts SET state='scheduled',scheduled_at=$2,next_check=NULL,reason=NULL,version=version+1,updated_at=now() WHERE id=$1",
+      [slot.postId,slot.scheduledAt]);
 }
 function noLongerEditable(row:Post){
   if(row.buffer_id||["sending","uncertain","accepted"].includes(row.state))
@@ -110,6 +137,10 @@ export function latestAttempt(db:DB,id:string){
 
 export class ThemeXStore {
   constructor(private pool:Pool,private env:XEnvironment,private verifier:ThemeXVerifier,private now:()=>number=Date.now){}
+  async previewAdoptedSchedule(accountId:string){
+    return postgresTransaction(this.pool,async c=>adoptedSchedule(c,this.env,
+      await lockedAccount(c,this.env,accountId),this.now()));
+  }
   private async receipt(db:DB,id:string,digest:string){
     const row=(await db.query("SELECT content_hash,response FROM theme_x.operations WHERE environment=$1 AND operation_id=$2",[this.env,id])).rows[0];
     if(row&&row.content_hash!==digest)throw new XProblem(409,"OPERATION_CONFLICT","同じ操作IDの内容が異なります。最新の投稿を確認してください。");
@@ -136,6 +167,16 @@ export class ThemeXStore {
   }
   private async apply(c:PoolClient,account:Account,cmd:Exclude<XMutation,{action:"global-pause"}>){
     const now=this.now(), scope=[this.env,account.id];
+    if(cmd.action==="schedule-adopted"){
+      const plan=await adoptedSchedule(c,this.env,account,now);
+      if(!plan.slots.length||plan.confirmation!==cmd.confirmation)
+        throw new XProblem(409,"SCHEDULE_CHANGED","採用案や空き枠が変わりました。もう一度「空き枠から予定を組む」を押してください。");
+      await c.query("UPDATE theme_x.posts p SET state='scheduled',scheduled_at=slot.at,auto_schedule=false,"+
+        "reason=NULL,failures=0,lease_id=NULL,lease_until=NULL,next_check=NULL,version=p.version+1,updated_at=now() "+
+        "FROM unnest($1::uuid[],$2::timestamptz[]) AS slot(id,at) WHERE p.id=slot.id",
+        [plan.slots.map(slot=>slot.postId),plan.slots.map(slot=>slot.scheduledAt)]);
+      return {ok:true,scheduled:plan.slots.length,remaining:plan.remaining};
+    }
     if(cmd.action==="pause"||cmd.action==="settings"){
       if(cmd.action==="settings"){
         const language=account.buffer_language;
@@ -228,13 +269,10 @@ export class ThemeXStore {
       if(when){
         if(account.buffer_language&&(row.language!==account.buffer_language||row.video_language!==account.buffer_language))
           throw new XProblem(409,"DESTINATION_LANGUAGE","投稿先と同じ言語の公開動画から案を作成してください。");
-        const timeline=(await c.query<Post>("SELECT scheduled_at,posted_at,theme_id FROM theme_x.posts WHERE environment=$1 AND account_id=$2 AND id<>$3 "+
-          "AND (state=ANY($4::text[]) OR (state='posted' AND posted_at>now()-interval '32 days'))", [...scope,row.id,active])).rows;
-        const adjacent=timeline.filter(post=>post.posted_at||post.scheduled_at)
-          .map(post=>({theme:post.theme_id,time:+(post.posted_at??post.scheduled_at!)})).sort((a,b)=>a.time-b.time);
-        const before=adjacent.findLast(post=>post.time<when), after=adjacent.find(post=>post.time>when);
+        const timeline=(await scheduleTimeline(c,this.env,account.id,now)).filter(post=>post.id!==row.id);
+        const {before,after}=adjacentThemes(timeline,when);
         if(when<=now+60_000||when>now+account.settings.horizon*86_400_000||!compatible(account.settings,when,timeline)||
-          before?.theme===row.theme_id||after?.theme===row.theme_id||
+          before===row.theme_id||after===row.theme_id||
           !account.settings.languages.includes(row.language)||await excluded(c,this.env,account.id,row.theme_id))
           throw new XProblem(409,"SCHEDULE","予約期間、件数、投稿間隔、直前・直後のテーマと対象設定を確認してください。");
       }

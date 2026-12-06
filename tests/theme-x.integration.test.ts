@@ -509,6 +509,54 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     expect(await state(auto.postId)).toMatchObject({state:"scheduled",auto_schedule:true});
     expect(await state(postId)).toMatchObject({state:"draft",scheduled_at:null});
   });
+
+  it("previews and reserves only the selected account's adopted drafts without moving existing reservations",async()=>{
+    const primary="22100000000000001", secondary="22100000000000002";
+    const settings={languages:["ja"],times:["09:00","20:00"],daily:2,monthly:3,horizon:2,intervalMinutes:180};
+    await pool.query("INSERT INTO theme_x.accounts(environment,id,username,settings) VALUES($1,$2,'BatchJa',$4),($1,$3,'BatchOther',$4)",
+      [env,primary,secondary,settings]);
+    const now=Date.parse("2030-06-01T08:00:00+09:00");
+    const firstSlot="2030-06-01T00:00:00.000Z";
+    const batch=new ThemeXStore(pool,env,verifier,()=>now);
+    async function add(id:string,theme:string,adoptedAt:string|null,scheduledAt:string|null=null){
+      const post=randomUUID();
+      await pool.query("INSERT INTO theme_x.posts(id,environment,account_id,state,theme_id,theme_revision,title,language,video_language,video_id,channel_id,"+
+        "body,link,fact,evidence,generation,adopted_at,scheduled_at) "+
+        "VALUES($1,$2,$3,$4,$5,1,$5,'ja','ja','abcdefghijk',$6,'本文','https://example.org','事実','[]','{}',$7,$8)",
+        [post,env,id,scheduledAt?"scheduled":"draft",theme,channel,adoptedAt,scheduledAt]);
+      return post;
+    }
+    const existing=await add(primary,"theme:batch-one",null,firstSlot);
+    const first=await add(primary,"theme:batch-one","2030-05-31T01:00:00Z");
+    const second=await add(primary,"theme:batch-two","2030-05-31T02:00:00Z");
+    const remaining=await add(primary,"theme:batch-one","2030-05-31T03:00:00Z");
+    const unadopted=await add(primary,"theme:batch-three",null);
+    const otherAccount=await add(secondary,"theme:batch-other","2030-05-31T04:00:00Z");
+    const plan=await batch.previewAdoptedSchedule(primary);
+    expect(plan.slots.map(slot=>[slot.postId,slot.scheduledAt])).toEqual([
+      [second,"2030-06-01T11:00:00.000Z"],[first,"2030-06-02T00:00:00.000Z"],
+    ]);
+    expect(plan.remaining).toBe(1);
+    expect(await state(first)).toMatchObject({state:"draft",scheduled_at:null});
+    expect(await batch.previewAdoptedSchedule(secondary)).toMatchObject({slots:[{postId:otherAccount}],remaining:0});
+
+    const command={action:"schedule-adopted",accountId:primary,operationId:randomUUID(),confirmation:plan.confirmation} as const;
+    await pool.query("UPDATE theme_x.posts SET version=version+1 WHERE id=$1",[first]);
+    await expect(batch.mutate(command)).rejects.toMatchObject({code:"SCHEDULE_CHANGED"});
+    expect(await state(second)).toMatchObject({state:"draft",scheduled_at:null});
+    const revised=await batch.previewAdoptedSchedule(primary);
+    const confirmed={...command,confirmation:revised.confirmation};
+    const beforeWrites=writes;
+    const receipt=await batch.mutate(confirmed);
+    expect(receipt).toMatchObject({scheduled:2,remaining:1});
+    expect(await batch.mutate(confirmed)).toEqual(receipt);
+    for(const slot of revised.slots){
+      expect(await state(slot.postId)).toMatchObject({state:"scheduled",scheduled_at:new Date(slot.scheduledAt),auto_schedule:false});
+    }
+    expect(await state(existing)).toMatchObject({state:"scheduled",scheduled_at:new Date(firstSlot),version:1});
+    for(const id of [remaining,unadopted,otherAccount])expect(await state(id)).toMatchObject({state:"draft",scheduled_at:null});
+    expect(writes).toBe(beforeWrites);
+  });
 });
 
 
