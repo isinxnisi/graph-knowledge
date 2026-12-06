@@ -67,7 +67,7 @@ function xMutation(label,action,payload,version,style){
       return;
     }
     await refreshXDesk(version);
-    if(action==="adopt")notify(fields.adopted?"採用しました。日時を指定できます。":"採用を取り消し、下書きに戻しました。");
+    if(action==="adopt")notify(fields.adopted?"採用しました。「採用済み」で日時を指定できます。":"採用を取り消し、下書きに戻しました。");
     else if(action==="schedule")notify(fields.scheduledAt?"投稿日時を予約しました。":"予約を外し、採用済みに戻しました。");
     else notify(result.inFlight?"操作を受領しました。送信開始済みの投稿は結果を確認します。":"VPSで操作を受領しました。");
   },style);
@@ -168,9 +168,10 @@ function xThemeFolder(kind,title,content,opened){
   return section;
 }
 function xThemeStatus(row){
-  const states=[["draft",row.draftDone?"下書き完了":"下書き"],["adopted","採用済み"],["planned","予定"],
+  const states=[["draft","下書き"],["adopted","採用済み"],["planned","予定"],
     ["sending","送信中"],["accepted","Buffer受付済み"],["posted","投稿済み"]];
-  const labels=states.filter(([key])=>row[key]).map(([key,label])=>label+" "+row[key]);
+  const labels=states.filter(([key])=>row[key]&&(key!=="draft"||!row.draftDone)).map(([key,label])=>label+" "+row[key]);
+  if(row.draftDone)labels.unshift("下書き完了");
   if(row.excluded)labels.unshift("対象外");
   return labels.join(" · ")||((row.count||!row.video)?"履歴あり":"未生成");
 }
@@ -405,15 +406,15 @@ function renderXDesk(data,version){
     const list=node("section",null,"x-list");
     toolbar.append(xPreviewThemeControls(list));
     if(completed&&posts.length){
-      list.append(node("p","投稿する案は「採用」。残りの案はテーマの「下書き完了」で片づけられます。","subtle x-draft-guide"));
+      list.append(node("p","投稿する案は「採用」し、日時は「採用済み」で指定します。確認を終えたテーマは「下書き完了」で閉じられます。","subtle x-draft-guide"));
     }
     if(!posts.length)list.append(node("p",xDesk.tab==="draft"?"下書きはありません。":
       xDesk.tab==="adopted"?"日時未定の採用案はありません。":xDesk.tab==="planned"?"表示する予約はありません。":
       "該当する投稿はありません。","subtle x-empty"));
     if(["draft","adopted","posted"].includes(xDesk.tab)){
       const packing=xDesk.tab!=="posted"&&!xDesk.themeId;
-      const finishedPosts=posts.filter(post=>!post.adopted_at&&completed?.[post.theme_id]);
-      const activePosts=posts.filter(post=>post.adopted_at||!completed?.[post.theme_id]);
+      const finishedPosts=posts.filter(post=>completed?.[post.theme_id]);
+      const activePosts=posts.filter(post=>!completed?.[post.theme_id]);
       const activeGroups=xGroupedPosts(activePosts,remote,version,canGenerate,opened,closedDrafts,addProposal,completed);
       if(packing&&activeGroups.length){
         const active=node("div",null,"x-draft-list");
@@ -663,14 +664,13 @@ function xGroupedPosts(candidates,remote,version,canGenerate,opened,closedDrafts
     tile.dataset.multiple=String(posts.length>1);
     tile.style.setProperty("--x-theme-columns",String(Math.min(posts.length,5)));
     tile.append(group);
-    if(completed&&drafts)tile.append(xThemeCompletion(id,posts[0].title,done,version));
+    if(completed)tile.append(xThemeCompletion(id,posts[0].title,done,version));
     return tile;
   });
 }
 
 function xEnglishDraftButton(post,remote,version){
-  const {accountId,environment}=xDesk;
-  const tab=xDesk.tab==="draft"?"adopted":xDesk.tab;
+  const {accountId,environment,tab}=xDesk;
   if(!remote.englishAdaptationEnabled||remote.account.buffer_language!=="ja"||post.language!=="ja"||!post.adopted_at||
      !["adopted","planned","posted"].includes(tab))return null;
   const english=remote.accounts.find(account=>account.buffer_language==="en"&&account.buffer_ready);
@@ -712,7 +712,7 @@ function xPostRow(post,remote,version,canGenerate,opened){
   const englishDraft=xEnglishDraftButton(post,remote,version);
   if(englishDraft)line.append(englishDraft);
   row.append(line);
-  if(remote.adoptionEnabled&&editable&&(post.adopted_at||post.scheduled_at)){
+  if(xDesk.tab!=="draft"&&remote.adoptionEnabled&&editable&&(post.adopted_at||post.scheduled_at)){
     const timing=node("div",null,"x-controls x-schedule-form");
     const date=xField(timing,"投稿日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
     const confirm=xMutation(post.scheduled_at?"日時を変更":"日時を予約","schedule",

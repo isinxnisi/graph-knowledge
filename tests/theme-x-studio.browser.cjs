@@ -172,6 +172,9 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await draftGroup.evaluate(item=>item.open),true);
 
     const completedMark=page.getByRole("checkbox",{name:"「隔離試験の固定版」の下書き完了"});
+    await original.getByRole("button",{name:"採用",exact:true}).click();
+    await original.getByText("採用済み",{exact:true}).waitFor();
+    assert.equal(await original.getByLabel("投稿日時（JST）").count(),0);
     await completedMark.check();
     const archive=page.locator(".x-completed-themes");
     const archiveHeading=archive.locator(":scope > summary");
@@ -183,7 +186,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await completedMark.count(),0);
     assert.equal(await archive.count(),0);
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
-    await page.getByText("日時未定の採用案はありません。",{exact:true}).waitFor();
+    await original.getByLabel("投稿日時（JST）").waitFor();
     assert.equal(await archive.count(),0);
     await page.getByRole("button",{name:"下書き",exact:true}).click();
     await archiveHeading.waitFor();
@@ -197,6 +200,8 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await completedMark.uncheck();
     await archive.waitFor({state:"detached"});
     await original.locator(".x-preview").waitFor();
+    await original.getByRole("button",{name:"採用を取り消す",exact:true}).click();
+    await original.getByRole("button",{name:"採用",exact:true}).waitFor();
 
     const visibleModel=page.getByLabel("生成モデル");
     assert.equal(await visibleModel.isVisible(),true);
@@ -412,7 +417,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
-    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:1});
+    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:3});
     assert.notEqual(addition.operationId,replacement.operationId);
     await original.waitFor({state:"detached"});
     await page.locator(".x-post-row .x-preview-body").getByText("作り直した新しい案。",{exact:true}).waitFor();
@@ -423,11 +428,11 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     await candidate.getByRole("button",{name:"採用",exact:true}).click();
     await candidate.getByText("採用済み",{exact:true}).waitFor();
     assert.equal(await candidate.locator(".x-preview").isVisible(),true);
-    assert.equal(await candidate.getByRole("button",{name:"英語案を作る"}).isVisible(),true);
+    assert.equal(await candidate.getByLabel("投稿日時（JST）").count(),0);
     await completedMark.check();
     await archiveHeading.waitFor();
-    assert.equal(await candidate.locator(".x-preview").isVisible(),true);
-    assert.equal(await archive.locator(".x-preview").isVisible(),false);
+    assert.equal(await candidate.locator(".x-preview").isVisible(),false);
+    assert.equal(await archive.locator(".x-preview").count(),2);
     await archiveHeading.click();
     await completedMark.uncheck();
     await archive.waitFor({state:"detached"});
