@@ -1,19 +1,18 @@
 "use strict";
 
 let youtubeEditionTarget = null;
-let captionTimer = null;
 let receiptTimer = null;
 let placementTarget = null;
 let placementVersion = 0;
 
-function publishingButton(label, handler, kind = "secondary small") {
+function publishingButton(label, handler, kind = "secondary small", reportError = (error) => notify(error.message, true)) {
   const button = node("button", label, kind);
   button.type = "button";
   button.onclick = async () => {
     if (button.disabled) return;
     button.disabled = true;
     try { await handler(); }
-    catch (error) { notify(error.message, true); }
+    catch (error) { reportError(error); }
     finally { button.disabled = false; }
   };
   return button;
@@ -123,7 +122,6 @@ async function openYoutubeSettings(version = state.routeVersion) {
 
 function closeYoutubeEdition() {
   youtubeEditionTarget = null;
-  clearTimeout(captionTimer);
   clearTimeout(receiptTimer);
   const panel = $("youtube-edition");
   if (!panel) return;
@@ -172,14 +170,18 @@ function thumbnailUploadAvailable(job, channel) {
   return Boolean(channel && job.videoId && job.status === "ready" && job.channelId === channel.id && channel.intermediate !== false);
 }
 
-function addDescriptionLinksButton(parent, description, path) {
+function youtubeUploadPending(job) {
+  return ["queued", "uploading", "processing"].includes(job.status);
+}
+
+function addDescriptionLinksButton(parent, description, path, announce = notify, reportError) {
   parent.append(publishingButton("リンクの重複を整理", async () => {
     const before = description.value;
     const cleaned = await api(path + "/description-links", {description: before});
     if (!description.isConnected || description.value !== before) return;
     description.value = cleaned.description;
-    notify(cleaned.description === before ? "整理する重複リンクはありません。" : "概要欄のリンクを整理しました。");
-  }, "quiet small"));
+    announce(cleaned.description === before ? "整理する重複リンクはありません。" : "概要欄のリンクを整理しました。");
+  }, "quiet small", reportError));
 }
 
 function addShortRelatedVideo(group, job, shortSource, themeId) {
@@ -271,27 +273,7 @@ function addYoutubeReceipt(panel, job, target, channel, openDescription, refresh
   } else if (canEdit) {
     group.append(node("p", "制作室から概要欄・公開範囲を更新したり字幕を送るには、YouTube設定で管理を許可してください。YouTube Studioで編集した場合は「YouTubeの状態を照合」で反映できます。", "subtle"));
   }
-  if (thumbnailUploadAvailable(job, channel)) {
-    const manual = node("details", null, "youtube-thumbnail-manual");
-    manual.append(node("summary", "画像ファイルでサムネイルを更新"));
-    const file = publishInput(manual, "PNG / JPEG", "thumbnail", "", "file");
-    file.accept = "image/png,image/jpeg";
-    const send = publishingButton("この画像をYouTubeに設定", async () => {
-      const image = file.files[0];
-      if (!image || !["image/png", "image/jpeg"].includes(image.type) || image.size > 50_000_000) {
-        throw new Error("制作室から送るサムネイルは50 MB以内のPNGまたはJPEGを選んでください。");
-      }
-      const encoded = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.onerror = reject; reader.readAsDataURL(image);
-      });
-      await action("thumbnail", {imageBase64: encoded, contentType: image.type});
-    });
-    send.disabled = Boolean(job.action);
-    manual.append(send);
-    group.append(manual);
-  }
+  if (thumbnailUploadAvailable(job, channel)) mountManualYoutubeThumbnail(group, job, action);
   const {shortSource, themeId} = state.detail;
   if (shortSource && job.status === "ready" && /^[A-Za-z0-9_-]{11}$/.test(job.videoId)) {
     addShortRelatedVideo(group, job, shortSource, themeId);
@@ -299,13 +281,39 @@ function addYoutubeReceipt(panel, job, target, channel, openDescription, refresh
   panel.append(group);
 }
 
-function mountUploadPreview(panel, target, edition) {
+function mountManualYoutubeThumbnail(panel, job, action, reportError) {
+  const manual = node("details", null, "youtube-thumbnail-manual");
+  manual.append(node("summary", "画像ファイルでサムネイルを更新"));
+  const file = publishInput(manual, "PNG / JPEG", "thumbnail", "", "file");
+  file.accept = "image/png,image/jpeg";
+  const send = publishingButton("この画像をYouTubeに設定", async () => {
+    const image = file.files[0];
+    if (!image || !["image/png", "image/jpeg"].includes(image.type) || image.size > 50_000_000) {
+      throw new Error("制作室から送るサムネイルは50 MB以内のPNGまたはJPEGを選んでください。");
+    }
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = reject; reader.readAsDataURL(image);
+    });
+    await action("thumbnail", {imageBase64: encoded, contentType: image.type});
+  }, "secondary small", reportError);
+  send.disabled = Boolean(job.action);
+  manual.append(send);
+  panel.append(manual);
+}
+
+function mountUploadPreview(panel, target, edition, {
+  active = () => youtubeEditionTarget === target, thumbnailOnly = false, initialVariant = "original",
+} = {}) {
   const url = editionYoutubePath(target).replace(/youtube$/, "upload-captions");
-  const preview = node("section", null, "panel");
-  preview.append(node("h3", "投稿する映像の試写"),
-    node("p", "消音で始まります。再生すると、投稿するMP4に入っている文字を確認できます。", "subtle"));
+  const preview = node("section", null, "panel youtube-upload-preview");
+  preview.append(node("h3", thumbnailOnly ? "サムネイルに使う映像" : "投稿する映像の試写"),
+    node("p", thumbnailOnly ? "再生位置から候補を追加できます。" :
+      "消音で始まります。投稿するMP4に入っている文字を確認できます。", "subtle"));
   const selected = publishSelect(preview, "投稿する映像", "mediaVariant",
     [["original", "元のMP4"]], "original");
+  selected.parentElement.hidden = thumbnailOnly;
   const screen = node("video");
   screen.controls = true; screen.muted = true; screen.playsInline = true; screen.preload = "metadata";
   screen.setAttribute("aria-label", "投稿する映像");
@@ -329,9 +337,12 @@ function mountUploadPreview(panel, target, edition) {
   preview.append(screen, run, status);
   panel.append(preview);
 
+  let timer;
+  const isActive = () => active() && preview.isConnected;
   async function poll(selectCaptioned = false) {
+    if (!isActive()) return;
     const result = await api(url);
-    if (youtubeEditionTarget !== target || !preview.isConnected) return;
+    if (!isActive()) return;
     captionedVideo = result.status === "ready" ? result.video : null;
     if (captionedVideo && !selected.options[1]) selected.add(option("captioned", "字幕を追加したMP4"));
     if (!captionedVideo) selected.options[1]?.remove();
@@ -346,19 +357,21 @@ function mountUploadPreview(panel, target, edition) {
     }[result.status] || result.error || (result.hasSubtitles
       ? "元の映像の字幕が足りない場合は、SRTから字幕を入れたMP4を作れます。"
       : "この版に字幕を書き出すためのSRTはありません。");
-    clearTimeout(captionTimer);
-    if (inProgress) captionTimer = setTimeout(() => {
+    clearTimeout(timer);
+    if (inProgress) timer = setTimeout(() => {
       poll(selectCaptioned).catch(showPreviewError);
     }, 3000);
   }
   function showPreviewError(error) {
     status.textContent = error.message;
   }
-  poll().catch(showPreviewError);
+  if (!thumbnailOnly) poll(initialVariant === "captioned").catch(showPreviewError);
   return {mediaVariant: selected, screen};
 }
 
-function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts) {
+function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts, {
+  isCurrent = () => youtubeEditionTarget === target,
+} = {}) {
   const path = editionYoutubePath(target) + "/thumbnail-candidates";
   const section = node("section", null, "youtube-thumbnails");
   section.hidden = true;
@@ -372,9 +385,10 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
   candidates.setAttribute("role", "group");
   candidates.setAttribute("aria-label", "サムネイル候補");
   const actions = node("div", null, "youtube-thumbnail-actions");
-  const active = () => youtubeEditionTarget === target && section.isConnected;
+  const active = () => isCurrent() && section.isConnected;
   let result = {candidates: [], selectedId: null};
   let jobs = [];
+  const sending = new Set();
 
   function showActions() {
     actions.replaceChildren();
@@ -390,13 +404,20 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
       for (const job of ready) {
         const label = ready.length > 1 ? "YouTubeを更新（" + job.videoId + "）" : "YouTubeのサムネイルを更新";
         const button = publishingButton(label, async () => {
+          if (sending.has(job.id)) return;
           if (!window.confirm("YouTube動画（" + job.videoId + "）のサムネイルを、この画像に更新しますか？")) return;
-          await api(jobYoutubePath(job, "thumbnail"), {candidateId: selected.id});
-          if (!active()) return;
-          status.textContent = "YouTubeへの更新を受け付けました。";
-          await refreshReceipts();
-        });
-        button.disabled = Boolean(job.action);
+          sending.add(job.id);
+          try {
+            await api(jobYoutubePath(job, "thumbnail"), {candidateId: selected.id});
+            if (!active()) return;
+            status.textContent = "YouTubeへの更新を受け付けました。";
+            await refreshReceipts();
+          } finally {
+            sending.delete(job.id);
+            if (active()) showActions();
+          }
+        }, "secondary small", (error) => { if (active()) status.textContent = error.message; });
+        button.disabled = Boolean(job.action) || sending.has(job.id);
         actions.append(button);
       }
     } else {
@@ -456,21 +477,24 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
     }
   }
 
-  const generate = publishingButton("候補を作る", () => change({action: "generate", title: trim(title.value)}, "完成動画から候補を作成中…"), "primary small");
-  const capture = publishingButton("試写中の場面を追加", () => {
-    const time = Math.round(preview.screen.currentTime * 1000) / 1000;
-    return change({action: "capture", title: trim(title.value), time}, "試写中の場面から候補を作成中…");
-  });
-  const setCapture = () => {
-    const original = preview.mediaVariant.value === "original";
-    capture.disabled = !original || !Number.isFinite(preview.screen.duration) || preview.screen.readyState < 1;
-    capture.title = original ? "試写の再生位置を使います。" : "元のMP4に切り替えると場面を追加できます。";
-  };
-  for (const event of ["loadedmetadata", "emptied", "durationchange"]) preview.screen.addEventListener(event, setCapture);
-  preview.mediaVariant.addEventListener("change", setCapture);
-  setCapture();
-  toolbox.append(generate, capture);
-  controls.append(toolbox, candidates, actions);
+  if (preview) {
+    const generate = publishingButton("候補を作る", () => change({action: "generate", title: trim(title.value)}, "完成動画から候補を作成中…"), "primary small");
+    const capture = publishingButton("試写中の場面を追加", () => {
+      const time = Math.round(preview.screen.currentTime * 1000) / 1000;
+      return change({action: "capture", title: trim(title.value), time}, "試写中の場面から候補を作成中…");
+    });
+    const setCapture = () => {
+      const original = preview.mediaVariant.value === "original";
+      capture.disabled = !original || !Number.isFinite(preview.screen.duration) || preview.screen.readyState < 1;
+      capture.title = original ? "試写の再生位置を使います。" : "元のMP4に切り替えると場面を追加できます。";
+    };
+    for (const event of ["loadedmetadata", "emptied", "durationchange"]) preview.screen.addEventListener(event, setCapture);
+    preview.mediaVariant.addEventListener("change", setCapture);
+    setCapture();
+    toolbox.append(generate, capture);
+    controls.append(toolbox);
+  }
+  controls.append(candidates, actions);
   section.append(node("h3", "YouTubeサムネイル"), controls, status);
   panel.append(section);
   controls.disabled = true;
@@ -492,7 +516,6 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
 
 async function showYoutubeHistory(target) {
   youtubeEditionTarget = target;
-  clearTimeout(captionTimer);
   clearTimeout(receiptTimer);
   const panel = $("youtube-edition");
   const path = "/api/cases/" + target.caseId + "/youtube";
@@ -527,7 +550,6 @@ async function showYoutubeHistory(target) {
 
 async function showYoutubeEdition(target) {
   youtubeEditionTarget = target;
-  clearTimeout(captionTimer);
   clearTimeout(receiptTimer);
   const panel = $("youtube-edition");
   const path = editionYoutubePath(target);
@@ -609,15 +631,48 @@ async function showYoutubeEdition(target) {
   const {mediaVariant} = preview;
   const updateThumbnailJobs = mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts);
   drawReceipts(items);
+  mountYoutubeDraft(panel, target, {settings, draft, mediaVariant, onSubmitted: async (result) => {
+    if (youtubeEditionTarget !== target) return;
+    if (result.caseId !== target.caseId || result.runId !== target.runId) {
+      const link = node("a", "同じ映像の送信記録を開く", "text-link");
+      link.href = caseHash(result.caseId) + "/" + result.runId + "/" + result.lang;
+      notify("このチャンネルには同じ映像の送信記録があります。");
+      $("notice").append(link);
+      return;
+    }
+    await showYoutubeEdition(target);
+    notify("YouTubeへの送信を受け付けました。");
+  }});
+  if (channel) {
+    const existing = node("details", null, "panel");
+    existing.append(node("summary", "YouTube Studioで投稿したこの作品を登録"));
+    const input = publishInput(existing, "YouTube動画ID", "videoId");
+    const confirmed = publishCheck(existing, "実際の映像と言語を確認済み", "confirmLanguage");
+    existing.append(publishingButton("この版と紐づける", async () => {
+      await api(path + "/register", {videoId: trim(input.value), channelId: channel.id, confirmLanguage: confirmed.checked});
+      await showYoutubeEdition(target);
+    }));
+    panel.append(existing);
+  }
+  panel.hidden = false;
+}
+
+
+function mountYoutubeDraft(panel, target, {
+  settings, draft, mediaVariant, onSubmitted, compact = false, canSubmit = () => true,
+  announce = notify, reportError = (error) => notify(error.message, true),
+}) {
+  const path = editionYoutubePath(target);
+  const channel = settings.channels?.[target.lang];
   const form = node("form", null, "youtube-draft");
   panel.append(form);
   form.onsubmit = (event) => event.preventDefault();
-  form.append(node("p", channel ? "投稿先　" + channel.title + " " + (channel.handle || channel.id) : "投稿先　未接続"));
+  if (!compact) form.append(node("p", channel ? "投稿先　" + channel.title + " " + (channel.handle || channel.id) : "投稿先　未接続"));
   const title = publishInput(form, "タイトル", "title", draft.title || "");
   title.maxLength = 100; title.required = true;
   const description = publishField(form, "概要欄", "description", node("textarea"));
   description.value = draft.description || ""; description.rows = 8;
-  addDescriptionLinksButton(form, description, path);
+  addDescriptionLinksButton(form, description, path, announce, reportError);
   const privacy = publishSelect(form, "公開範囲", "privacy", privacyChoices, draft.privacy || settings.defaultPrivacy);
   const extra = node("details", null, "panel");
   extra.append(node("summary", "投稿の詳細設定（タグ・カテゴリ・視聴者）"));
@@ -634,7 +689,7 @@ async function showYoutubeEdition(target) {
   const audience = publishSelect(extra, "子ども向けの指定", "madeForKids",
     [["false", "子ども向けではない"], ["true", "子ども向け"]], draft.madeForKids === true ? "true" : "false");
   const checks = node("div", null, "publishing-checks");
-  form.append(checks);
+  (compact ? extra : form).append(checks);
   const synthetic = publishCheck(checks, "申告が必要な合成・改変コンテンツを含む", "containsSyntheticMedia", draft.containsSyntheticMedia);
   const promotion = publishCheck(checks, "有料プロモーションを含む", "paidPromotion", draft.paidPromotion);
   const embed = publishCheck(checks, "外部サイトでの埋め込みを許可する", "embeddable", draft.embeddable !== false);
@@ -654,41 +709,390 @@ async function showYoutubeEdition(target) {
     document.createTextNode("が適用されます。投稿は他者の著作権やプライバシーを尊重してください。"));
   form.append(notices);
   const actions = node("div", null, "actions");
-  const save = publishingButton("投稿の下書きを保存", async () => {
-    await api(path + "/draft", formValue()); notify("投稿の下書きを保存しました。");
-  });
-  actions.append(save);
-  if (channel) actions.append(publishingButton("選んだ公開範囲で投稿", async () => {
-    if (!form.reportValidity()) return;
-    if (!window.confirm("「" + mediaVariant.selectedOptions[0].textContent + "」を " + channel.title +
-        " に「" + privacy.selectedOptions[0].textContent + "」で投稿しますか？")) return;
-    const result = await api(path + "/submit", {metadata: formValue(), channelId: channel.id,
-      mediaVariant: mediaVariant.value});
-    if (result.caseId !== target.caseId || result.runId !== target.runId) {
-      const link = node("a", "同じ映像の送信記録を開く", "text-link");
-      link.href = caseHash(result.caseId) + "/" + result.runId + "/" + result.lang;
-      notify("このチャンネルには同じ映像の送信記録があります。");
-      $("notice").append(link);
-      return;
-    }
-    await showYoutubeEdition(target);
-    notify("YouTubeへの送信を受け付けました。");
-  }, "primary small"));
-  form.append(actions);
+  actions.append(publishingButton("投稿の下書きを保存", async () => {
+    await api(path + "/draft", formValue());
+    announce("投稿の下書きを保存しました。");
+  }, "secondary small", reportError));
+
+  const submit = node("button", "選んだ公開範囲で投稿", "primary small");
+  submit.type = "button";
+  let sending = false;
+  const updateAvailability = () => { submit.disabled = sending || !canSubmit(); };
   if (channel) {
-    const existing = node("details", null, "panel");
-    existing.append(node("summary", "YouTube Studioで投稿したこの作品を登録"));
-    const input = publishInput(existing, "YouTube動画ID", "videoId");
-    const confirmed = publishCheck(existing, "実際の映像と言語を確認済み", "confirmLanguage");
-    existing.append(publishingButton("この版と紐づける", async () => {
-      await api(path + "/register", {videoId: trim(input.value), channelId: channel.id, confirmLanguage: confirmed.checked});
-      await showYoutubeEdition(target);
-    }));
-    panel.append(existing);
+    actions.append(submit);
+    updateAvailability();
+    submit.onclick = async () => {
+      if (sending || !canSubmit() || !form.reportValidity()) return;
+      const metadata = formValue();
+      const variant = mediaVariant.value;
+      if (!window.confirm("「" + metadata.title + "」の" + languageName[target.lang] + "版（" +
+          mediaVariant.selectedOptions[0].textContent + "）を " + channel.title +
+          " に「" + privacy.selectedOptions[0].textContent + "」で投稿しますか？")) return;
+      sending = true;
+      updateAvailability();
+      try {
+        const result = await api(path + "/submit", {metadata, channelId: channel.id, mediaVariant: variant});
+        await onSubmitted(result);
+      } catch (error) {
+        reportError(error);
+      } finally {
+        sending = false;
+        updateAvailability();
+      }
+    };
   }
-  panel.hidden = false;
+  form.append(actions);
+  return {readDraft: formValue, updateAvailability, isSending: () => sending};
 }
 
+let youtubeBatchDialog = null;
+
+function closeYoutubeBatch() {
+  youtubeBatchDialog?.close();
+}
+
+function openYoutubeBatch(trigger, works, thumbnailsOnly) {
+  const mode = thumbnailsOnly ? "サムネイル設定" : "YouTube投稿";
+  const history = new Map(works.map((work) => [work.id, themeVideoList.youtube.filter((job) => job.caseId === work.id)]));
+  const entries = works.flatMap((work) => ["ja", "en"].filter((lang) => work.completedLangs?.includes(lang) ||
+    thumbnailsOnly && history.get(work.id).some((job) => job.lang === lang && (job.videoId || youtubeUploadPending(job))))
+    .map((lang) => ({work, lang, drafts:new Map(), duplicates:new Map()})));
+  if (!entries.length) return;
+
+  const dialog = node("dialog", null, "youtube-batch");
+  youtubeBatchDialog = dialog;
+  const heading = node("h2", mode);
+  heading.id = "youtube-batch-heading";
+  dialog.setAttribute("aria-labelledby", heading.id);
+  const messages = node("p", null, "youtube-batch-notice subtle");
+  messages.setAttribute("role", "status");
+  const announce = (message) => { if (dialog.open) messages.textContent = message; };
+  const reportError = (error) => announce(error.message);
+  const header = node("header", null, "youtube-batch-header");
+  const close = publishingButton("閉じる", () => {
+    if (!blockSwitch()) dialog.close();
+  }, "quiet small", reportError);
+  close.autofocus = true;
+  const reload = publishingButton("状況を更新", async () => {
+    if (blockSwitch()) return;
+    const connection = await api("/api/youtube/settings");
+    if (!dialog.open || blockSwitch()) return;
+    const connectionChanged = JSON.stringify(settings) !== JSON.stringify(connection);
+    settings = connection;
+    await refresh(works.map((work) => work.id));
+    if (connectionChanged || !updatePane) await openEntry(index);
+  }, "quiet small", reportError);
+  header.append(heading, node("span", entries.length + "版", "subtle"), reload, close);
+  const content = node("div", null, "youtube-batch-content");
+  const queue = node("ol", null, "youtube-batch-queue");
+  queue.setAttribute("aria-label", "選んだ作品の言語版");
+  const reader = node("section", null, "youtube-batch-reader");
+  const navigation = node("div", null, "youtube-batch-navigation");
+  const previous = node("button", "前の版", "quiet small");
+  const next = node("button", "次の版", "quiet small");
+  previous.type = next.type = "button";
+  previous.onclick = () => openEntry(index - 1);
+  next.onclick = () => openEntry(index + 1);
+  const position = node("span", null, "subtle");
+  navigation.append(previous, position, next);
+  const editor = node("div", null, "youtube-batch-editor");
+  reader.append(navigation, editor);
+  content.append(queue, reader);
+  dialog.append(header, messages, content);
+
+  let index = 0;
+  let generation = 0;
+  let updatePane = null;
+  let stashDraft = null;
+  let isSending = null;
+  let settings;
+  let poll;
+  const details = new Map();
+  const reads = new Map();
+  const jobsFor = (entry) => (history.get(entry.work.id) || []).filter((job) => job.lang === entry.lang);
+  const jobsForRun = (entry, runId) => jobsFor(entry).filter((job) =>
+    job.runId === runId && job.channelId === settings?.channels?.[entry.lang]?.id);
+  const awaiting = (job) => Boolean(job.action) || youtubeUploadPending(job);
+  const thumbnailLabel = (job) => {
+    if (job.action === "thumbnail") return "設定を受付済み";
+    if (job.thumbnail === "done") return "設定済み";
+    if (job.status === "ready") {
+      if (!settings) return "処理完了";
+      const channel = settings.channels?.[job.lang];
+      if (channel?.id !== job.channelId) return "接続を確認";
+      return channel.intermediate === false ? "電話認証待ち" : "設定可";
+    }
+    return youtubeLabels[libraryVideoState(job)] || "確認待ち";
+  };
+  const jobLabel = (job) => youtubeLabels[libraryVideoState(job)] || "受付済み";
+  function entryLabel(entry) {
+    const jobs = jobsFor(entry);
+    if (thumbnailsOnly) {
+      const job = jobs.find((item) => item.id === entry.jobId) || jobs.find((item) => item.status === "ready") || jobs[0];
+      return job ? thumbnailLabel(job) : "投稿待ち";
+    }
+    const runId = entry.runId || entry.work.accepted?.[entry.lang] || entry.work.models?.[entry.lang]?.runId;
+    const duplicate = entry.duplicates.get(runId);
+    if (duplicate) return "送信記録あり";
+    const job = settings ? jobsForRun(entry, runId)[0] : jobs.find((item) => item.runId === runId);
+    return job ? jobLabel(job) : !runId && jobs.length ? "試行を確認" : "未投稿";
+  }
+  function blockSwitch() {
+    if (!isSending?.()) return false;
+    announce("この動画の投稿受付を確認中です。");
+    return true;
+  }
+  const queueButtons = entries.map((entry, offset) => {
+    const item = node("li");
+    const button = publishingButton(null, () => openEntry(offset), "youtube-batch-row", reportError);
+    const result = node("span", null, "youtube-batch-row-status");
+    const language = node("span", entry.lang === "ja" ? "日" : "英", "youtube-batch-language");
+    const title = node("span", entry.work.title, "youtube-batch-row-title");
+    title.title = entry.work.title;
+    button.append(language, title, result);
+    item.append(button);
+    queue.append(item);
+    return {button, result};
+  });
+  function updateQueue() {
+    const step = index + 1;
+    position.textContent = step + " / " + entries.length;
+    previous.disabled = step === 1;
+    next.disabled = step === entries.length;
+    queueButtons.forEach(({button, result}, i) => {
+      button.setAttribute("aria-current", i === index ? "true" : "false");
+      result.textContent = entryLabel(entries[i]);
+    });
+  }
+
+  async function readHistory(id) {
+    const request = (reads.get(id) || 0) + 1;
+    reads.set(id, request);
+    const result = await api("/api/cases/" + encodeURIComponent(id) + "/youtube");
+    if (!dialog.open || reads.get(id) !== request) return;
+    history.set(id, result.items);
+    themeVideoList.youtube = themeVideoList.youtube.filter((job) => job.caseId !== id).concat(result.items);
+    updateQueue();
+    if (entries[index].work.id === id) updatePane?.();
+    schedulePoll();
+  }
+
+  async function refresh(ids) {
+    for (let offset = 0; dialog.open && offset < ids.length; offset += 6) {
+      const results = await Promise.allSettled(ids.slice(offset, offset + 6).map(readHistory));
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) reportError(failure.reason);
+    }
+    schedulePoll();
+  }
+
+  function schedulePoll() {
+    clearTimeout(poll);
+    if (!dialog.open) return;
+    const ids = [...history].filter(([, jobs]) => jobs.some(awaiting)).map(([id]) => id);
+    if (ids.length) poll = setTimeout(() => refresh(ids), 3500);
+  }
+
+  function registerSubmitted(result, entry, runId) {
+    const sameEdition = result.caseId === entry.work.id && result.runId === runId && result.lang === entry.lang;
+    if (!sameEdition) {
+      entry.duplicates.set(runId, result);
+      return false;
+    }
+    const jobs = history.get(entry.work.id) || [];
+    history.set(entry.work.id, [result, ...jobs.filter((job) => job.id !== result.id)]);
+    themeVideoList.youtube = [result, ...themeVideoList.youtube.filter((job) => job.id !== result.id)];
+    return true;
+  }
+
+  function drawDestination(parent, channel, entry) {
+    const format = entry.work.shortSourceTitle ? "ショート" : "長尺";
+    parent.append(node("p", format + " ・ " + languageName[entry.lang] + " ・ " + (channel
+      ? channel.title + " " + (channel.handle || channel.id) : "チャンネル未接続"), "youtube-batch-destination"));
+    if (!channel) parent.append(externalLink("/#publishing", "YouTube設定を開く"));
+  }
+
+  async function drawPost(entry, detail, runs, channel, header, panel, current) {
+    const available = runs.filter((run) => run.editions?.[entry.lang]?.video);
+    if (!available.length) {
+      panel.append(node("p", "投稿できる完成映像がありません。"));
+      return;
+    }
+    const accepted = detail.accepted?.[entry.lang] || entry.work.accepted?.[entry.lang];
+    const run = available.find((item) => item.id === (entry.runId || accepted)) || available[0];
+    entry.runId = run.id;
+    const edition = run.editions[entry.lang];
+    const choice = publishSelect(header, "試行版", "batchRun", available.map((item) => [item.id,
+      "試行 " + (runs.length - runs.indexOf(item)) + (item.id === accepted ? "・採用" : "") +
+      "　" + (item.plan?.titles?.[entry.lang] || entry.work.title)]), run.id);
+    choice.onchange = () => {
+      if (blockSwitch()) { choice.value = run.id; return; }
+      entry.runId = choice.value;
+      openEntry(index);
+    };
+    const target = {caseId: entry.work.id, runId: run.id, lang: entry.lang};
+    const saved = entry.drafts.get(run.id);
+    const draft = await api(editionYoutubePath(target));
+    if (!current()) return;
+    const output = node("div", null, "youtube-batch-receipt");
+    const columns = node("div", null, "youtube-batch-review");
+    panel.append(output, columns);
+    const preview = mountUploadPreview(columns, target, edition, {active:current, initialVariant:saved?.variant});
+    const currentJob = () => entry.duplicates.get(run.id) || jobsForRun(entry, run.id)[0];
+    const form = mountYoutubeDraft(columns, target, {
+      settings, draft: {...draft, ...saved?.draft}, mediaVariant: preview.mediaVariant, compact:true,
+      canSubmit: () => Boolean(channel) && !currentJob(),
+      announce, reportError,
+      onSubmitted: async (result) => {
+        const added = registerSubmitted(result, entry, run.id);
+        if (!current()) return;
+        updateQueue();
+        updatePane();
+        announce(added && result.status === "queued" ? "YouTubeへの送信を受け付けました。" : "同じ映像の送信記録が見つかりました。");
+        await refresh([entry.work.id]);
+      },
+    });
+    isSending = form.isSending;
+    stashDraft = () => entry.drafts.set(run.id, {draft:form.readDraft(), variant:preview.mediaVariant.value});
+    updatePane = () => {
+      output.replaceChildren();
+      const job = currentJob();
+      if (job) {
+        output.append(node("strong", entry.duplicates.has(run.id) ? "同じ映像の送信記録あり" : jobLabel(job)));
+        if (job.videoId) output.append(externalLink("https://www.youtube.com/watch?v=" + job.videoId, "YouTubeで確認 ↗"));
+        if (job.error) addYoutubeBatchError(output, job.error);
+        if (job.caseId === target.caseId && job.runId === target.runId && ["attention", "failed"].includes(job.status) && !job.videoId) {
+          output.append(publishingButton("送信を再開", async () => {
+            if (!window.confirm("「" + (job.metadata?.title || entry.work.title) + "」の送信を再開しますか？")) return;
+            await api(jobYoutubePath(job, "retry"), {});
+            await refresh([entry.work.id]);
+          }, "quiet small", reportError));
+        }
+      }
+      form.updateAvailability();
+    };
+    updateQueue();
+    updatePane();
+  }
+
+  function drawThumbnails(entry, runs, channel, header, panel, current) {
+    const jobs = jobsFor(entry);
+    const job = jobs.find((item) => item.id === entry.jobId) || jobs.find((item) => item.status === "ready") || jobs[0];
+    if (!job) {
+      panel.append(node("p", "投稿済み・送信中の動画がありません。"));
+      return;
+    }
+    entry.jobId = job.id;
+    const labelForJob = (item) => {
+      const index = runs.findIndex((run) => run.id === item.runId);
+      return [index >= 0 && "試行 " + (runs.length - index), item.metadata?.title || item.title,
+        item.videoId || jobLabel(item)].filter(Boolean).join(" ・ ");
+    };
+    const jobChoice = publishSelect(header, "対象動画", "batchJob", jobs.map((item) => [item.id, labelForJob(item)]), job.id);
+    jobChoice.onchange = () => {
+      entry.jobId = jobChoice.value;
+      openEntry(index);
+    };
+
+    const target = {caseId: entry.work.id, runId: job.runId, lang: entry.lang};
+    const media = runs.find((run) => run.id === job.runId)?.editions?.[entry.lang];
+    const receipt = node("div", null, "youtube-batch-receipt");
+    const manual = node("div");
+    const columns = node("div", null, "youtube-batch-review");
+    panel.append(receipt, columns, manual);
+    const preview = media?.video ? mountUploadPreview(columns, target, media, {active:current, thumbnailOnly:true}) : null;
+    const updateThumbnails = mountYoutubeThumbnails(columns, target, preview, channel, () => refresh([entry.work.id]), {isCurrent:current});
+    let lastManualState = "";
+    updatePane = () => {
+      const latest = jobsFor(entry).find((item) => item.id === job.id) || job;
+      receipt.replaceChildren(node("strong", thumbnailLabel(latest)));
+      jobChoice.selectedOptions[0].textContent = labelForJob(latest);
+      if (latest.videoId) {
+        receipt.append(externalLink("https://studio.youtube.com/video/" + latest.videoId + "/edit", "YouTube Studio ↗"));
+      }
+      if (latest.error) addYoutubeBatchError(receipt, latest.error);
+      if (channel?.intermediate === false) receipt.append(node("span", "サムネイルの設定にはチャンネルの電話認証が必要です。"));
+      else if (awaiting(latest) && latest.status !== "ready") receipt.append(node("span", "YouTubeで処理が完了すると設定できます。"));
+      else if (latest.channelId !== channel?.id) receipt.append(node("span", "投稿したチャンネルに接続してください。"));
+      updateThumbnails([latest]);
+      const available = thumbnailUploadAvailable(latest, channel);
+      const manualState = available ? latest.action || "ready" : "";
+      if (manualState !== lastManualState) {
+        lastManualState = manualState;
+        manual.replaceChildren();
+        if (available) mountManualYoutubeThumbnail(manual, latest, async (action, payload) => {
+          if (!window.confirm("YouTube動画（" + latest.videoId + "）のサムネイルを更新しますか？")) return;
+          await api(jobYoutubePath(latest, action), payload);
+          if (current()) announce("サムネイルの更新を受け付けました。");
+          await refresh([entry.work.id]);
+        }, reportError);
+      }
+    };
+    updateQueue();
+    updatePane();
+  }
+
+  async function openEntry(offset) {
+    if (!dialog.open) return;
+    if (!entries[offset] || blockSwitch()) { updateQueue(); return; }
+    stashDraft?.();
+    for (const video of editor.querySelectorAll("video")) clearPlayer(video);
+    updatePane = stashDraft = isSending = null;
+    const request = ++generation;
+    const current = () => dialog.open && request === generation;
+    index = offset;
+    const entry = entries[index];
+    updateQueue();
+    reader.scrollTop = 0;
+    announce("");
+    editor.replaceChildren(node("p", "読み込み中…", "subtle"));
+    try {
+      const id = entry.work.id;
+      const detailPromise = details.has(id) ? Promise.resolve(details.get(id)) : api("/api/cases/" + encodeURIComponent(id));
+      const [detail, connection] = await Promise.all([
+        detailPromise, settings || api("/api/youtube/settings"), readHistory(id),
+      ]);
+      if (!current()) return;
+      details.set(id, detail);
+      settings = connection;
+      const runs = [...detail.runs].sort((a, b) => millis(b.created) - millis(a.created));
+      const channel = settings.channels?.[entry.lang];
+      const itemHeader = node("div", null, "youtube-batch-target");
+      itemHeader.append(node("h3", entry.work.title));
+      drawDestination(itemHeader, channel, entry);
+      const itemPanel = node("div");
+      editor.replaceChildren(itemHeader, itemPanel);
+      if (thumbnailsOnly) drawThumbnails(entry, runs, channel, itemHeader, itemPanel, current);
+      else await drawPost(entry, detail, runs, channel, itemHeader, itemPanel, current);
+    } catch (error) {
+      if (!current()) return;
+      editor.replaceChildren(publishingButton("この版を読み直す", () => openEntry(index), "quiet small", reportError));
+      reportError(error);
+    }
+  }
+
+  document.body.append(dialog);
+  dialog.addEventListener("cancel", (event) => { if (blockSwitch()) event.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    clearTimeout(poll);
+    for (const video of editor.querySelectorAll("video")) clearPlayer(video);
+    dialog.remove();
+    if (youtubeBatchDialog === dialog) youtubeBatchDialog = null;
+    if (!$("themes-view").hidden) {
+      drawThemeVideoList();
+      trigger.focus({preventScroll:true});
+    }
+  }, {once:true});
+  dialog.showModal();
+  openEntry(0);
+  refresh(works.filter((work) => work.id !== entries[0].work.id).map((work) => work.id));
+}
+
+
+function addYoutubeBatchError(parent, message) {
+  parent.append(node("span", message));
+  if (message.includes("再接続")) parent.append(externalLink("/#publishing", "YouTube設定を開く"));
+}
 
 function placementEnvironmentLabel(environment) {
   return environment === "production" ? "正式" : "β";

@@ -422,7 +422,8 @@ document.getElementById("library-refresh").addEventListener("click", async funct
 
 
 const themeVideoList = { themes: [], cases: [], youtube: [], placements: [], catalogAvailable: false,
-  expanded: new Map(), scroll: 0, descending: false, checks: null, pendingChecks: new Set(), checkRevision: 0 };
+  expanded: new Map(), youtubeSelection: new Set(), scroll: 0, descending: false,
+  checks: null, pendingChecks: new Set(), checkRevision: 0 };
 const themeStages = [1, 2, 3];
 const themePublishedDate = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
@@ -462,7 +463,20 @@ function themeVideoWork(item) {
   const adopted = [item.accepted?.ja && "日", item.accepted?.en && "英"].filter(Boolean);
   if (adopted.length) name.append(node("span", "採用 " + adopted.join("・"), "library-adopted"));
   text.append(name);
-  work.append(libraryThumbnail(item), text);
+  const pick = node("label", null, "theme-youtube-select");
+  if (themeHasVideo(item) || themeVideoList.youtube.some((job) => job.caseId === item.id && job.videoId)) {
+    const box = node("input");
+    box.type = "checkbox";
+    box.checked = themeVideoList.youtubeSelection.has(item.id);
+    box.setAttribute("aria-label", item.title + "をYouTube作業に選ぶ");
+    box.onchange = () => {
+      if (box.checked) themeVideoList.youtubeSelection.add(item.id);
+      else themeVideoList.youtubeSelection.delete(item.id);
+      drawThemeYoutubeActions();
+    };
+    pick.append(box);
+  }
+  work.append(pick, libraryThumbnail(item), text);
 
   const details = node("div", null, "theme-video-spec");
   const langs = item.completedLangs || [];
@@ -521,6 +535,7 @@ document.getElementById("theme-video-trash-form").addEventListener("submit", asy
   $("theme-video-trash-error").textContent = "";
   try {
     await api("/api/cases/" + encodeURIComponent(item.id) + "/library", {action: "trash"});
+    themeVideoList.youtubeSelection.delete(item.id);
     themeVideoList.cases = themeVideoList.cases.filter((entry) => entry.id !== item.id);
     state.cases = state.cases.filter((entry) => entry.id !== item.id);
     themeVideoTrashDialog.close();
@@ -806,7 +821,22 @@ function drawThemeVideoList() {
     results.append(block);
   }
   $("theme-video-count").textContent = count + "件 / " + groups.length + "テーマ";
+  drawThemeYoutubeActions();
   if (!count) results.append(node("p", "条件に一致するテーマはありません。", "library-empty"));
+}
+
+function themeYoutubeSelection() {
+  const cases = new Map(themeVideoList.cases.map((item) => [item.id, item]));
+  return [...themeVideoList.youtubeSelection].map((id) => cases.get(id)).filter(Boolean);
+}
+
+function drawThemeYoutubeActions() {
+  const selected = themeYoutubeSelection();
+  $("theme-youtube-count").textContent = selected.length + "件選択";
+  $("theme-youtube-post").disabled = !selected.some(themeHasVideo);
+  $("theme-youtube-thumbnail").disabled = !themeVideoList.youtube.some((job) =>
+    themeVideoList.youtubeSelection.has(job.caseId) && (job.videoId || youtubeUploadPending(job)));
+  $("theme-youtube-clear").disabled = !selected.length;
 }
 
 async function openThemeVideoList(version) {
@@ -825,6 +855,10 @@ async function openThemeVideoList(version) {
   $("theme-video-stage-filters").disabled = !themeVideoList.checks;
   Object.assign(themeVideoList, {themes: catalog.items || [], cases: production.items,
     youtube: publication.youtube, placements: publication.placements, catalogAvailable: !catalog.error});
+  const caseIds = new Set(production.items.map((item) => item.id));
+  for (const id of themeVideoList.youtubeSelection) {
+    if (!caseIds.has(id)) themeVideoList.youtubeSelection.delete(id);
+  }
   const status = $("theme-video-source-status");
   const messages = [];
   const hasPublishedDate = themeVideoList.themes.some((theme) => millis(theme.firstPublishedAt));
@@ -849,6 +883,14 @@ document.getElementById("theme-video-filter").addEventListener("submit", (event)
 document.getElementById("theme-video-query").addEventListener("input", drawThemeVideoList);
 document.getElementById("theme-video-state").addEventListener("change", drawThemeVideoList);
 document.getElementById("theme-video-stage-filters").addEventListener("change", drawThemeVideoList);
+document.getElementById("theme-youtube-post").onclick = (event) =>
+  openYoutubeBatch(event.currentTarget, themeYoutubeSelection(), false);
+document.getElementById("theme-youtube-thumbnail").onclick = (event) =>
+  openYoutubeBatch(event.currentTarget, themeYoutubeSelection(), true);
+document.getElementById("theme-youtube-clear").onclick = () => {
+  themeVideoList.youtubeSelection.clear();
+  drawThemeVideoList();
+};
 document.getElementById("theme-video-clear").addEventListener("click", function () {
   $("theme-video-filter").reset();
   drawThemeVideoList();
