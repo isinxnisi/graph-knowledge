@@ -267,7 +267,7 @@ function resetCase() {
 }
 async function route() {
   const version = ++state.routeVersion;
-  closeYoutubeBatch();
+  closeThemeVideoBatch();
   clearTimeout(state.poll); notify(); closeList();
   state.chosenIdea = null;
   resetCase();

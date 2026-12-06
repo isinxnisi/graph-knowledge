@@ -745,10 +745,25 @@ function mountYoutubeDraft(panel, target, {
   return {readDraft: formValue, updateAvailability, isSending: () => sending};
 }
 
-let youtubeBatchDialog = null;
+let themeVideoBatchDialog = null;
 
-function closeYoutubeBatch() {
-  youtubeBatchDialog?.close();
+function closeThemeVideoBatch() {
+  themeVideoBatchDialog?.close();
+}
+
+function showThemeVideoBatch(dialog, trigger, cleanup) {
+  themeVideoBatchDialog = dialog;
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => {
+    cleanup?.();
+    dialog.remove();
+    if (themeVideoBatchDialog === dialog) themeVideoBatchDialog = null;
+    if (!$("themes-view").hidden) {
+      drawThemeVideoList();
+      trigger.focus({preventScroll:true});
+    }
+  }, {once:true});
+  dialog.showModal();
 }
 
 function openYoutubeBatch(trigger, works, thumbnailsOnly) {
@@ -760,7 +775,6 @@ function openYoutubeBatch(trigger, works, thumbnailsOnly) {
   if (!entries.length) return;
 
   const dialog = node("dialog", null, "youtube-batch");
-  youtubeBatchDialog = dialog;
   const heading = node("h2", mode);
   heading.id = "youtube-batch-heading";
   dialog.setAttribute("aria-labelledby", heading.id);
@@ -1071,19 +1085,11 @@ function openYoutubeBatch(trigger, works, thumbnailsOnly) {
     }
   }
 
-  document.body.append(dialog);
   dialog.addEventListener("cancel", (event) => { if (blockSwitch()) event.preventDefault(); });
-  dialog.addEventListener("close", () => {
+  showThemeVideoBatch(dialog, trigger, () => {
     clearTimeout(poll);
     for (const video of editor.querySelectorAll("video")) clearPlayer(video);
-    dialog.remove();
-    if (youtubeBatchDialog === dialog) youtubeBatchDialog = null;
-    if (!$("themes-view").hidden) {
-      drawThemeVideoList();
-      trigger.focus({preventScroll:true});
-    }
-  }, {once:true});
-  dialog.showModal();
+  });
   openEntry(0);
   refresh(works.filter((work) => work.id !== entries[0].work.id).map((work) => work.id));
 }
@@ -1211,6 +1217,18 @@ function openVideoPicker(trigger, {title, hint, notice, candidates, currentVideo
 }
 function pendingPlacement(placement, item) {
   return Boolean(placement.supportsPrivateVideos && item?.privatePlacement || placement.supportsScheduledVideos && item?.publishAt);
+}
+function pendingPlacementEditions(placement, slots, entries) {
+  return slots.flatMap((slot) => slot.kind === "video" ? Object.entries(slot.editions).flatMap(([lang, edition]) => {
+    const entry = entries.find((item) => item.lang === lang && item.videoId === edition.videoId);
+    return pendingPlacement(placement, entry) ? [{slotId:slot.id, lang, videoId:edition.videoId, publishAt:entry.publishAt}] : [];
+  }) : []);
+}
+function placementCommand(environment, placement, slots, pending, action, requestId) {
+  return {environment:environment.id, action, requestId, themeId:placement.themeId,
+    revision:placement.revision, expectedGeneration:placement.generation, slots,
+    checkScheduledVideos:placement.supportsScheduledVideos && pending.some((entry) => entry.publishAt),
+    checkPrivateVideos:placement.supportsPrivateVideos && pending.length > 0};
 }
 function placementVideoNotice(lang, issue) {
   const channel = productionLanguage[lang] + "チャンネル";
@@ -1394,16 +1412,9 @@ function buildPlacementEditor(editor, placement, environment, entries, checkIssu
         + (skipped ? " 新しい版で照合できなかった画像・位置 " + skipped + "件は候補に含めていません。" : ""));
     }, "quiet small"));
   }
-  const pendingEditions = () => slots.flatMap((slot) => slot.kind === "video" ? Object.entries(slot.editions)
-    .flatMap(([lang, edition]) => {
-      const entry = entries.find((item) => item.lang === lang && item.videoId === edition.videoId);
-      if (!pendingPlacement(placement, entry)) return [];
-      return [{slotId:slot.id, lang, videoId:edition.videoId, publishAt:entry.publishAt}];
-    }) : []);
-  const changePayload = (action, requestId) => ({environment: environment.id, action, requestId,
-    themeId: placement.themeId, revision: placement.revision, expectedGeneration: placement.generation, slots,
-    checkScheduledVideos: placement.supportsScheduledVideos && pendingEditions().some((entry) => entry.publishAt),
-    checkPrivateVideos: placement.supportsPrivateVideos && pendingEditions().length > 0});
+  const pendingEditions = () => pendingPlacementEditions(placement, slots, entries);
+  const changePayload = (action, requestId) =>
+    placementCommand(environment, placement, slots, pendingEditions(), action, requestId);
   const check = () => {
     if (slots.some((slot) => !slot.positions.length || (slot.kind === "video" && !Object.keys(slot.editions).length))) {
       throw new Error("すべての掲載枠に表示場所と画像または動画を選んでください。");
@@ -1546,16 +1557,351 @@ async function placementWorks(entries) {
       attempt:index < 0 ? null : detail.runs.length - index, thumbnail:run?.editions?.[item.lang]?.contactSheet};
   });
 }
+async function loadPlacementCandidates() {
+  const videos = await api("/api/placement/videos").catch(async (error) => {
+    if (error.status !== 404) throw error;
+    const delivery = await api("/api/publication/status");
+    return {items: delivery.youtube};
+  });
+  return {...videos, items:await placementWorks(videos.items)};
+}
+
+async function readBatchPlacement(environment, group) {
+  const find = async (q) => {
+    const {themes} = await api("/api/placement/themes?" + new URLSearchParams({environment:environment.id, q}));
+    return themes.find((theme) => theme.id === group.id);
+  };
+  const match = await find(group.title.slice(0, 200)) || await find("");
+  const revision = match?.revision || group.revision;
+  if (!revision) throw new Error("この掲載先に同じIDの公開テーマがありません。");
+  const read = (rev) => api("/api/placement/theme?" + new URLSearchParams({
+    environment:environment.id, themeId:group.id, revision:rev,
+  }));
+  let placement = await read(revision);
+  if (placement.latestRevision && placement.latestRevision !== revision) placement = await read(placement.latestRevision);
+  if (placement.themeId !== group.id || !placement.latestRevision || placement.latestRevision !== placement.revision) {
+    throw new Error("この掲載先で同じテーマの公開最新版を確認できません。");
+  }
+  return placement;
+}
+
+function batchPlacementRows(group, placement, entries, draft) {
+  const openings = placement.slots.filter((slot) => slot.kind === "video" && slot.positions.some((position) => position.kind === "theme"));
+  const placed = {ja:new Set(), en:new Set()};
+  for (const slot of openings) {
+    for (const [lang, edition] of Object.entries(slot.editions)) placed[lang].add(edition.videoId);
+  }
+  return group.works.map((work) => {
+    const items = entries.filter((item) => item.caseId === work.id && item.themeId === group.id && item.videoId);
+    const format = items.find((item) => ["short", "landscape"].includes(item.format))?.format ||
+      (work.shortSourceTitle ? "short" : "landscape");
+    const owns = (lang, edition) => items.some((item) => item.lang === lang && item.videoId === edition.videoId);
+    const reusable = openings.filter((slot) => slot.format === format && slot.positions.length === 1 &&
+      Object.entries(slot.editions).every(([lang, edition]) => owns(lang, edition)));
+    const existing = reusable.length === 1 ? reusable[0] : null;
+    if (!draft.ids.has(work.id) || placement.slots.some((slot) => slot.id === draft.ids.get(work.id))) {
+      draft.ids.set(work.id, placementId());
+    }
+    const editions = ["ja", "en"].map((lang) => {
+      const current = items.filter((item) => item.lang === lang && placed[lang].has(item.videoId));
+      const choices = items.filter((item) => item.lang === lang && item.format === format &&
+        !placed[lang].has(item.videoId) && (item.canEmbed || pendingPlacement(placement, item)))
+        .sort((a, b) => Number(b.runId === work.accepted?.[lang]) - Number(a.runId === work.accepted?.[lang]) ||
+          (b.attempt || 0) - (a.attempt || 0) || Number(Boolean(b.canEmbed)) - Number(Boolean(a.canEmbed)));
+      const key = work.id + ":" + lang;
+      const saved = draft.choices.get(key);
+      const selected = saved === undefined ? (current.length ? "" : choices[0]?.videoId || "")
+        : choices.some((item) => item.videoId === saved) ? saved : "";
+      return {lang, key, current, choices, selected};
+    });
+    return {work, format, existing, slotId:draft.ids.get(work.id), editions};
+  });
+}
+
+function openThemePlacementBatch(trigger, works) {
+  const catalog = new Map(themeVideoList.themes.map((theme) => [theme.id, theme]));
+  const byTheme = new Map();
+  for (const work of works) {
+    if (!work.themeId) continue;
+    if (!byTheme.has(work.themeId)) {
+      const theme = catalog.get(work.themeId);
+      byTheme.set(work.themeId, {id:work.themeId, title:theme?.title || work.themeTitle || work.title,
+        revision:theme?.revision || work.revision, works:[]});
+    }
+    byTheme.get(work.themeId).works.push(work);
+  }
+  const groups = [...byTheme.values()];
+  if (!groups.length) return;
+
+  const dialog = node("dialog", null, "youtube-batch placement-batch");
+  const heading = node("h2", "テーマ掲載");
+  heading.id = "placement-batch-heading";
+  dialog.setAttribute("aria-labelledby", heading.id);
+  const header = node("header", null, "youtube-batch-header");
+  const destination = publishSelect(header, "掲載先", "placementBatchEnvironment", []);
+  header.prepend(heading, node("span", groups.length + "テーマ", "subtle"));
+  const notice = node("p", null, "youtube-batch-notice subtle");
+  notice.setAttribute("role", "status");
+  const tell = (message) => { if (dialog.open) notice.textContent = message; };
+  const report = (error) => tell(error.message);
+  const refresh = publishingButton("読み直す", () => load(), "quiet small", report);
+  const close = publishingButton("閉じる", () => { if (!busy) dialog.close(); }, "quiet small", report);
+  close.autofocus = true;
+  header.append(refresh, close);
+  const content = node("div", null, "youtube-batch-content");
+  const queue = node("ol", null, "youtube-batch-queue");
+  queue.setAttribute("aria-label", "掲載先のテーマ");
+  const reader = node("section", null, "youtube-batch-reader");
+  content.append(queue, reader);
+  dialog.append(header, notice, content);
+
+  let environments = [];
+  let videos;
+  let index = 0;
+  let sequence = 0;
+  let busy = false;
+  let loading = false;
+  const drafts = new Map();
+  const stateKey = (group) => destination.value + ":" + group.id;
+  const queueButtons = groups.map((group, offset) => {
+    const item = node("li");
+    const button = node("button", null, "youtube-batch-row");
+    button.type = "button";
+    button.onclick = () => open(offset);
+    const title = node("span", group.title, "youtube-batch-row-title");
+    title.title = group.title;
+    const status = node("span", null, "youtube-batch-row-status");
+    button.append(node("span", group.works.length + "件", "subtle"), title, status);
+    item.append(button);
+    queue.append(item);
+    return {button, status};
+  });
+  function updateQueue() {
+    destination.disabled = busy || loading || !environments.length;
+    refresh.disabled = busy || loading;
+    close.disabled = busy;
+    queueButtons.forEach(({button, status}, offset) => {
+      button.disabled = busy || loading || !environments.length;
+      button.setAttribute("aria-current", offset === index ? "true" : "false");
+      status.textContent = drafts.get(stateKey(groups[offset]))?.status || "未確認";
+    });
+  }
+
+  function draw(group, placement, environment, draft) {
+    const rows = batchPlacementRows(group, placement, videos.items, draft);
+    const current = node("header", null, "youtube-batch-target");
+    current.append(node("h3", placement.title), node("p", placementEnvironmentLabel(environment.id) +
+      " ・ 公開第" + placement.revision + "版 ・ テーマ画面の冒頭", "youtube-batch-destination"));
+    reader.replaceChildren(current);
+    const form = node("div", null, "placement-batch-rows");
+    const controls = [];
+    for (const row of rows) {
+      const line = node("div", null, "placement-batch-row");
+      const detail = node("div", null, "placement-batch-work");
+      detail.append(node("strong", row.work.title), node("small", row.format === "short" ? "ショート" : "長尺", "subtle"));
+      line.append(detail);
+      for (const edition of row.editions) {
+        const field = node("div", null, "placement-batch-language");
+        const title = edition.current.map((item) => placementVideoName(item) || item.videoId).join(" ／ ");
+        const caption = node("small", title ? "掲載中 " + title : edition.choices.length ? "" : "掲載できる動画なし", "subtle");
+        caption.title = title;
+        const select = publishSelect(field, languageName[edition.lang], edition.key, [
+          ["", edition.current.length ? "掲載中の動画を維持" : "追加しない"],
+          ...edition.choices.map((item) => [item.videoId, [
+            item.attempt && "試行 " + item.attempt,
+            item.publishAt ? "公開予約" : item.privatePlacement ? "非公開" : youtubeLabels[item.privacy],
+            placementVideoName(item) || item.videoId,
+          ].filter(Boolean).join(" ・ ")]),
+        ], edition.selected);
+        select.setAttribute("aria-label", row.work.title + "の" + languageName[edition.lang] + "版");
+        select.disabled = !edition.choices.length;
+        select.onchange = () => {
+          edition.selected = select.value;
+          draft.choices.set(edition.key, select.value);
+          preview.replaceChildren();
+          update();
+        };
+        field.append(caption);
+        controls.push({select, edition});
+        line.append(field);
+      }
+      form.append(line);
+    }
+    reader.append(form);
+    for (const lang of ["ja", "en"]) {
+      if (videos.checkIssues?.[lang]) reader.append(placementVideoNotice(lang, videos.checkIssues[lang]));
+    }
+    if (videos.scheduleCheckFailed && !Object.keys(videos.checkIssues || {}).length) {
+      reader.append(node("p", "一部の動画をYouTubeで確認できませんでした。", "status-box bad"));
+    }
+
+    const footer = node("div", null, "placement-batch-actions");
+    const summary = node("span", null, "subtle");
+    summary.setAttribute("role", "status");
+    const preview = node("section", null, "placement-batch-preview");
+    function plan() {
+      const slots = structuredClone(placement.slots);
+      const changed = new Set();
+      let added = 0, replaced = 0;
+      for (const row of rows) {
+        const selected = row.editions.filter((edition) => edition.selected);
+        if (!selected.length) continue;
+        const slot = row.existing ? slots.find((item) => item.id === row.existing.id)
+          : {id:row.slotId, kind:"video", format:row.format, positions:[{kind:"theme"}], editions:{}};
+        for (const {lang, selected:videoId} of selected) {
+          if (slot.editions[lang]) replaced++;
+          else added++;
+          slot.editions[lang] = {videoId};
+          changed.add(lang + ":" + videoId);
+        }
+        if (!row.existing) slots.push(slot);
+      }
+      return {slots, added, replaced, changed};
+    }
+    let previewButton, save;
+    function update() {
+      const result = plan();
+      const count = result.added + result.replaced;
+      const full = result.slots.length > 48;
+      const available = rows.some((row) => row.editions.some((edition) => edition.choices.length || edition.current.length));
+      draft.status = full ? "枠の上限" : count ? "反映待ち" : draft.saved ? "反映済み" : available ? "変更なし" : "候補なし";
+      summary.textContent = full ? "この版には掲載枠を48件まで設定できます。" :
+        count ? ["追加 " + result.added + "本", "差し替え " + result.replaced + "本"].join(" ／ ") :
+          available ? "追加・差し替えはありません。" : "選択した作品に掲載可能な動画がありません。";
+      previewButton.disabled = busy || !count || full;
+      save.disabled = busy || !count || full;
+      for (const {select, edition} of controls) select.disabled = busy || !edition.choices.length;
+      updateQueue();
+    }
+    async function apply(action) {
+      const {slots, added, replaced, changed} = plan();
+      if (busy || !(added + replaced) || slots.length > 48) return;
+      const pending = pendingPlacementEditions(placement, slots, videos.items);
+      const stages = pending.some((entry) => changed.has(entry.lang + ":" + entry.videoId));
+      let request = placementId();
+      if (action === "save") {
+        const message = placementEnvironmentLabel(environment.id) + "の「" + placement.title + "」公開第" + placement.revision +
+          "版の冒頭に、" + summary.textContent + "を反映しますか？" +
+          (replaced ? "\n差し替え元の動画は冒頭の該当枠から外れます。" : "") +
+          "\n限定公開の動画もテーマの訪問者が視聴できます。" +
+          (stages ? "\n非公開の動画は、YouTubeで再生可能になってから表示されます。" : "");
+        if (!window.confirm(message)) return;
+        const key = JSON.stringify([placement.revision, placement.generation, slots]);
+        if (draft.request?.key !== key) draft.request = {key, id:request};
+        request = draft.request.id;
+      }
+      busy = true;
+      update();
+      tell(action === "save" ? "掲載先に保存中…" : "掲載プレビューを確認中…");
+      let updated;
+      try {
+        const result = await api("/api/placement/theme", placementCommand(environment, placement, slots, pending, action, request));
+        if (action === "save") {
+          if (result.themeId !== group.id || result.revision !== placement.revision || result.generation <= placement.generation) {
+            throw new Error("保存後の掲載版を確認できません。掲載設定を読み直してください。");
+          }
+          updated = result;
+          draft.saved = true;
+          draft.request = null;
+          for (const {edition} of controls) draft.choices.set(edition.key, "");
+          const publication = await api("/api/publication/status").catch(() => null);
+          if (publication) themeVideoList.placements = publication.placements;
+          tell(stages ? "掲載設定を保存しました。非公開の動画は再生可能になってから表示されます。" : "テーマ掲載を反映しました。");
+        } else if (dialog.open) {
+          describePlacementPreview(preview, result, environment);
+          if (stages) preview.append(node("p", "非公開の動画は、YouTubeで再生可能になると表示されます。", "subtle"));
+          tell("");
+        }
+      } catch (error) {
+        if (action === "preview" && dialog.open && (error.code === "VIDEO_VERIFICATION_UNAVAILABLE" || error.status === 503)) {
+          describePlacementPreview(preview, localPlacementPreview(placement, slots, videos.items), environment, true);
+          tell("");
+        } else {
+          report(error);
+        }
+      } finally {
+        busy = false;
+        if (dialog.open) {
+          if (updated && updated.latestRevision === updated.revision) draw(group, updated, environment, draft);
+          else if (updated) open(index);
+          else update();
+        }
+      }
+    }
+    // These buttons use the form's availability after every request, including failures.
+    previewButton = node("button", "掲載プレビュー", "secondary small");
+    save = node("button", "このテーマに反映", "primary small");
+    previewButton.type = save.type = "button";
+    previewButton.onclick = () => apply("preview");
+    save.onclick = () => apply("save");
+    footer.append(summary, previewButton, save);
+    reader.append(footer, preview);
+    update();
+  }
+
+  async function open(offset) {
+    if (busy || loading || !dialog.open || !environments.length) return;
+    const request = ++sequence;
+    index = offset;
+    const group = groups[index];
+    const environment = environments.find((item) => item.id === destination.value);
+    const key = stateKey(group);
+    const draft = drafts.get(key) || {choices:new Map(), ids:new Map()};
+    drafts.set(key, draft);
+    reader.scrollTop = 0;
+    reader.replaceChildren(node("p", "掲載設定を読み込み中…", "subtle"));
+    tell("");
+    updateQueue();
+    try {
+      const placement = await readBatchPlacement(environment, group);
+      if (dialog.open && request === sequence) draw(group, placement, environment, draft);
+    } catch (error) {
+      if (!dialog.open || request !== sequence) return;
+      draft.status = "要確認";
+      reader.replaceChildren(node("h3", group.title), node("p", error.message, "subtle"));
+      updateQueue();
+    }
+  }
+
+  async function load() {
+    if (busy || loading) return;
+    loading = true;
+    ++sequence;
+    updateQueue();
+    tell("掲載先と動画を確認中…");
+    reader.replaceChildren();
+    try {
+      const [settings, candidates] = await Promise.all([api("/api/placement/settings"), loadPlacementCandidates()]);
+      if (!dialog.open) return;
+      videos = candidates;
+      const selected = destination.value;
+      environments = settings.environments.filter((item) => item.configured);
+      destination.replaceChildren(...environments.map((item) => option(item.id, placementEnvironmentLabel(item.id))));
+      destination.value = environments.some((item) => item.id === selected) ? selected
+        : environments.find((item) => item.id === "production")?.id || environments[0]?.id || "";
+      if (!environments.length) throw new Error("制作室の掲載先接続を確認してください。");
+    } catch (error) {
+      environments = [];
+      destination.replaceChildren();
+      report(error);
+      return;
+    } finally {
+      loading = false;
+      updateQueue();
+    }
+    await open(index);
+  }
+
+  destination.onchange = () => open(index);
+  dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+  showThemeVideoBatch(dialog, trigger);
+  load();
+}
+
+
 async function openPlacementDesk(version = state.routeVersion) {
-  const [settings, videos] = await Promise.all([
-    api("/api/placement/settings"),
-    api("/api/placement/videos").catch(async (error) => {
-      if (error.status !== 404) throw error;
-      const delivery = await api("/api/publication/status");
-      return {items: delivery.youtube};
-    }),
-  ]);
-  const works = await placementWorks(videos.items);
+  const [settings, videos] = await Promise.all([api("/api/placement/settings"), loadPlacementCandidates()]);
+  const works = videos.items;
   if (version !== state.routeVersion) return;
   const desk = $("placement-desk"), lookup = node("form", null, "placement-search");
   const results = node("div", null, "placement-results"), editor = node("div");

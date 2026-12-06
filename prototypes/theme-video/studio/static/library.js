@@ -836,6 +836,7 @@ function drawThemeYoutubeActions() {
   $("theme-youtube-post").disabled = !selected.some(themeHasVideo);
   $("theme-youtube-thumbnail").disabled = !themeVideoList.youtube.some((job) =>
     themeVideoList.youtubeSelection.has(job.caseId) && (job.videoId || youtubeUploadPending(job)));
+  $("theme-youtube-placement").disabled = !selected.some((item) => item.themeId);
   $("theme-youtube-clear").disabled = !selected.length;
 }
 
@@ -887,6 +888,8 @@ document.getElementById("theme-youtube-post").onclick = (event) =>
   openYoutubeBatch(event.currentTarget, themeYoutubeSelection(), false);
 document.getElementById("theme-youtube-thumbnail").onclick = (event) =>
   openYoutubeBatch(event.currentTarget, themeYoutubeSelection(), true);
+document.getElementById("theme-youtube-placement").onclick = (event) =>
+  openThemePlacementBatch(event.currentTarget, themeYoutubeSelection());
 document.getElementById("theme-youtube-clear").onclick = () => {
   themeVideoList.youtubeSelection.clear();
   drawThemeVideoList();
