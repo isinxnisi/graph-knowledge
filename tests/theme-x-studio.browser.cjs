@@ -200,8 +200,16 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
 
     const visibleModel=page.getByLabel("生成モデル");
     assert.equal(await visibleModel.isVisible(),true);
-    assert.equal(await page.getByLabel("資料の読み方").isVisible(),false);
+    assert.equal(await page.getByLabel("資料の読み方").isVisible(),true);
+    assert.equal(await page.getByRole("button",{name:"テーマ自動選択で生成"}).isVisible(),true);
     assert.equal(await page.getByLabel("投稿に載せるリンク").isVisible(),false);
+    const ungenerated=page.locator(".x-ungenerated-themes");
+    assert.equal(await ungenerated.evaluate(item=>item.open),false);
+    await ungenerated.locator(":scope > summary").click();
+    await ungenerated.getByRole("link",{name:"もう一つの公開テーマ",exact:true}).waitFor();
+    assert.equal(await ungenerated.getByRole("button",{name:"もう一つの公開テーマの案を作る"}).isEnabled(),true);
+    assert.equal(await ungenerated.getByRole("link",{name:"非公開テーマ",exact:true}).count(),0);
+    await ungenerated.locator(":scope > summary").click();
     await Promise.all([page.waitForResponse(response=>response.url().includes("/api/x-posts?")&&response.url().includes("tab=draft")),
       visibleModel.selectOption("claude-sonnet-5-5@high")]);
     assert.equal(await visibleModel.inputValue(),"claude-sonnet-5-5@high");
@@ -413,14 +421,23 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const candidate=page.locator(".x-post-row").filter({hasText:"既存案と見どころが違う別案。"});
     assert.equal(await candidate.getByLabel("投稿日時（JST）").count(),0);
     await candidate.getByRole("button",{name:"採用",exact:true}).click();
-    await candidate.waitFor({state:"detached"});
+    await candidate.getByText("採用済み",{exact:true}).waitFor();
+    assert.equal(await candidate.locator(".x-preview").isVisible(),true);
+    assert.equal(await candidate.getByRole("button",{name:"英語案を作る"}).isVisible(),true);
+    await completedMark.check();
+    await archiveHeading.waitFor();
+    assert.equal(await candidate.locator(".x-preview").isVisible(),true);
+    assert.equal(await archive.locator(".x-preview").isVisible(),false);
+    await archiveHeading.click();
+    await completedMark.uncheck();
+    await archive.waitFor({state:"detached"});
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
-    await candidate.getByText("採用",{exact:true}).waitFor();
+    await candidate.getByText("採用済み",{exact:true}).waitFor();
     await candidate.getByRole("button",{name:"採用を取り消す"}).click();
     await candidate.waitFor({state:"detached"});
     await page.getByRole("button",{name:"下書き",exact:true}).click();
     await candidate.getByRole("button",{name:"採用",exact:true}).click();
-    await candidate.waitFor({state:"detached"});
+    await candidate.getByText("採用済み",{exact:true}).waitFor();
     await page.getByRole("button",{name:"採用済み",exact:true}).click();
     await candidate.getByLabel("投稿日時（JST）").fill("2027-01-20T20:00");
     await candidate.getByRole("button",{name:"日時を予約"}).click();
