@@ -18,7 +18,7 @@ when = (datetime.now(timezone.utc).replace(second=0,microsecond=0)+timedelta(day
 account = {"id": id, "username":"plunode_isolated", "paused":False, "buffer_ready":True, "buffer_language":"ja", "reserved":1, "next_post_at":when, "version":1, "mode":"auto",
            "settings":{"languages":["ja"],"times":["09:00","20:00"],"daily":2,"monthly":62,
                        "budgetCents":1240,"horizon":7,"intervalMinutes":180}}
-english = {**account, "id":"1869472122270123457", "username":"plunode_en_isolated", "mode":"draft",
+english = {**account, "id":"1869472122270123457", "username":"plunode_en_isolated", "mode":"draft", "paused":True,
            "buffer_language":"en", "reserved":0, "next_post_at":None, "settings":{**account["settings"],"languages":["en"]}}
 destinations = [{"language":"ja","handle":account["username"],"accountId":id},
                 {"language":"en","handle":english["username"],"accountId":english["id"]}]
@@ -141,7 +141,7 @@ print("http://127.0.0.1:"+str(server.server_port), flush=True)
 server.serve_forever()
 `;
 
-test("X投稿はPCとスマホで設定・編集・停止・取消が操作できる", {timeout:60_000},async()=>{
+test("X投稿はPCとスマホで設定・編集・停止・取消が操作できる", {timeout:90_000},async()=>{
   const python=spawn(process.env.PLUNODE_STUDIO_TEST_PYTHON||"python",["-B","-c",fixture],{
     cwd:join(__dirname,"..","prototypes","theme-video","studio"),
     stdio:["ignore","pipe","pipe"],
@@ -173,7 +173,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
       contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64"),
     }));
     await page.goto(root+"/#x-posts");
-    const heading=page.getByRole("heading",{name:"日本語 · @plunode_isolated · 自動投稿中"});
+    const heading=page.getByRole("heading",{name:"日本語 · @plunode_isolated"});
     await heading.waitFor();
     const draftGroup=page.locator(".x-draft-group");
     const original=page.locator("#x-post-fc330732-a074-4eed-99c2-b03ba4cdaa73");
@@ -301,7 +301,7 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     const english=page.getByRole("button",{name:/^English · @plunode_en_isolated/});
     assert.equal(await japanese.getAttribute("aria-pressed"),"true");
     await english.click();
-    await page.getByRole("heading",{name:"English · @plunode_en_isolated · 下書きのみ"}).waitFor();
+    await page.getByRole("heading",{name:"English · @plunode_en_isolated"}).waitFor();
     assert.equal(await page.getByText("条件Aで結果が変わった。",{exact:false}).count(),0);
     const frequency=page.locator("#x-frequency-settings");
     await openDetails(frequency);
@@ -321,20 +321,48 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert.equal(await page.getByLabel("1日の上限",{exact:true}).inputValue(),"1");
     await page.setViewportSize({width:390,height:844});
     await english.click();
-    await page.getByRole("heading",{name:"English · @plunode_en_isolated · 下書きのみ"}).waitFor();
+    await page.getByRole("heading",{name:"English · @plunode_en_isolated"}).waitFor();
     assert.equal(await page.getByLabel("1日の上限",{exact:true}).inputValue(),"3");
     assert.equal(await replenish.isChecked(),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     await japanese.click();
     await heading.waitFor();
-    await page.getByRole("button",{name:"全アカウントの自動投稿を停止"}).click();
-    await page.getByRole("heading",{name:"日本語 · @plunode_isolated · 全体停止中"}).waitFor();
-    await page.getByRole("button",{name:"全体停止を解除"}).click();
+    const delivery=page.getByRole("group",{name:"予約投稿",exact:true});
+    const selectedDelivery=delivery.getByRole("group",{name:"選択中の投稿先"});
+    const globalDelivery=delivery.getByRole("group",{name:"全投稿先"});
+    await selectedDelivery.getByText("この投稿先は予約時刻に送信",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("動作",{exact:true}).count(),0);
+    await globalDelivery.getByRole("button",{name:"全体を停止",exact:true}).click();
+    await globalDelivery.getByText("全体停止中",{exact:true}).waitFor();
+    await english.click();
+    await page.getByRole("heading",{name:"English · @plunode_en_isolated"}).waitFor();
+    await selectedDelivery.getByText("この投稿先は停止中",{exact:true}).waitFor();
+    const enabling=[];
+    const recordEnable=request=>{
+      if(request.method()==="POST"&&request.url().endsWith("/api/x-posts")){
+        const data=request.postDataJSON();
+        if(["settings","pause"].includes(data.action))enabling.push(data);
+      }
+    };
+    page.on("request",recordEnable);
+    await selectedDelivery.getByRole("button",{name:"この投稿先を有効にする",exact:true}).click();
+    await selectedDelivery.getByText("この投稿先は有効",{exact:true}).waitFor();
+    page.off("request",recordEnable);
+    assert.deepEqual(enabling.map(({action,mode,paused})=>({action,mode,paused})),[
+      {action:"settings",mode:"auto",paused:undefined},{action:"pause",mode:undefined,paused:false},
+    ]);
+    assert(enabling.every(request=>request.accountId==="1869472122270123457"));
+    await globalDelivery.getByText("再開する投稿先 @plunode_isolated、@plunode_en_isolated",{exact:true}).waitFor();
+    await japanese.click();
     await heading.waitFor();
-    await page.getByRole("button",{name:"自動投稿を停止",exact:true}).click();
-    await page.getByRole("heading",{name:"日本語 · @plunode_isolated · 停止中"}).waitFor();
-    await page.getByRole("button",{name:"再開",exact:true}).click();
-    await heading.waitFor();
+    await selectedDelivery.getByRole("button",{name:"この投稿先を停止",exact:true}).click();
+    await selectedDelivery.getByText("この投稿先は停止中",{exact:true}).waitFor();
+    await globalDelivery.getByText("再開する投稿先 @plunode_en_isolated",{exact:true}).waitFor();
+    await globalDelivery.getByRole("button",{name:"全体停止を解除",exact:true}).click();
+    await globalDelivery.getByText("全体停止なし",{exact:true}).waitFor();
+    await selectedDelivery.getByText("この投稿先は停止中",{exact:true}).waitFor();
+    await selectedDelivery.getByRole("button",{name:"この投稿先の送信を開始",exact:true}).click();
+    await selectedDelivery.getByText("この投稿先は予約時刻に送信",{exact:true}).waitFor();
     await settings.locator(":scope > summary").click();
 
     const row=page.locator("#x-post-729a1e2d-f4be-495b-9bd2-337ef91de9b4");

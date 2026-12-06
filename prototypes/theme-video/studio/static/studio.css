@@ -740,6 +740,9 @@ button.library-thumb { cursor: zoom-in; }
 .x-status-strip { padding: .2rem 0; }
 .x-status-strip h2, .x-theme-focus h3 { font-size: 1rem; }
 .x-next-post { font-size: .86rem; }
+.x-reservation-delivery { gap: .3rem .85rem; padding: .25rem 0 .4rem; border-bottom: 1px solid #cbd9d3; font-size: .85rem; }
+.x-reservation-switch { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .45rem; min-width: 0; }
+.x-delivery-stopped { color: #795322; font-weight: 650; }
 .x-active { color: #245c55; font-size: .84rem; font-weight: 700; }
 .x-creation { align-items: center; }
 .x-creation > details[open] { flex: 1 0 100%; }

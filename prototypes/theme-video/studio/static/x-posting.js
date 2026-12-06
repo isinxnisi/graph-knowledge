@@ -270,20 +270,19 @@ function renderXDesk(data,version){
   if(!account){desk.append(node("p","接続したXアカウントがありません。","subtle"),setup);return;}
 
   const health=remote.health, online=health&&Date.now()-Date.parse(health.checked_at)<150000;
-  const mode=remote.globalPaused?"全体停止中":account.paused?"停止中":account.mode==="auto"?"自動投稿中":"下書きのみ";
   const accountRuns=data.local.runs.filter(run=>!run.account_id||run.account_id===account.id);
   const latest=accountRuns[0];
   const running=accountRuns.find(run=>["generating","queued","delivery","delivery_hold"].includes(run.state));
   const reserved=remote.schedule.filter(post=>["scheduled","checking"].includes(post.state));
   const next=reserved[0];
   const status=node("div",null,"x-status-strip");
-  status.append(node("h2",(account.buffer_language?languageName[account.buffer_language]+" · ":"")+"@"+account.username+" · "+mode),
+  status.append(node("h2",(account.buffer_language?languageName[account.buffer_language]+" · ":"")+"@"+account.username),
     node("span","下書き "+(remote.draftCount??0)+"件"+
       (remote.adoptionEnabled?" · 採用済み "+(remote.adoptedCount??0)+"件":"")+" · 予約 "+reserved.length+"件","subtle"));
   if(next)status.append(node("span","次回 "+xDate(next.scheduled_at)+" · "+next.title,"x-next-post"));
   if(running)status.append(node("span",xStates[running.state],"x-active"));
   else if(latest?.state==="saved")status.append(node("span","直近の案を保存済み","subtle"));
-  desk.append(status);
+  desk.append(status,xReservationDelivery(remote,version));
   if(latest?.state==="failed"&&latest.reason){
     const label=latest.generation?"直近の案を保存できませんでした":"直近の案を生成できませんでした";
     const note=node("p",null,"error x-generation-problem");
@@ -301,11 +300,8 @@ function renderXDesk(data,version){
   const settings=xSettings(remote,version);
   settings.open=opened.has(settings.id);
   setup.append(settings);
-  const pauses=node("div",null,"x-controls");
-  pauses.append(xMutation(account.paused?"再開":"自動投稿を停止","pause",()=>({paused:!account.paused}),version),
-    xMutation(remote.globalPaused?"全体停止を解除":"全アカウントの自動投稿を停止","global-pause",()=>({paused:!remote.globalPaused}),version));
-  setup.append(pauses,node("p","生成側 "+(replenishEnabled?"自動補充":"手動生成")+
-    " · 送信側 "+(health?.problem?"要確認":online?"稼働中":"未接続・停止")+" · 最終同期 "+xDate(remote.syncedAt),"subtle"));
+  setup.append(node("p","生成側 "+(replenishEnabled?"自動補充":"手動生成")+
+    " · 送信ワーカー "+(health?.problem?"要確認":online?"稼働中":"未接続・停止")+" · 最終同期 "+xDate(remote.syncedAt),"subtle"));
   if(buffer?.target)setup.append(node("p","Buffer投稿先 "+buffer.target.organization_name+" · @"+buffer.target.handle,"subtle"));
 
   const modelOptions=(xModelCatalogue?.items??[]).filter(item=>remote.adoptionEnabled||item.family!=="Claude");
@@ -530,28 +526,67 @@ function xDestinationPicker(destinations,remote,selected,version){
   }
   return nav;
 }
+function xReservationDelivery(remote,version){
+  const {account,globalPaused}=remote;
+  const enabled=account.mode==="auto"&&!account.paused;
+  const panel=node("div",null,"x-toolbar x-reservation-delivery");
+  panel.setAttribute("role","group");
+  panel.setAttribute("aria-label","予約投稿");
+  const selected=node("div",null,"x-reservation-switch");
+  selected.setAttribute("role","group");
+  selected.setAttribute("aria-label","選択中の投稿先");
+  const accountState=!account.buffer_ready?"この投稿先は未接続":!enabled?"この投稿先は停止中":
+    globalPaused?"この投稿先は有効":"この投稿先は予約時刻に送信";
+  selected.append(node("span",accountState,enabled&&account.buffer_ready?"x-active":"x-delivery-stopped"));
+  if(enabled)selected.append(xMutation("この投稿先を停止","pause",()=>({paused:true}),version));
+  else if(account.buffer_ready)selected.append(xEnableReservationDelivery(account,globalPaused,version));
+  const global=node("div",null,"x-reservation-switch");
+  global.setAttribute("role","group");
+  global.setAttribute("aria-label","全投稿先");
+  global.append(node("span",globalPaused?"全体停止中":"全体停止なし",globalPaused?"x-delivery-stopped":"subtle"),
+    xMutation(globalPaused?"全体停止を解除":"全体を停止","global-pause",()=>({paused:!globalPaused}),version));
+  const active=remote.accounts.filter(item=>item.buffer_ready&&item.mode==="auto"&&!item.paused);
+  if(globalPaused)global.append(node("span",active.length?"再開する投稿先 "+active.map(item=>"@"+item.username).join("、"):"有効な投稿先 0件","subtle"));
+  panel.append(node("strong","予約投稿"),selected,global);
+  if(!enabled||globalPaused)panel.append(node("span","停止中も下書き・採用・日時の予約ができます。","subtle"));
+  return panel;
+}
+function xEnableReservationDelivery(account,globalPaused,version){
+  const environment=xDesk.environment,accountId=account.id;
+  const settingsId=xOperation(),resumeId=xOperation();
+  return publishingButton(globalPaused?"この投稿先を有効にする":"この投稿先の送信を開始",async()=>{
+    if(environment!==xDesk.environment||accountId!==xDesk.accountId)
+      throw new Error("表示中の環境・アカウントを読み直してください。");
+    if(account.mode!=="auto")await xPost({environment,accountId,action:"settings",operationId:settingsId,
+      version:account.version,mode:"auto",settings:account.settings});
+    if(account.paused)await xPost({environment,accountId,action:"pause",operationId:resumeId,paused:false});
+    if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
+    await refreshXDesk(version);
+    notify(globalPaused?"この投稿先を有効にしました。送信開始には全体停止の解除が必要です。":
+      "この投稿先を有効にしました。予約時刻に送信します。");
+  },"primary small");
+}
 function xSettings(remote,version){
   const {account,buffer,legacyUsage}=remote, s=account.settings;
   const panel=node("details",null,"x-options");
   panel.id="x-frequency-settings";
-  panel.append(node("summary","頻度・利用枠・動作設定"));
+  panel.append(node("summary","投稿時刻・頻度と利用枠"));
   const form=node("div",null,"x-controls");
-  const mode=publishSelect(form,"動作","mode",[["draft","下書きのみ"],["auto","自動投稿"]],account.mode);
   const times=xField(form,"投稿時刻（JST、空白区切り）",s.times.join(" "));
   const daily=xField(form,"1日の上限",s.daily,"number"), monthly=xField(form,"月間投稿の上限",s.monthly,"number");
-  const horizon=xField(form,"先何日分まで補充",s.horizon,"number"), interval=xField(form,"投稿間隔の下限（分）",s.intervalMinutes,"number");
+  const horizon=xField(form,"予約枠の日数",s.horizon,"number"), interval=xField(form,"投稿間隔の下限（分）",s.intervalMinutes,"number");
   let languages=()=>[account.buffer_language];
   if(!account.buffer_language){
     const ja=publishCheck(form,"日本語","ja",s.languages.includes("ja")),en=publishCheck(form,"英語","en",s.languages.includes("en"));
     languages=()=>[ja.checked&&"ja",en.checked&&"en"].filter(Boolean);
   }
-  form.append(xMutation("VPSへ設定を保存","settings",()=>({version:account.version,mode:mode.value,settings:{
+  form.append(xMutation("VPSへ設定を保存","settings",()=>({version:account.version,mode:account.mode,settings:{
     times:times.value.trim().split(/\s+/),daily:Number(daily.value),monthly:Number(monthly.value),horizon:Number(horizon.value),
     intervalMinutes:Number(interval.value),
     languages:languages()}}),version));
   panel.append(form,node("p",remote.adoptionEnabled?
-    "自動補充の予約は設定に合わせて割り当て直します。指定した日時は維持し、下書きのみの間は送信を停止します。":
-    "設定を保存すると将来の予約を新しい枠へ割り当て直します。下書きのみでは下書きへ戻ります。"));
+    "自動補充の予約は設定に合わせて割り当て直します。個別や一括で確定した日時は維持します。":
+    "設定を保存すると将来の予約を新しい枠へ割り当て直します。"));
   if(buffer){
     panel.append(node("p","直近約30日のVPS使用量 · Buffer作成・取消 "+buffer.usage.writes+"回、読取 "+buffer.usage.reads+
       "回。VPSの全チャンネル合計の運用上限 "+buffer.requestLimit+"回。"),
