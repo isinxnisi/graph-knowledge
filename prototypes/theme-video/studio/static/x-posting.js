@@ -518,6 +518,7 @@ function xDestinationPicker(destinations,remote,selected,version){
   for(const item of [...destinations].sort((a,b)=>Number(b.language==="ja")-Number(a.language==="ja"))){
     const account=remote.accounts.find(candidate=>candidate.id===item.accountId);
     const button=publishingButton(languageName[item.language]+" · @"+item.handle,async()=>{
+      if(xDesk.accountId===account.id)return;
       xDesk.accountId=account.id;
       xDesk.offset=0;
       await refreshXDesk(version);
