@@ -92,7 +92,10 @@ class DirectProductionTest(unittest.TestCase):
             return {}
 
         def japanese(work, prompt, *_):
-            self.assertIn("ショートを新しく演出", prompt)
+            self.assertIn("縦画面で観る人の体験からショートを組み立ててください", prompt)
+            brief = (work / "BRIEF.md").read_text(encoding="utf-8")
+            self.assertIn("その場面自体の面白さが伝わるなら、切り出して縦画面に仕立てるだけで一本", brief)
+            self.assertIn("構成や演出を組み直せます", brief)
             return deliver(work, "Japanese edit")
 
         def adaptation(work, prompt, *_):
@@ -101,7 +104,7 @@ class DirectProductionTest(unittest.TestCase):
             self.assertEqual((work / "project/staging.txt").read_text(), "Japanese edit")
             self.assertIn("選ばれた日本語版", prompt)
             brief = (work / "BRIEF.md").read_text(encoding="utf-8")
-            self.assertNotIn("縦画面で初めて出会う人に届ける新作", brief)
+            self.assertNotIn("前後を知らない人も引き込まれる一場面", brief)
             self.assertIn("被写体のデザイン", brief)
             return deliver(work, "English edit")
 

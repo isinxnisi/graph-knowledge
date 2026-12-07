@@ -271,7 +271,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
         elif edition_work.get("kind") == "adaptation":
             assignment = "選ばれた日本語版の面白さを引き継ぎ、英語の観客に届く一本にしてください。"
         elif snapshot.get("shortSource"):
-            assignment = f"『{snapshot['shortSource']['title']}』から、縦画面で初めて観る人のためにショートを新しく演出してください。"
+            assignment = f"『{snapshot['shortSource']['title']}』を取材の起点に、縦画面で観る人の体験からショートを組み立ててください。"
         else:
             assignment = f"「{snapshot['title']}」から、Plunodeの一本をお願いします。"
         prompt = (assignment +
