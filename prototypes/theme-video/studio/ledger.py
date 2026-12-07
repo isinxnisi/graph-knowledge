@@ -330,6 +330,8 @@ class Ledger:
                 db.execute("ALTER TABLE runs ADD COLUMN short_prompt_version INTEGER REFERENCES short_prompts(version)")
             if "is_finish" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN is_finish INTEGER NOT NULL DEFAULT 0")
+            if "manual_finish" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN manual_finish INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS finish_by_parent ON runs(parent) WHERE is_finish=1")
             db.execute("INSERT OR IGNORE INTO finish_prompts(version,text) VALUES(1,?)", (DEFAULT_FINISH_PROMPT,))
             db.execute("INSERT OR IGNORE INTO short_prompts(version,text) VALUES(1,?)", (DEFAULT_SHORT_PROMPT,))
@@ -506,6 +508,9 @@ class Ledger:
         if "finishPromptVersion" in data and (
                 type(finish_version) is not int or not 1 <= finish_version < 2**63 or lang):
             raise ValueError("保存した仕上げ指示を選んでください。")
+        manual_finish = data.get("manualFinish", False)
+        if type(manual_finish) is not bool or (manual_finish and (not revise_edition or finish_version is None)):
+            raise ValueError("仕上げ指示で作り直す元の完成版と指示の版を選んでください。")
         short_version = data.get("shortPromptVersion")
         if "shortPromptVersion" in data and (type(short_version) is not int or not 1 <= short_version < 2**63 or lang):
             raise ValueError("保存したショートの制作指示を選んでください。")
@@ -586,7 +591,7 @@ class Ledger:
             langs = list(LANGS) if language == "both" else [language]
             if parent:
                 row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason,
-                                          finish_prompt_version,short_prompt_version
+                                          finish_prompt_version,short_prompt_version,manual_finish
                                     FROM runs WHERE id=? AND case_id=?""", (parent, case_id)).fetchone()
                 if not row:
                     raise ValueError("元の試行が見つかりません。")
@@ -632,6 +637,7 @@ class Ledger:
                     model, langs, draft_edit = row["model"], json.loads(row["langs"]), True
                     finish_version = row["finish_prompt_version"]
                     short_version = row["short_prompt_version"]
+                    manual_finish = bool(row["manual_finish"])
                     if lang == "ja" and "en" in langs:
                         plan["authorDraft"].pop("en", None)
                 elif lang:
@@ -704,12 +710,12 @@ class Ledger:
             status, progress = ("script_ready", "修正版の台本を保存しました") if draft_edit else ("queued", "順番待ち")
             db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,
                                         previous_japanese,editorial_origin,production_mode,revision_base,
-                                        finish_prompt_version,short_prompt_version,active_seconds)
-                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                                        finish_prompt_version,short_prompt_version,manual_finish,active_seconds)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                        (run_id, case_id, parent, model, packed(langs), reason, status, progress,
                         now, packed(plan) if plan else None, int(script_first),
                         packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode,
-                        revision_base, finish_version, short_version))
+                        revision_base, finish_version, short_version, int(manual_finish)))
             result = {"id": case_id, "runId": run_id}
             db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
@@ -910,6 +916,8 @@ class Ledger:
                 item["shortPromptVersion"] = run["short_prompt_version"]
             if run["is_finish"]:
                 item["finishSource"] = run["parent"]
+            if run["manual_finish"]:
+                item["manualFinish"] = True
             if tokens:
                 item["tokenUsage"] = tokens
             if run["production_mode"] == CODEX_FILM:
@@ -1145,6 +1153,7 @@ class Ledger:
         langs, editions = json.loads(row["langs"]), json.loads(row["editions"])
         plan = json.loads(row["plan"]) if row["plan"] else None
         draft = bool(row["script_first"])
+        use_finish_prompt = row["is_finish"] or row["manual_finish"]
         brief = row["brief"]
         if row["proposal"]:
             choice = json.loads(row["proposal"])
@@ -1180,8 +1189,8 @@ class Ledger:
             if lang in editions or (draft and (plan or {}).get("authorDraft", {}).get(lang)):
                 continue
             label = "日本語" if lang == "ja" else "英語"
-            progress("作者が" + label + ("の映像を仕上げ中" if row["is_finish"]
-                                       else "の台本を執筆中" if draft else "の映像を制作中"))
+            progress("作者が" + label + ("の台本を執筆中" if draft
+                                       else "の映像を仕上げ中" if use_finish_prompt else "の映像を制作中"))
             source_folder, source_plan = parent_folder, parent_plan
             if not revision_base and lang == "en" and "ja" in langs:
                 source_folder, source_plan = folder, plan
@@ -1193,7 +1202,7 @@ class Ledger:
                     raise ValueError("作り直しの元に選んだ完成版を開けません。")
                 request["editionWork"] = {"kind": "revision", "runId": revision_base, "language": lang,
                                           "title": source_plan.get("titles", {}).get(lang)}
-                if row["is_finish"]:
+                if use_finish_prompt:
                     request["editionWork"]["finishPrompt"] = row["finish_prompt"]
                     sources = [*request.get("sources", []), *source_plan.get("sources", [])]
                     request["sources"] = list({source["id"]: source for source in sources}.values())
@@ -1213,7 +1222,7 @@ class Ledger:
             if langs == ["en"]:
                 if request.get("editionWork", {}).get("kind") == "adaptation":
                     plan["japaneseMasterRunId"] = source_folder.name
-                elif row["is_finish"] and source_plan.get("japaneseMasterRunId"):
+                elif use_finish_prompt and source_plan.get("japaneseMasterRunId"):
                     plan["japaneseMasterRunId"] = source_plan["japaneseMasterRunId"]
                 elif parent_has_japanese and not plan.get("japaneseMasterRunId"):
                     plan["japaneseMasterRunId"] = parent_folder.name
@@ -1234,7 +1243,7 @@ class Ledger:
                 db.execute("UPDATE runs SET plan=?,editions=? WHERE id=?", (packed(plan), packed(editions), run))
                 case_activity.record(db, case_id, "script_saved" if draft else "edition_ready", lang)
         status, note = ("script_ready", "台本を確認できます") if draft else ("done", "書き出し完了")
-        queue_finish = not draft and row["finish_prompt_version"] is not None and not row["is_finish"]
+        queue_finish = not draft and row["finish_prompt_version"] is not None and not use_finish_prompt
         now = clock()
         with self.db() as db:
             db.execute("UPDATE runs SET status=?,progress=?,error=NULL,pause_requested=0 WHERE id=?", (status, note, run))

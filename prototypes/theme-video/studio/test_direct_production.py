@@ -226,6 +226,61 @@ class DirectProductionTest(unittest.TestCase):
             self.assertEqual(desk.media(job["id"], source["id"], lang, "video.mp4").read_bytes(), lang.encode())
             self.assertEqual(desk.media(job["id"], finish["id"], lang, "video.mp4").read_bytes(), ("finished " + lang).encode())
 
+    def test_manual_finish_uses_a_saved_prompt_in_a_single_revision_even_after_draft_edit(self):
+        desk = Ledger(self.root)
+        catalog = lambda: [{"id": "fixture", "available": True}]
+        snapshot = lambda *_: self.snap
+        request = {"themeId": self.snap["themeId"], "revision": 4, "model": "fixture", "requestId": "source"}
+        with self.assertRaisesRegex(ValueError, "作り直す元の完成版"):
+            desk.submit("cases", {**request, "manualFinish": True, "finishPromptVersion": 1}, snapshot, catalog)
+        source = desk.submit("cases", request, snapshot, catalog)
+        case_id, origin = source["id"], source["runId"]
+        authored = []
+
+        def produce(snap, brief, model, folder, lang, *, draft, plan, parent_folder, **kwargs):
+            authored.append(folder.name)
+            if folder.name != origin:
+                self.assertEqual(snap["editionWork"], {"kind": "revision", "runId": origin,
+                                 "title": "紙", "language": "ja", "finishPrompt": "根拠を深めて演出する"})
+                self.assertIn("音の変化を残す", brief)
+                self.assertEqual(parent_folder.name, origin)
+            if draft:
+                return {"titles": {lang: "紙"}, "authorDraft": {lang: "紙の台本"}}
+            output = folder / lang
+            output.mkdir(exist_ok=True)
+            (output / "video.mp4").write_bytes(folder.name.encode())
+            (output / "subtitles.srt").touch()
+            (output / "timings.json").write_text("[]")
+            return {"titles": {lang: "紙"}, "sources": [], "scenes": []}
+
+        def process():
+            return desk.process_next(None, None, produce=produce)
+
+        self.assertTrue(process())
+        desk.production_prompts("finish", {"text": "根拠を深めて演出する"})
+        revision = {"parent": origin, "model": "fixture", "language": "ja", "reviseEdition": True,
+                    "finishPromptVersion": 2, "manualFinish": True, "reason": "音の変化を残す"}
+        finished = desk.submit("runs", {**revision, "requestId": "finish"}, snapshot, catalog, case_id)["runId"]
+        desk.production_prompts("finish", {"text": "あとから保存した仕上げ指示"})
+        self.assertTrue(process())
+        self.assertFalse(process())
+        draft = desk.submit("runs", {**revision, "requestId": "draft", "scriptFirst": True},
+                            snapshot, catalog, case_id)["runId"]
+        self.assertTrue(process())
+        edited = desk.submit("runs", {"requestId": "edit", "parent": draft, "model": "fixture", "lang": "ja",
+                                     "draftText": "修正した台本", "reason": "台本を手直し"}, snapshot, catalog, case_id)["runId"]
+        desk.resume(case_id, edited)
+        self.assertTrue(process())
+        self.assertFalse(process())
+        detail = desk.case(case_id)
+        self.assertEqual(authored, [origin, finished, draft, edited])
+        for run_id in (finished, edited):
+            run = next(run for run in detail["runs"] if run["id"] == run_id)
+            self.assertEqual((run["status"], run["manualFinish"], run["finishPromptVersion"], run["revisionBase"]),
+                             ("done", True, 2, origin))
+            self.assertNotIn("finishSource", run)
+        self.assertEqual(desk.media(case_id, origin, "ja", "video.mp4").read_bytes(), origin.encode())
+
     def test_finish_is_inherited_by_an_edited_draft_and_can_retry_a_failed_followup(self):
         desk = Ledger(self.root)
         catalog = lambda: [{"id": "fixture", "available": True}]

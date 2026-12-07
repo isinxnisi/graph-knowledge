@@ -271,12 +271,27 @@ function finishPromptControls(name) {
     if (checkbox.checked) editor.load();
   };
   return {
-    syncMode() { root.hidden = name !== "short" && $(name + "-mode").value !== authorMode; },
+    syncMode() {
+      root.hidden = (name !== "short" && $(name + "-mode").value !== authorMode)
+        || (name === "rerun" && manualFinishRequested());
+    },
     reset() { checkbox.checked = false; panel.hidden = true; },
     payload: () => root.hidden || !checkbox.checked ? {} : {finishPromptVersion: editor.version()},
   };
 }
 const finishForms = Object.fromEntries(modelForms.map((name) => [name, finishPromptControls(name)]));
+const manualFinishEditor = promptVersionEditor($("rerun-manual-finish-prompt"), "finish", "仕上げ指示");
+
+function manualFinishRequested() {
+  return state.rerunParent?.reviseEdition && $("rerun-method").value === "finish";
+}
+$("rerun-method").onchange = () => {
+  if (manualFinishRequested()) {
+    finishForms.rerun.reset();
+    manualFinishEditor.load();
+  }
+  syncRerunFields();
+};
 
 function shortPromptControls(name) {
   const panel = $(name + "-prompt-panel");
@@ -294,7 +309,8 @@ function refreshGenerationButtons() {
   for (const name of ["new", "rerun"]) {
     const form = $(name + "-form"), language = $(name + "-language").value;
     const origin = name === "new" ? (state.chosenIdea ? "この案で" : "テーマから") : "";
-    form.querySelector('[value="video"]').textContent = origin + productionLanguage[language] + "の動画を生成";
+    form.querySelector('[value="video"]').textContent = name === "rerun" && manualFinishRequested()
+      ? "仕上げ指示で作り直す" : origin + productionLanguage[language] + "の動画を生成";
     disableSubmitButtons(form, (name === "new" && !state.chosen && !state.chosenIdea) || !selectedProfile(name) || form.dataset.busy === "1");
     const ideas = form.querySelector('[value="ideas"]');
     if (ideas && !supportsIdeaModel(selectedProfile(name))) ideas.disabled = true;
@@ -485,7 +501,7 @@ function ensureSelection(lang) {
     || available.find((r) => !r.finishSource) || available[0])?.id || "";
 }
 function finishLabel(run) {
-  return run.finishSource ? " · 仕上げ稿" : run.finishPromptVersion ? " · 仕上げ前" : "";
+  return run.finishSource || run.manualFinish ? " · 仕上げ稿" : run.finishPromptVersion ? " · 仕上げ前" : "";
 }
 function editionLabel(run, lang) {
   if (state.detail.reference) return "品質の見本";
@@ -835,7 +851,8 @@ function compareCandidates() {
       list.push({ key: JSON.stringify([run.id, lang]), lang, run });
     }
   }
-  const paired = ({run, lang}) => lang === state.lang && (run.finishSource === current?.id || current?.finishSource === run.id);
+  const sourceOfFinish = (run) => run?.manualFinish ? run.revisionBase : run?.finishSource;
+  const paired = ({run, lang}) => lang === state.lang && (sourceOfFinish(run) === current?.id || sourceOfFinish(current) === run.id);
   return current ? list.sort((a, b) => Number(paired(b)) - Number(paired(a))) : list;
 }
 function drawComparison() {
@@ -958,6 +975,8 @@ function statusButton(run) {
 function syncRerunFields() {
   const target = state.rerunParent, sourceShort = state.detail?.shortSource;
   $("rerun-prompt-panel").hidden = !sourceShort;
+  $("rerun-method-field").hidden = !target?.reviseEdition;
+  $("rerun-manual-finish-prompt").hidden = !manualFinishRequested();
   const mode = $("rerun-mode"), language = $("rerun-language");
   mode.disabled = Boolean(sourceShort || target?.reviseEdition);
   if (mode.disabled && mode.value !== authorMode) {
@@ -971,13 +990,15 @@ function syncRerunFields() {
   if (target) language.value = target.language;
   else if (allowEnglish && !english) language.value = "en";
   language.disabled = Boolean(target);
-  $("rerun-reason").placeholder = target?.reviseEdition
-    ? "例：冒頭の絵だけ変えて、語りとテンポは残す"
-    : "空欄なら元の企画で生成します";
+  $("rerun-reason").placeholder = manualFinishRequested()
+    ? "今回の仕上げで特に意識してほしい点"
+    : target?.reviseEdition ? "例：冒頭の絵だけ変えて、語りとテンポは残す" : "空欄なら元の企画で生成します";
   refreshGenerationButtons();
 }
 function setRerunParent(run, language = "ja", reviseEdition = false) {
   state.rerunParent = run ? { runId: run.id, language, reviseEdition } : null;
+  $("rerun-method").value = "revision";
+  manualFinishEditor.reset();
   $("rerun-target").hidden = !run;
   $("rerun-target-label").textContent = run
     ? (reviseEdition ? productionLanguage[language] + "・元の映像" : "元の台本")
@@ -998,7 +1019,7 @@ function openRerunFrom(run, language, reviseEdition = false) {
     }
   }
   $("rerun-panel").open = true;
-  $("rerun-reason").focus();
+  $(reviseEdition ? "rerun-method" : "rerun-reason").focus();
 }
 $("rerun-target-clear").onclick = () => setRerunParent(null);
 $("revise-edition").onclick = () => {
@@ -1656,6 +1677,10 @@ formAction("rerun-form", async (version, action) => {
     productionMode: $("rerun-mode").value, scriptFirst: action !== "video",
     ...shortPrompts.rerun.payload(), ...finishForms.rerun.payload() };
   if (target?.reviseEdition) payload.reviseEdition = true;
+  if (manualFinishRequested()) {
+    payload.manualFinish = true;
+    payload.finishPromptVersion = manualFinishEditor.version();
+  }
   const result = await submitRun("rerun." + state.detail.id, detailPath("/runs"), payload);
   if (state.routeVersion !== version) return;
   state.resumeAfter = result.runId; setRerunParent(null); $("rerun-reason").value = ""; $("rerun-panel").open = false;

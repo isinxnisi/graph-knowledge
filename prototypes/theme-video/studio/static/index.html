@@ -247,6 +247,14 @@
                 <p id="rerun-model-note" class="subtle" hidden></p>
                 <label for="rerun-mode">映像の作り方</label><select id="rerun-mode"><option value="codex-film-v1">作者に一本を直接依頼</option><option value="directed-film-v1">演出・作画・試写に分けて制作</option><option value="boards-v1">既存の資料図版で制作</option></select>
                 <label for="rerun-language">制作する言語</label><select id="rerun-language"><option value="ja">日本語を先に制作</option><option value="both">日本語・英語の両版を制作</option></select>
+                <div id="rerun-method-field" hidden>
+                  <label for="rerun-method">作り直し方</label>
+                  <select id="rerun-method">
+                    <option value="revision">通常の作り直し</option>
+                    <option value="finish">仕上げ指示で作り直す</option>
+                  </select>
+                  <div id="rerun-manual-finish-prompt" class="prompt-editor" hidden></div>
+                </div>
                 <label for="rerun-reason">今回の制作で変えたい点（任意）</label>
                 <textarea id="rerun-reason" rows="5" maxlength="1000" placeholder="空欄なら元の企画で生成します"></textarea>
                 <details id="rerun-prompt-panel" class="short-prompt-panel" hidden>
