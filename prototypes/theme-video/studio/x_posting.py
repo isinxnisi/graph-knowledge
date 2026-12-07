@@ -197,7 +197,8 @@ class XPosting:
             for account_id, theme_id, title in db.execute(
                     "SELECT account_id,theme_id,title FROM x_studio_theme_completion WHERE environment=?", (env,)):
                 completed.setdefault(account_id, {})[theme_id] = title
-        return {"configured": bool(row), "englishAdaptationEnabled": True, "replenish": bool(row and row["replenish"]),
+        return {"configured": bool(row), "englishAdaptationEnabled": True, "refinementEnabled": True,
+                "replenish": bool(row and row["replenish"]),
                 "completedThemes": completed,
                 "replenishAccounts": {item["account_id"]: bool(item["enabled"]) for item in preferences},
                 "modelAccounts": {account: effective for account, selection in models.items()

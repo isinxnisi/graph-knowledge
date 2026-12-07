@@ -63,7 +63,7 @@ function xMutation(label,action,payload,version,style){
     if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
     if(action==="generate"){
       if(xDesk.tab==="themes"){xDesk.tab="draft"; xDesk.offset=0;}
-      notify(fields.refinement?"推敲を開始しました。比較するまで本文は保存されません。":undefined);
+      notify(fields.refinement?"推敲を開始しました。元の本文は「本文を保存」まで残ります。":undefined);
       await refreshXDesk(version);
       return;
     }
@@ -211,7 +211,8 @@ function xThemeList(rows){
 }
 function renderXDesk(data,version){
   const desk=$("x-posts-desk");
-  const remote=data.remote&&{...data.remote,englishAdaptationEnabled:data.local.englishAdaptationEnabled===true};
+  const remote=data.remote&&{...data.remote,englishAdaptationEnabled:data.local.englishAdaptationEnabled===true,
+    refinementEnabled:data.local.refinementEnabled===true};
   const account=remote?.account;
   const environment=xDesk.environment;
   if(xDesk.tab==="adopted"&&!remote?.adoptionEnabled){
@@ -882,7 +883,8 @@ function xCard(post,remote,version,canGenerate,opened){
     const controls=node("div",null,"x-controls");
     controls.append(xMutation("この候補を取消","cancel",()=>payload,version));
     card.append(edit);
-    if(post.state==="draft")card.append(xRefinement(post,version,canGenerate&&!remote.excluded.includes(post.theme_id),opened,loadBody));
+    if(post.state==="draft"&&remote.refinementEnabled)
+      card.append(xRefinement(post,version,canGenerate&&!remote.excluded.includes(post.theme_id),opened,loadBody));
     card.append(controls);
   }
   if(remote.postVersionsEnabled)card.append(xPostVersions(post,opened,loadBody));

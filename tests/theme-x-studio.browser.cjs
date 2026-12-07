@@ -73,7 +73,7 @@ def read(env, query):
                       "buffer":{"target":{"organization_name":"隔離組織","handle":selected["username"]},"destinations":destinations,
                                 "freeRequests":1000,"requestLimit":800,"freeQueue":10,"usage":{"writes":0,"reads":0},
                                 "url":"https://developers.buffer.com/guides/api-limits.html"}},
-            "local":{"configured":True,"englishAdaptationEnabled":True,"completedThemes":completed_themes,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
+            "local":{"configured":True,"englishAdaptationEnabled":True,"refinementEnabled":True,"completedThemes":completed_themes,"replenish":False,"replenishAccounts":replenish,"modelAccounts":model_preferences,"runs":[failed_run] if selected is account else []},"operatorUrl":"https://plunode.net/operations/x-posts",
             }
 def action(env,data):
     verb=data["action"]
