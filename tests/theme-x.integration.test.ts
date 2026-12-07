@@ -13,8 +13,12 @@ import {ThemeXStore} from "../lib/server/theme-x-store";
 import {ThemeXWorker} from "../lib/server/theme-x-worker";
 import type {ThemeXVerifier} from "../lib/server/theme-x-publication";
 import {publicVideoStates} from "../lib/server/theme-media-youtube";
+import {operateThemeX} from "../lib/server/theme-x-http";
+import {memberRuntime} from "../lib/server/member/runtime";
 
 vi.mock("server-only",()=>({}));
+vi.mock("../lib/server/member/runtime",()=>({memberRuntime:vi.fn()}));
+vi.mock("../lib/server/knowledge-read-runtime",()=>({knowledgeReadGuard:vi.fn()}));
 const dsn=process.env.PLUNODE_X_TEST_DB;
 const env="beta";
 const account="11693197799442432001",other="11693197799442432002";
@@ -484,6 +488,39 @@ describe.skipIf(!dsn)("Buffer delivery with isolated PostgreSQL",()=>{
     expect(await state(first.postId)).toMatchObject({state:"cancelled",reason:"replaced"});
     expect(await state(second.postId)).toMatchObject({state:"draft"});
     expect(await state(third.postId)).toMatchObject({state:"draft",adopted_at:null});
+  });
+
+  it("reads saved text versions only for the authorized environment and posting account",async()=>{
+    const original={...proposal(26),body:"砂時計を使って航海の時間を測った。",fact:"航海の砂時計"};
+    const {postId}=await mutate({action:"enqueue",accountId:account,proposal:original});
+    const edited="航海の時間を測った道具は、砂時計だった。";
+    await mutate({action:"edit",accountId:account,postId,version:1,body:edited});
+    const origin="https://graph-beta.isinxnisi.com";
+    const token="isolated-studio-token-for-revision-history";
+    vi.stubEnv("SITE_OPERATIONS_ENABLED","1");
+    vi.stubEnv("PLUNODE_X_ENABLED","1");
+    vi.stubEnv("PLUNODE_X_ENVIRONMENT",env);
+    vi.stubEnv("PLUNODE_X_STUDIO_TOKEN",token);
+    vi.mocked(memberRuntime).mockReturnValue({pool,config:{origin}} as ReturnType<typeof memberRuntime>);
+    const list=(accountId:string,beforeVersion="",environment:string=env,key=token)=>{
+      const query=new URLSearchParams({accountId,postVersions:postId,beforeVersion});
+      return operateThemeX(new Request(origin+"/api/site-operations/theme-x?"+query,{
+        headers:{Authorization:"Bearer "+key,"X-Plunode-X-Environment":environment},
+      }));
+    };
+    try{
+      const originalVersion={version:1,body:original.body};
+      const current=await list(account);
+      expect(current.status).toBe(200);
+      expect(await current.json()).toMatchObject({versions:[{version:2,body:edited},originalVersion],beforeVersion:null});
+      expect(await (await list(account,"2")).json()).toMatchObject({versions:[originalVersion]});
+      expect(await (await list(other)).json()).toMatchObject({versions:[]});
+      expect((await list(account,"","production")).status).toBe(403);
+      expect((await list(account,"",env,"wrong-token")).status).toBe(403);
+    }finally{
+      vi.unstubAllEnvs();
+      vi.mocked(memberRuntime).mockReset();
+    }
   });
 
   it("plans only adopted drafts and lets the operator undo a reservation or adoption",async()=>{
