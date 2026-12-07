@@ -193,7 +193,77 @@ function disableSubmitButtons(form, disabled) {
 function supportsIdeaModel(profile) {
   return state.models.some((m) => m.id === profile?.id && m.available);
 }
+function finishPromptControls(name) {
+  const root = $(name + "-finish");
+  root.append($("finish-options").content.cloneNode(true));
+  const checkbox = root.querySelector("input");
+  const editor = root.querySelector(".finish-editor");
+  const select = editor.querySelector("select");
+  const text = editor.querySelector("textarea");
+  const save = editor.querySelector("button");
+  const status = editor.querySelector('[role="status"]');
+  let items = [], busy = false;
+  const selected = () => items.find((item) => String(item.version) === select.value);
+  const changed = () => text.value.trim() !== selected()?.text;
+
+  function sync() {
+    select.disabled = busy || !items.length;
+    text.disabled = select.disabled;
+    save.disabled = text.disabled || !text.value.trim() || !changed();
+  }
+  function choose() {
+    text.value = selected()?.text || "";
+    status.textContent = "";
+    sync();
+  }
+  function showVersions(data) {
+    items = data.items;
+    select.replaceChildren(...items.map((item) => option(item.version,
+      "第" + item.version + "版 · " + (item.created ? when(item.created) : "標準"))));
+    choose();
+  }
+  checkbox.onchange = async () => {
+    editor.hidden = !checkbox.checked;
+    if (!checkbox.checked || busy) return;
+    items = [];
+    busy = true;
+    sync();
+    status.textContent = "仕上げ指示を読み込み中…";
+    try { showVersions(await api("/api/finish-prompts")); }
+    catch (error) { status.textContent = error.message + " チェックを入れ直して再試行できます。"; }
+    finally { busy = false; sync(); }
+  };
+  select.onchange = choose;
+  text.oninput = () => {
+    status.textContent = changed() ? "未保存の変更" : "";
+    sync();
+  };
+  save.onclick = async () => {
+    if (save.disabled) return;
+    busy = true;
+    sync();
+    try {
+      showVersions(await api("/api/finish-prompts", {text: text.value}));
+      status.textContent = "第" + selected().version + "版を保存しました。";
+    } catch (error) { status.textContent = error.message; }
+    finally { busy = false; sync(); }
+  };
+  sync();
+  return {
+    syncMode() { root.hidden = name !== "short" && $(name + "-mode").value !== authorMode; },
+    reset() { checkbox.checked = false; editor.hidden = true; },
+    payload() {
+      if (root.hidden || !checkbox.checked) return {};
+      if (busy || !selected()) throw new Error("保存した仕上げ指示を選んでください。");
+      if (changed()) throw new Error("仕上げ指示の変更を保存するか、保存済みの版を選んでください。");
+      return {finishPromptVersion: selected().version};
+    },
+  };
+}
+const finishForms = Object.fromEntries(modelForms.map((name) => [name, finishPromptControls(name)]));
+
 function refreshGenerationButtons() {
+  for (const form of Object.values(finishForms)) form.syncMode();
   for (const name of ["new", "rerun"]) {
     const form = $(name + "-form"), language = $(name + "-language").value;
     const origin = name === "new" ? (state.chosenIdea ? "この案で" : "テーマから") : "";
@@ -260,6 +330,7 @@ function resetCase() {
   for (const id of ["script-read-panel", "script-review-panel", "scene-panel", "brief-panel", "rerun-panel"]) $(id).open = false;
   $("history-panel").open = window.matchMedia("(min-width: 1160px)").matches;
   closeEdit(); closeReview(); closeAdapt(); closeYoutubeEdition(); closeLibraryPreview();
+  for (const form of Object.values(finishForms)) form.reset();
   setRerunParent(null);
   $("rerun-language").value = "ja";
   refreshGenerationButtons();
@@ -330,7 +401,7 @@ async function route() {
     const themeId = data.snapshot?.themeId || data.themeId;
     $("x-case-posts").hidden = !themeId;
     if (themeId) $("x-case-posts").href = "#x-posts/theme/" + encodeURIComponent(themeId);
-    const latest = orderedRuns()[0];
+    const latest = orderedRuns().find((run) => !run.finishSource);
     if (data.shortSource) state.lang = data.shortSource.language;
     if (latest?.plan?.japaneseMasterRunId && hasEdition(latest, "en")) {
       state.selected.ja = latest.plan.japaneseMasterRunId;
@@ -382,15 +453,19 @@ function ensureSelection(lang) {
     if (match) { state.selected.en = match.id; state.awaitingEnglishFor = ""; }
     return;
   }
-  state.selected[lang] = available.find((r) => r.id === state.detail.accepted?.[lang])?.id || available[0]?.id || "";
+  state.selected[lang] = (available.find((r) => r.id === state.detail.accepted?.[lang])
+    || available.find((r) => !r.finishSource) || available[0])?.id || "";
+}
+function finishLabel(run) {
+  return run.finishSource ? " · 仕上げ稿" : run.finishPromptVersion ? " · 仕上げ前" : "";
 }
 function editionLabel(run, lang) {
   if (state.detail.reference) return "品質の見本";
-  const order = runNumber(run.id);
-  if (!run.editions?.[lang]?.video) return "試行 " + order + " · " + (jobName[run.status] || "台本");
+  const trial = "試行 " + runNumber(run.id) + finishLabel(run);
+  if (!run.editions?.[lang]?.video) return trial + " · " + (jobName[run.status] || "台本");
   const adopted = state.detail.accepted?.[lang] === run.id || run.editions?.[lang]?.accepted;
   const needsWork = run.editions?.[lang]?.reviewStatus === "rework";
-  return "試行 " + order + (needsWork ? " · 要修正" : adopted ? " · 採用版" : " · 試写版");
+  return trial + (needsWork ? " · 要修正" : adopted ? " · 採用版" : run.finishPromptVersion ? "" : " · 試写版");
 }
 function drawCase() {
   const data = state.detail;
@@ -732,7 +807,8 @@ function compareCandidates() {
       list.push({ key: JSON.stringify([run.id, lang]), lang, run });
     }
   }
-  return list;
+  const paired = ({run, lang}) => lang === state.lang && (run.finishSource === current?.id || current?.finishSource === run.id);
+  return current ? list.sort((a, b) => Number(paired(b)) - Number(paired(a))) : list;
 }
 function drawComparison() {
   const choices = compareCandidates();
@@ -881,6 +957,7 @@ function setRerunParent(run, language = "ja", reviseEdition = false) {
   syncRerunFields();
 }
 function openRerunFrom(run, language, reviseEdition = false) {
+  finishForms.rerun.reset();
   setRerunParent(run, language, reviseEdition);
   if (reviseEdition) {
     const model = modelCatalog("rerun").find((m) => m.available && m.id === run.model);
@@ -1057,7 +1134,7 @@ function drawProgress() {
   const boxes = relevant.map((run) => {
     const bad = run.status === "failed";
     const box = node("div", null, "status-box" + (bad ? " bad" : ""));
-    box.append(node("strong", "試行 " + (ordered.length - ordered.indexOf(run)) + " · " + (jobName[run.status] || run.status) + "　"));
+    box.append(node("strong", "試行 " + (ordered.length - ordered.indexOf(run)) + finishLabel(run) + " · " + (jobName[run.status] || run.status) + "　"));
     if (run.stopReport) appendStopReport(box, run);
     else box.append(node("span", run.error || briefProgress(run.progress)));
     box.append(runActions(run, false));
@@ -1155,7 +1232,7 @@ function drawHistory() {
   const rows = ordered.map((run, i) => {
     const row = node("div", null, "run-row");
     const heading = state.detail.reference ? "比較用の保存版" : "試行 " + (ordered.length - i);
-    row.append(node("strong", heading + "　" + (jobName[run.status] || run.status)));
+    row.append(node("strong", heading + finishLabel(run) + "　" + (jobName[run.status] || run.status)));
     const langs = (run.langs || []).map((l) => languageName[l] || l).join(" / ");
     row.append(node("p", [when(run.created), langs, state.detail.reference ? null : modelLabel(run)].filter(Boolean).join("　·　"), "subtle"));
     const tokens = tokenUsageDisplay(run.tokenUsage, { scope: "試行全体" });
@@ -1164,7 +1241,12 @@ function drawHistory() {
       tokenLine.append(tokens);
       row.append(tokenLine);
     }
-    if (run.revisionBase) row.append(node("p", "改稿の元の版　試行 " + runNumber(run.revisionBase), "subtle"));
+    if (run.finishPromptVersion) {
+      const version = "仕上げ指示 第" + run.finishPromptVersion + "版";
+      const source = run.finishSource && "仕上げ前の動画　試行 " + runNumber(run.finishSource);
+      row.append(node("p", [version, source].filter(Boolean).join("　·　"), "subtle"));
+    }
+    if (run.revisionBase && !run.finishSource) row.append(node("p", "改稿の元の版　試行 " + runNumber(run.revisionBase), "subtle"));
     if (run.plan?.japaneseMasterRunId) row.append(node("p", "元の日本語版　試行 " + runNumber(run.plan.japaneseMasterRunId), "subtle"));
     if (run.chosenAlternative) row.append(node("p", "試行 " + runNumber(run.chosenAlternative.sourceRunId) + " の別案　" + run.chosenAlternative.title));
     if (run.reason) row.append(node("p", run.reason));
@@ -1344,11 +1426,13 @@ formAction("new-form", async (version, action) => {
     return;
   }
   const result = await submitRun("new", "/api/cases", {
-    ...selection, model: profile.id, language: $("new-language").value, productionMode: $("new-mode").value, scriptFirst: action !== "video",
+    ...selection, ...finishForms.new.payload(), model: profile.id, language: $("new-language").value,
+    productionMode: $("new-mode").value, scriptFirst: action !== "video",
   });
   await refreshCases();
   if (state.routeVersion !== version) return;
   $("brief").value = "";
+  finishForms.new.reset();
   location.hash = caseHash(result.id);
 });
 $("lang-ja").onclick = () => { if (state.lang !== "ja") switchPreview("ja"); };
@@ -1538,14 +1622,16 @@ formAction("rerun-form", async (version, action) => {
   const target = state.rerunParent, language = $("rerun-language").value;
   const parent = target?.runId || chosenRun(language === "en" ? "en" : "ja")?.id || orderedRuns()[0]?.id;
   const payload = { model: profile.id, parent, reason: trim($("rerun-reason").value), language,
-    productionMode: $("rerun-mode").value, scriptFirst: action !== "video" };
+    productionMode: $("rerun-mode").value, scriptFirst: action !== "video", ...finishForms.rerun.payload() };
   if (target?.reviseEdition) payload.reviseEdition = true;
   const result = await submitRun("rerun." + state.detail.id, detailPath("/runs"), payload);
   if (state.routeVersion !== version) return;
   state.resumeAfter = result.runId; setRerunParent(null); $("rerun-reason").value = ""; $("rerun-panel").open = false;
+  finishForms.rerun.reset();
   await reloadDetail(); notify(productionLanguage[payload.language] + (payload.scriptFirst ? "の台本" : "の動画") + "の生成を受け付けました。");
 });
 $("short-open").onclick = () => {
+  finishForms.short.reset();
   const run = chosenRun(), lang = state.lang;
   const form = $("short-form");
   Object.assign(form.dataset, {caseId: state.detail.id, parent: run.id, language: lang});
@@ -1565,7 +1651,7 @@ formAction("short-form", async (version, action) => {
   const model = selectedProfile("short");
   if (!model || caseId !== state.detail?.id || parent !== chosenRun()?.id || language !== state.lang) return;
   const result = await submitRun("short." + caseId, detailPath("/shorts"), {
-    parent, language, model: model.id, scriptFirst: action === "script"
+    parent, language, model: model.id, scriptFirst: action === "script", ...finishForms.short.payload()
   });
   await refreshCases();
   if (version === state.routeVersion) location.hash = caseHash(result.id);
@@ -1573,6 +1659,7 @@ formAction("short-form", async (version, action) => {
 $("adapt-open").onclick = () => {
   const run = chosenRun();
   if (state.lang !== "ja" || !run?.editions?.ja?.video || state.detail.reference) return;
+  finishForms.adapt.reset();
   state.adaptTarget = Object.freeze({ caseId: state.detail.id, parent: run.id });
   $("adapt-mode-field").hidden = run.productionMode === authorMode;
   $("adapt-mode").value = authorMode;
@@ -1592,11 +1679,13 @@ formAction("adapt-form", async (version, action) => {
   if (!target || target.caseId !== state.detail?.id || !profile) return;
   const payload = { parent: target.parent, language: "en", model: profile.id, scriptFirst: action !== "video" };
   if ($("adapt-mode").value === authorMode) payload.productionMode = authorMode;
+  Object.assign(payload, finishForms.adapt.payload());
   const result = await submitRun("adapt." + target.caseId, detailPath("/runs"), payload);
   if (state.routeVersion !== version) return;
   if (state.adaptTarget === target) {
     state.resumeAfter = result.runId;
     closeAdapt();
+    finishForms.adapt.reset();
   }
   await reloadDetail(); notify("選んだ日本語版から英語の" + (payload.scriptFirst ? "台本" : "動画") + "の制作を開始しました。");
 });

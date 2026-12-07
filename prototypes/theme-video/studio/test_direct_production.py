@@ -158,6 +158,110 @@ class DirectProductionTest(unittest.TestCase):
         self.assertEqual(desk.media(case, english, "en", "video.mp4").read_bytes(), b"English edit")
         self.assertEqual(desk.media(case, jp["id"], "ja", "video.mp4").read_bytes(), b"Japanese edit")
 
+    def test_optional_finish_runs_the_same_author_flow_with_the_pinned_prompt_and_source(self):
+        desk = Ledger(self.root)
+        catalog = lambda: [{"id": "fixture", "available": True}]
+        request = {"themeId": self.snap["themeId"], "revision": 4, "model": "fixture",
+                   "language": "both", "requestId": "finish", "finishPromptVersion": 2}
+        snapshot = lambda *_: self.snap
+        self.assertIn("元の動画を観て", desk.finish_prompts()["items"][0]["text"])
+        desk.finish_prompts({"text": "紙の資料を追加して仕上げる"})
+        with self.assertRaisesRegex(ValueError, "保存した仕上げ指示"):
+            desk.submit("cases", {**request, "finishPromptVersion": 99}, snapshot, catalog)
+        job = desk.submit("cases", request, snapshot, catalog)
+        desk.finish_prompts({"text": "変更後の仕上げ指示"})
+        self.assertEqual([item["version"] for item in desk.finish_prompts()["items"]], [3, 2, 1])
+        invoked = []
+
+        def author(work, prompt, model, effort, progress):
+            run = work.parent.parent.name
+            lang = work.name
+            invoked.append((run, lang, model, effort))
+            brief = (work / "BRIEF.md").read_text(encoding="utf-8")
+            if run == job["runId"]:
+                self.assertNotIn("紙の資料を追加して仕上げる", brief)
+                (work / "project/animation.txt").write_text(lang)
+            else:
+                self.assertIn("紙の資料を追加して仕上げる", brief)
+                self.assertNotIn("変更後の仕上げ指示", brief)
+                self.assertNotIn("必要な箇所を直してください", brief)
+                self.assertEqual((work / f"previous/{lang}.mp4").read_bytes(), lang.encode())
+                self.assertEqual((work / "project/animation.txt").read_text(), lang)
+                (work / "project/animation.txt").write_text("finished " + lang)
+                (work / "output/sources.json").write_text('["https://example.org/new-paper"]')
+            contents = lang if run == job["runId"] else "finished " + lang
+            (work / "output/video.mp4").write_bytes(contents.encode())
+            (work / "output/subtitles.srt").write_bytes(b"")
+            return {}
+
+        with patch("direct_runtime.run_author", side_effect=author), patch("direct_production.movie_duration", return_value=12), \
+                patch("direct_production._check_final_scene"), patch("direct_production._contact_sheet", side_effect=lambda _, __, out: out.touch()):
+            self.assertTrue(desk.process_next(None, None))
+            finish, source = desk.case(job["id"])["runs"]
+            self.assertEqual((source["status"], finish["status"], finish["finishSource"]), ("done", "queued", source["id"]))
+            self.assertEqual(finish["finishPromptVersion"], 2)
+            self.assertEqual(desk.submit("cases", request, snapshot, catalog), job)
+            desk = Ledger(self.root)
+            self.assertTrue(desk.process_next(None, None))
+            self.assertFalse(desk.process_next(None, None))
+        finish, source = desk.case(job["id"])["runs"]
+        self.assertEqual(finish["status"], "done", finish["error"])
+        self.assertEqual(invoked, [(run["id"], lang, "fixture", "high") for run in (source, finish) for lang in ("ja", "en")])
+        self.assertFalse(desk.case(job["id"])["accepted"])
+        self.assertEqual(finish["plan"]["sources"][0]["url"], "https://example.org/new-paper")
+        for lang in ("ja", "en"):
+            self.assertEqual(desk.media(job["id"], source["id"], lang, "video.mp4").read_bytes(), lang.encode())
+            self.assertEqual(desk.media(job["id"], finish["id"], lang, "video.mp4").read_bytes(), ("finished " + lang).encode())
+
+    def test_finish_is_inherited_by_an_edited_draft_and_can_retry_a_failed_followup(self):
+        desk = Ledger(self.root)
+        catalog = lambda: [{"id": "fixture", "available": True}]
+        request = {"themeId": self.snap["themeId"], "revision": 4, "model": "fixture", "requestId": "before"}
+        snapshot = lambda *_: self.snap
+        job = desk.submit("cases", request, snapshot, catalog)
+        case_id = job["id"]
+
+        def produce(_, _brief, _model, folder, lang, *, draft, plan, **options):
+            if draft:
+                return {"titles": {lang: "紙"}, "authorDraft": {lang: "紙の台本"}}
+            out = folder / lang
+            out.mkdir(exist_ok=True)
+            (out / "video.mp4").write_bytes(folder.name.encode())
+            (out / "subtitles.srt").touch()
+            (out / "timings.json").write_text("[]")
+            return {"titles": {lang: "紙"}, "sources": [], "scenes": []}
+
+        def process():
+            return desk.process_next(None, None, produce=produce)
+
+        self.assertTrue(process())
+        self.assertFalse(process())
+        revise = desk.submit("runs", {"requestId": "revise", "parent": job["runId"], "model": "fixture", "language": "ja",
+                                      "reviseEdition": True, "scriptFirst": True, "finishPromptVersion": 1},
+                             snapshot, catalog, case_id)["runId"]
+        self.assertTrue(process())
+        self.assertFalse(process())
+        edited = desk.submit("runs", {"requestId": "edit", "parent": revise, "model": "fixture", "lang": "ja",
+                                     "draftText": "修正した台本", "reason": "台本を手直し"}, snapshot, catalog, case_id)["runId"]
+        desk.resume(case_id, edited)
+        self.assertTrue(process())
+        followup, source, *_ = desk.case(case_id)["runs"]
+        self.assertEqual((source["id"], source["status"], followup["finishSource"]), (edited, "done", edited))
+        self.assertEqual(followup["finishPromptVersion"], 1)
+
+        def fail(*_args, **_options):
+            raise ValueError("編集に失敗")
+
+        self.assertTrue(desk.process_next(None, None, produce=fail))
+        failed, source, *_ = desk.case(case_id)["runs"]
+        self.assertEqual((failed["status"], source["status"]), ("failed", "done"))
+        desk.resume(case_id, failed["id"])
+        self.assertTrue(process())
+        self.assertFalse(process())
+        succeeded, source, *_ = desk.case(case_id)["runs"]
+        self.assertEqual((succeeded["id"], succeeded["status"]), (failed["id"], "done"))
+        self.assertEqual(desk.media(case_id, source["id"], "ja", "video.mp4").read_bytes(), edited.encode())
+
     def test_direct_job_checks_its_own_cli_catalog(self):
         desk = Ledger(self.root)
         model = "gpt-6.2-sol@ultra"

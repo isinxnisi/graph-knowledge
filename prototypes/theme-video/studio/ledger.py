@@ -32,6 +32,11 @@ ROOT = Path(__file__).resolve().parent
 PILOT = ROOT.parent / "walkman"
 CUT_STATUSES = {"failed", "interrupted", "needs_revision", "needs_material", "script_ready"}
 CODEX_FILM = "codex-film-v1"
+DEFAULT_FINISH_PROMPT = """元の動画を観て、この作品ならではの発見、切り口、見せ場のうち、何が効いているかを見極めてください。その良さを生かしながら、初めて観る人が発見に至る道筋をたどれるよう、一本を磨いてください。
+
+説明が難しいところほど、何を先に見せると観客がつながりに気づけるかを考えてください。短くする場合も、結論を支える根拠や大事なニュアンス、発見の面白さまで薄くなっていないかを確かめてください。
+
+構成、語り、絵、音、間は自由に組み替えられます。発見を深める資料があれば取材を広げ、新しく加えた事実の出典を残してください。長尺の尺は、題材と演出に合わせて決めてください。"""
 
 
 class Paused(Exception):
@@ -288,6 +293,8 @@ class Ledger:
                 INSERT INTO reviews(case_id,lang,run_id,reason,updated) SELECT s.* FROM selections s WHERE NOT EXISTS
                     (SELECT 1 FROM reviews v WHERE v.case_id=s.case_id AND v.lang=s.lang);
                 CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS finish_prompts(
+                    version INTEGER PRIMARY KEY, text TEXT NOT NULL, created TEXT);
                 CREATE TABLE IF NOT EXISTS theme_video_checks(
                     theme_id TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2,3)),
                     PRIMARY KEY(theme_id,stage));
@@ -314,6 +321,12 @@ class Ledger:
                 db.execute("ALTER TABLE runs ADD COLUMN active_seconds REAL")
             if "revision_base" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN revision_base TEXT REFERENCES runs(id)")
+            if "finish_prompt_version" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN finish_prompt_version INTEGER REFERENCES finish_prompts(version)")
+            if "is_finish" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN is_finish INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS finish_by_parent ON runs(parent) WHERE is_finish=1")
+            db.execute("INSERT OR IGNORE INTO finish_prompts(version,text) VALUES(1,?)", (DEFAULT_FINISH_PROMPT,))
             # A process exit loses the unfinished monotonic interval. A completed
             # edition may still have a wall-clock estimate after its run resumes.
             db.execute("""UPDATE runs SET status='interrupted',progress='停止した工程から再開できます',
@@ -336,6 +349,16 @@ class Ledger:
         if row and row["digest"] != digest:
             raise ValueError("この実行番号は別の内容で使用済みです。")
         return json.loads(row["result"]) if row else None
+
+    def finish_prompts(self, data=None):
+        text = required(data, "text", 6000) if data is not None else None
+        with self.db() as db:
+            if text is not None:
+                db.execute("BEGIN IMMEDIATE")
+                latest = db.execute("SELECT text FROM finish_prompts ORDER BY version DESC LIMIT 1").fetchone()
+                if latest["text"] != text:
+                    db.execute("INSERT INTO finish_prompts(text,created) VALUES(?,?)", (text, clock()))
+            return {"items": [dict(row) for row in db.execute("SELECT * FROM finish_prompts ORDER BY version DESC")]}
 
     def list_ideas(self, theme_id=None):
         with self.db() as db:
@@ -436,7 +459,7 @@ class Ledger:
             snapshot["sources"] = list({s["id"]: s for s in [*snapshot.get("sources", []), *plan.get("sources", [])]}.values())
         snapshot["shortSource"] = {"caseId": case_id, "runId": run, "language": lang,
                                    "title": plan["titles"][lang]}
-        request = {k: data[k] for k in ("requestId", "model", "scriptFirst") if k in data}
+        request = {k: data[k] for k in ("requestId", "model", "scriptFirst", "finishPromptVersion") if k in data}
         request.update(themeId=snapshot["themeId"], revision=snapshot["revision"], language=lang)
         return self.submit(f"/shorts/{case_id}/{run}", request, lambda *_: snapshot, models_fn, from_video=True)
 
@@ -472,6 +495,10 @@ class Ledger:
             raise ValueError("作り直す言語と、元にする完成版を選んでください。")
         if language == "en" and not (from_video or (case_id and parent)):
             raise ValueError("英語版の元にする日本語の映像を選んでください。")
+        finish_version = data.get("finishPromptVersion")
+        if "finishPromptVersion" in data and (
+                type(finish_version) is not int or not 1 <= finish_version < 2**63 or lang):
+            raise ValueError("保存した仕上げ指示を選んでください。")
         script_first = data.get("scriptFirst", False)
         if type(script_first) is not bool:
             raise ValueError("台本確認の指定を確認してください。")
@@ -546,7 +573,7 @@ class Ledger:
             draft_edit = False
             langs = list(LANGS) if language == "both" else [language]
             if parent:
-                row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason
+                row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason,finish_prompt_version
                                     FROM runs WHERE id=? AND case_id=?""", (parent, case_id)).fetchone()
                 if not row:
                     raise ValueError("元の試行が見つかりません。")
@@ -590,6 +617,7 @@ class Ledger:
                         raise ValueError("編集できる台本を選んでください。")
                     plan["authorDraft"][lang] = required(data, "draftText", 24000)
                     model, langs, draft_edit = row["model"], json.loads(row["langs"]), True
+                    finish_version = row["finish_prompt_version"]
                     if lang == "ja" and "en" in langs:
                         plan["authorDraft"].pop("en", None)
                 elif lang:
@@ -648,14 +676,19 @@ class Ledger:
                         raise ValueError("読み指定は日本語の場面で編集できます。")
                     scene[lang]["narration"] = narration
                     model = row["model"]
+            if finish_version is not None:
+                if production_mode != CODEX_FILM:
+                    raise ValueError("自動仕上げは作者への直接依頼で使えます。")
+                if not db.execute("SELECT 1 FROM finish_prompts WHERE version=?", (finish_version,)).fetchone():
+                    raise ValueError("保存した仕上げ指示を選んでください。")
             run_id = uuid.uuid4().hex
             status, progress = ("script_ready", "修正版の台本を保存しました") if draft_edit else ("queued", "順番待ち")
             db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,
-                                        previous_japanese,editorial_origin,production_mode,revision_base,active_seconds)
-                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                                        previous_japanese,editorial_origin,production_mode,revision_base,finish_prompt_version,active_seconds)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                        (run_id, case_id, parent, model, packed(langs), reason, status, progress,
                         now, packed(plan) if plan else None, int(script_first),
-                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode, revision_base))
+                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode, revision_base, finish_version))
             result = {"id": case_id, "runId": run_id}
             db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
@@ -850,6 +883,10 @@ class Ledger:
                         plan=json.loads(run["plan"]) if run["plan"] else None)
             if run["revision_base"]:
                 item["revisionBase"] = run["revision_base"]
+            if run["finish_prompt_version"] is not None:
+                item["finishPromptVersion"] = run["finish_prompt_version"]
+            if run["is_finish"]:
+                item["finishSource"] = run["parent"]
             if tokens:
                 item["tokenUsage"] = tokens
             if run["production_mode"] == CODEX_FILM:
@@ -1091,7 +1128,8 @@ class Ledger:
             brief = "仮題　" + choice["title"] + "\n" + choice["brief"]
             snap = _supplement(snap, json.loads(row["research"])["rounds"])
         if row["reason"]:
-            brief += "\n今回の試行で重視する点\n" + row["reason"]
+            emphasis = "仕上げ前の制作で重視した点" if row["is_finish"] else "今回の試行で重視する点"
+            brief += "\n" + emphasis + "\n" + row["reason"]
         if row["previous_japanese"]:
             snap["previousJapanese"] = json.loads(row["previous_japanese"])
         revision_base = row["revision_base"]
@@ -1119,9 +1157,10 @@ class Ledger:
             if lang in editions or (draft and (plan or {}).get("authorDraft", {}).get(lang)):
                 continue
             label = "日本語" if lang == "ja" else "英語"
-            progress("作者が" + label + ("の台本を執筆中" if draft else "の映像を制作中"))
+            progress("作者が" + label + ("の映像を仕上げ中" if row["is_finish"]
+                                       else "の台本を執筆中" if draft else "の映像を制作中"))
             source_folder, source_plan = parent_folder, parent_plan
-            if lang == "en" and "ja" in langs:
+            if not revision_base and lang == "en" and "ja" in langs:
                 source_folder, source_plan = folder, plan
             request = dict(snap)
             if revision_base:
@@ -1129,6 +1168,10 @@ class Ledger:
                     raise ValueError("作り直しの元に選んだ完成版を開けません。")
                 request["editionWork"] = {"kind": "revision", "runId": revision_base, "language": lang,
                                           "title": source_plan.get("titles", {}).get(lang)}
+                if row["is_finish"]:
+                    request["editionWork"]["finishPrompt"] = row["finish_prompt"]
+                    sources = [*request.get("sources", []), *source_plan.get("sources", [])]
+                    request["sources"] = list({source["id"]: source for source in sources}.values())
             elif lang == "en" and (source_folder == folder or parent_has_japanese):
                 request["editionWork"] = {"kind": "adaptation", "runId": source_folder.name, "language": "ja",
                                           "title": (source_plan or {}).get("titles", {}).get("ja")}
@@ -1145,6 +1188,8 @@ class Ledger:
             if langs == ["en"]:
                 if request.get("editionWork", {}).get("kind") == "adaptation":
                     plan["japaneseMasterRunId"] = source_folder.name
+                elif row["is_finish"] and source_plan.get("japaneseMasterRunId"):
+                    plan["japaneseMasterRunId"] = source_plan["japaneseMasterRunId"]
                 elif parent_has_japanese and not plan.get("japaneseMasterRunId"):
                     plan["japaneseMasterRunId"] = parent_folder.name
             if draft:
@@ -1164,21 +1209,36 @@ class Ledger:
                 db.execute("UPDATE runs SET plan=?,editions=? WHERE id=?", (packed(plan), packed(editions), run))
                 case_activity.record(db, case_id, "script_saved" if draft else "edition_ready", lang)
         status, note = ("script_ready", "台本を確認できます") if draft else ("done", "書き出し完了")
+        queue_finish = not draft and row["finish_prompt_version"] is not None and not row["is_finish"]
+        now = clock()
         with self.db() as db:
             db.execute("UPDATE runs SET status=?,progress=?,error=NULL,pause_requested=0 WHERE id=?", (status, note, run))
-            db.execute("UPDATE cases SET updated=? WHERE id=?", (clock(), case_id))
+            if queue_finish:
+                # Commit the completed source and its follow-up together. The unique index
+                # protects against an accidental replay creating a second follow-up.
+                db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,
+                                               editorial_origin,production_mode,revision_base,finish_prompt_version,is_finish,active_seconds)
+                              VALUES(?,?,?,?,?,?,'queued','仕上げの順番待ち',?,?,?,?,?,1,0)
+                              ON CONFLICT(parent) WHERE is_finish=1 DO NOTHING""",
+                           (uuid.uuid4().hex, case_id, run, row["model"], row["langs"], row["reason"], now,
+                            row["editorial_origin"], CODEX_FILM, run, row["finish_prompt_version"]))
+            db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
+        if queue_finish:
+            self.wake.set()
 
     def process_next(self, generate, render, *, produce=None):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("""SELECT r.*,c.snapshot,c.brief,a.proposal,a.research,i.idea_id AS selected_idea_id
+            row = db.execute("""SELECT r.*,c.snapshot,c.brief,a.proposal,a.research,i.idea_id AS selected_idea_id,
+                                   f.text AS finish_prompt
                             FROM runs r JOIN cases c ON r.case_id=c.id
                             LEFT JOIN idea_cases i ON i.case_id=c.id
                             LEFT JOIN run_alternatives a ON r.editorial_origin=a.run_id
+                            LEFT JOIN finish_prompts f ON r.finish_prompt_version=f.version
                             WHERE r.status='queued' AND c.trashed_at IS NULL
                               AND NOT EXISTS (SELECT 1 FROM runs active
                                               WHERE active.case_id=r.case_id AND active.status='running')
-                            ORDER BY r.created,r.rowid LIMIT 1""").fetchone()
+                            ORDER BY r.is_finish,r.created,r.rowid LIMIT 1""").fetchone()
             if not row:
                 return False
             run, case_id = row["id"], row["case_id"]

@@ -82,10 +82,13 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     if kind == "revision":
         label = {"ja": "日本語", "en": "英語"}[language]
         paragraphs.append(f"選ばれた{label}の完成版を改稿します。元の映像は previous/{language}.mp4、"
-                          "字幕と前稿の記録も previous/ にあり、編集素材が保存されていれば project/ に入っています。"
-                          "まずその版を観て、今回の希望に必要な箇所を直してください。"
-                          "指定のない構成・絵・音声・間は、修正と両立する範囲で活かしてください。"
-                          "大きく見直してほしいという希望があれば、そこまで作り直せます。")
+                          "字幕と前稿の記録も previous/ にあり、編集素材が保存されていれば project/ に入っています。")
+        if "finishPrompt" in edition_work:
+            paragraphs.append("## 仕上げ指示\n" + edition_work["finishPrompt"])
+        else:
+            paragraphs.append("まずその版を観て、今回の希望に必要な箇所を直してください。"
+                              "指定のない構成・絵・音声・間は、修正と両立する範囲で活かしてください。"
+                              "大きく見直してほしいという希望があれば、そこまで作り直せます。")
     elif kind == "adaptation":
         paragraphs.append("選ばれた日本語版から英語版を作ります。previous/ に元版の台本・記録があり、"
                           "映像と編集素材があれば previous/ja.mp4 と project/ にあります。"

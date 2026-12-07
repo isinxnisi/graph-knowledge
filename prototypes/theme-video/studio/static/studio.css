@@ -172,6 +172,16 @@ label { display: block; font-size: 14px; font-weight: 650; margin: 12px 0 6px; }
 input, select, textarea { width: 100%; max-width: 100%; background: white; color: var(--ink); border: 1px solid #b8c0b7; padding: 9px 11px; border-radius: 5px; min-height: 40px; }
 input:focus, textarea:focus, select:focus { border-color: var(--teal); }
 textarea { resize: vertical; }
+.finish-options { margin: 10px 0; }
+.finish-choice { display: flex; gap: .45rem; align-items: center; width: fit-content; margin: 0; }
+.finish-choice input { width: 16px; min-height: 0; height: 16px; padding: 0; margin: 0; accent-color: var(--teal); }
+.finish-editor { margin-top: 6px; padding: 7px 10px; background: var(--tint); border-radius: 4px; }
+.finish-editor label { margin: 5px 0; }
+.finish-editor :is(select, textarea) { display: block; margin-top: 4px; }
+.finish-save { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+@media (pointer: coarse) {
+  .finish-choice { min-height: 34px; }
+}
 .stretch input { flex: 1; min-width: 0; }
 .stretch button { flex-shrink: 0; }
 .subtle { margin: 7px 0; font-size: 13px; color: var(--muted); }
