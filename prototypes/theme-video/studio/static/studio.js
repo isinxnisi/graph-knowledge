@@ -193,15 +193,16 @@ function disableSubmitButtons(form, disabled) {
 function supportsIdeaModel(profile) {
   return state.models.some((m) => m.id === profile?.id && m.available);
 }
-function finishPromptControls(name) {
-  const root = $(name + "-finish");
-  root.append($("finish-options").content.cloneNode(true));
-  const checkbox = root.querySelector("input");
-  const editor = root.querySelector(".finish-editor");
+function promptVersionEditor(editor, kind, label) {
+  editor.append($("prompt-version-editor").content.cloneNode(true));
+  editor.querySelector(".prompt-version-label").textContent = label + "の版";
+  editor.querySelector(".prompt-text-label").textContent = label + "の本文";
+  const path = "/api/" + kind + "-prompts";
   const select = editor.querySelector("select");
   const text = editor.querySelector("textarea");
   const save = editor.querySelector("button");
   const status = editor.querySelector('[role="status"]');
+  save.textContent = label + "だけ保存";
   let items = [], busy = false;
   const selected = () => items.find((item) => String(item.version) === select.value);
   const changed = () => text.value.trim() !== selected()?.text;
@@ -222,17 +223,15 @@ function finishPromptControls(name) {
       "第" + item.version + "版 · " + (item.created ? when(item.created) : "標準"))));
     choose();
   }
-  checkbox.onchange = async () => {
-    editor.hidden = !checkbox.checked;
-    if (!checkbox.checked || busy) return;
-    items = [];
+  async function load() {
+    if (busy) return;
     busy = true;
     sync();
-    status.textContent = "仕上げ指示を読み込み中…";
-    try { showVersions(await api("/api/finish-prompts")); }
-    catch (error) { status.textContent = error.message + " チェックを入れ直して再試行できます。"; }
+    status.textContent = label + "を読み込み中…";
+    try { showVersions(await api(path)); }
+    catch (error) { status.textContent = error.message + " 開き直して再試行できます。"; }
     finally { busy = false; sync(); }
-  };
+  }
   select.onchange = choose;
   text.oninput = () => {
     status.textContent = changed() ? "未保存の変更" : "";
@@ -243,24 +242,52 @@ function finishPromptControls(name) {
     busy = true;
     sync();
     try {
-      showVersions(await api("/api/finish-prompts", {text: text.value}));
+      showVersions(await api(path, {text: text.value}));
       status.textContent = "第" + selected().version + "版を保存しました。";
     } catch (error) { status.textContent = error.message; }
     finally { busy = false; sync(); }
   };
   sync();
   return {
-    syncMode() { root.hidden = name !== "short" && $(name + "-mode").value !== authorMode; },
-    reset() { checkbox.checked = false; editor.hidden = true; },
-    payload() {
-      if (root.hidden || !checkbox.checked) return {};
-      if (busy || !selected()) throw new Error("保存した仕上げ指示を選んでください。");
-      if (changed()) throw new Error("仕上げ指示の変更を保存するか、保存済みの版を選んでください。");
-      return {finishPromptVersion: selected().version};
+    load,
+    hasSelection: () => Boolean(selected()),
+    reset() { showVersions({items: []}); },
+    version() {
+      if (busy || !selected()) throw new Error("保存した" + label + "を選んでください。");
+      if (changed()) throw new Error(label + "の変更を保存するか、保存済みの版を選んでください。");
+      return selected().version;
     },
   };
 }
+
+function finishPromptControls(name) {
+  const root = $(name + "-finish");
+  root.append($("finish-options").content.cloneNode(true));
+  const checkbox = root.querySelector("input");
+  const panel = root.querySelector(".finish-editor");
+  const editor = promptVersionEditor(panel, "finish", "仕上げ指示");
+  checkbox.onchange = () => {
+    panel.hidden = !checkbox.checked;
+    if (checkbox.checked) editor.load();
+  };
+  return {
+    syncMode() { root.hidden = name !== "short" && $(name + "-mode").value !== authorMode; },
+    reset() { checkbox.checked = false; panel.hidden = true; },
+    payload: () => root.hidden || !checkbox.checked ? {} : {finishPromptVersion: editor.version()},
+  };
+}
 const finishForms = Object.fromEntries(modelForms.map((name) => [name, finishPromptControls(name)]));
+
+function shortPromptControls(name) {
+  const panel = $(name + "-prompt-panel");
+  const editor = promptVersionEditor(panel.querySelector(".prompt-editor"), "short", "ショートの制作指示");
+  panel.ontoggle = () => { if (panel.open && !editor.hasSelection()) editor.load(); };
+  return {
+    reset() { panel.open = false; editor.reset(); },
+    payload: () => panel.hidden || (!panel.open && !editor.hasSelection()) ? {} : {shortPromptVersion: editor.version()},
+  };
+}
+const shortPrompts = {short: shortPromptControls("short"), rerun: shortPromptControls("rerun")};
 
 function refreshGenerationButtons() {
   for (const form of Object.values(finishForms)) form.syncMode();
@@ -331,6 +358,7 @@ function resetCase() {
   $("history-panel").open = window.matchMedia("(min-width: 1160px)").matches;
   closeEdit(); closeReview(); closeAdapt(); closeYoutubeEdition(); closeLibraryPreview();
   for (const form of Object.values(finishForms)) form.reset();
+  for (const form of Object.values(shortPrompts)) form.reset();
   setRerunParent(null);
   $("rerun-language").value = "ja";
   refreshGenerationButtons();
@@ -929,6 +957,7 @@ function statusButton(run) {
 }
 function syncRerunFields() {
   const target = state.rerunParent, sourceShort = state.detail?.shortSource;
+  $("rerun-prompt-panel").hidden = !sourceShort;
   const mode = $("rerun-mode"), language = $("rerun-language");
   mode.disabled = Boolean(sourceShort || target?.reviseEdition);
   if (mode.disabled && mode.value !== authorMode) {
@@ -958,6 +987,7 @@ function setRerunParent(run, language = "ja", reviseEdition = false) {
 }
 function openRerunFrom(run, language, reviseEdition = false) {
   finishForms.rerun.reset();
+  shortPrompts.rerun.reset();
   setRerunParent(run, language, reviseEdition);
   if (reviseEdition) {
     const model = modelCatalog("rerun").find((m) => m.available && m.id === run.model);
@@ -1241,6 +1271,7 @@ function drawHistory() {
       tokenLine.append(tokens);
       row.append(tokenLine);
     }
+    if (run.shortPromptVersion) row.append(node("p", "ショートの制作指示 第" + run.shortPromptVersion + "版", "subtle"));
     if (run.finishPromptVersion) {
       const version = "仕上げ指示 第" + run.finishPromptVersion + "版";
       const source = run.finishSource && "仕上げ前の動画　試行 " + runNumber(run.finishSource);
@@ -1622,16 +1653,18 @@ formAction("rerun-form", async (version, action) => {
   const target = state.rerunParent, language = $("rerun-language").value;
   const parent = target?.runId || chosenRun(language === "en" ? "en" : "ja")?.id || orderedRuns()[0]?.id;
   const payload = { model: profile.id, parent, reason: trim($("rerun-reason").value), language,
-    productionMode: $("rerun-mode").value, scriptFirst: action !== "video", ...finishForms.rerun.payload() };
+    productionMode: $("rerun-mode").value, scriptFirst: action !== "video",
+    ...shortPrompts.rerun.payload(), ...finishForms.rerun.payload() };
   if (target?.reviseEdition) payload.reviseEdition = true;
   const result = await submitRun("rerun." + state.detail.id, detailPath("/runs"), payload);
   if (state.routeVersion !== version) return;
   state.resumeAfter = result.runId; setRerunParent(null); $("rerun-reason").value = ""; $("rerun-panel").open = false;
-  finishForms.rerun.reset();
+  finishForms.rerun.reset(); shortPrompts.rerun.reset();
   await reloadDetail(); notify(productionLanguage[payload.language] + (payload.scriptFirst ? "の台本" : "の動画") + "の生成を受け付けました。");
 });
 $("short-open").onclick = () => {
   finishForms.short.reset();
+  shortPrompts.short.reset();
   const run = chosenRun(), lang = state.lang;
   const form = $("short-form");
   Object.assign(form.dataset, {caseId: state.detail.id, parent: run.id, language: lang});
@@ -1651,7 +1684,8 @@ formAction("short-form", async (version, action) => {
   const model = selectedProfile("short");
   if (!model || caseId !== state.detail?.id || parent !== chosenRun()?.id || language !== state.lang) return;
   const result = await submitRun("short." + caseId, detailPath("/shorts"), {
-    parent, language, model: model.id, scriptFirst: action === "script", ...finishForms.short.payload()
+    parent, language, model: model.id, scriptFirst: action === "script",
+    ...shortPrompts.short.payload(), ...finishForms.short.payload()
   });
   await refreshCases();
   if (version === state.routeVersion) location.hash = caseHash(result.id);

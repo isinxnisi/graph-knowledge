@@ -208,6 +208,9 @@
                 <div><label for="short-effort">推論の強さ</label><select id="short-effort"></select></div>
               </div>
               <p id="short-model-note" class="subtle" hidden></p>
+              <details id="short-prompt-panel" class="short-prompt-panel">
+                <summary>ショートの制作指示</summary><div class="prompt-editor"></div>
+              </details>
               <div id="short-finish" class="finish-options" hidden></div>
               <div class="actions"><button type="button" id="short-cancel" class="quiet">閉じる</button>
                 <button type="submit" value="video" class="primary">縦型ショートを生成</button>
@@ -246,6 +249,9 @@
                 <label for="rerun-language">制作する言語</label><select id="rerun-language"><option value="ja">日本語を先に制作</option><option value="both">日本語・英語の両版を制作</option></select>
                 <label for="rerun-reason">今回の制作で変えたい点（任意）</label>
                 <textarea id="rerun-reason" rows="5" maxlength="1000" placeholder="空欄なら元の企画で生成します"></textarea>
+                <details id="rerun-prompt-panel" class="short-prompt-panel" hidden>
+                  <summary>ショートの制作指示</summary><div class="prompt-editor"></div>
+                </details>
                 <div id="rerun-finish" class="finish-options" hidden></div>
                 <div class="actions">
                   <button type="submit" class="secondary" value="script" disabled>台本を先に確認</button>
@@ -328,12 +334,14 @@
   </dialog>
   <template id="finish-options">
     <label class="finish-choice"><input type="checkbox"> 完成後に自動で仕上げる</label>
-    <div class="finish-editor" hidden>
+    <div class="finish-editor prompt-editor" hidden>
       <p class="subtle">同じモデルで動画生成をもう一度実行し、仕上げ前と仕上げ稿を保存します。</p>
-      <label>仕上げ指示の版<select></select></label>
-      <label>仕上げ指示の本文<textarea rows="7" maxlength="6000"></textarea></label>
-      <div class="finish-save"><button type="button" class="secondary small">仕上げ指示だけ保存</button><span class="subtle" role="status"></span></div>
     </div>
+  </template>
+  <template id="prompt-version-editor">
+    <label><span class="prompt-version-label"></span><select></select></label>
+    <label><span class="prompt-text-label"></span><textarea rows="7" maxlength="6000"></textarea></label>
+    <div class="prompt-save"><button type="button" class="secondary small"></button><span class="subtle" role="status"></span></div>
   </template>
 </body>
 </html>

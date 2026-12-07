@@ -41,8 +41,12 @@ class DirectProductionTest(unittest.TestCase):
         catalog = lambda: [{"id": "fixture", "available": True}]
         source = desk.reference
         origin = source["runs"][0]
-        request = {"parent": origin["id"], "language": "en", "requestId": "short-one", "model": "fixture"}
+        default_version = desk.production_prompts("short")["items"][0]
+        desk.production_prompts("short", {"text": default_version["text"] + "\n音の変化を観客に体験してもらう"})
+        request = {"parent": origin["id"], "language": "en", "requestId": "short-one", "model": "fixture",
+                   "shortPromptVersion": 2}
         job = desk.submit_short(source["id"], request, catalog)
+        desk.production_prompts("short", {"text": "あとから保存した指示"})
         self.assertEqual(desk.submit_short(source["id"], request, catalog), job)
         self.assertNotEqual(job["id"], source["id"])
         movie = desk.media(source["id"], origin["id"], "en", "video.mp4")
@@ -56,6 +60,8 @@ class DirectProductionTest(unittest.TestCase):
             self.assertIn("180秒以内", brief)
             self.assertNotIn("最低8秒", brief)
             self.assertIn("walkman-short.mp4", brief)
+            self.assertIn("音の変化を観客に体験してもらう", brief)
+            self.assertNotIn("あとから保存した指示", brief)
             self.assertEqual((work / "references/walkman-short.mp4").read_bytes()[4:8], b"ftyp")
             out = work / "output"
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=90x160:d=0.5",
@@ -67,6 +73,7 @@ class DirectProductionTest(unittest.TestCase):
             self.assertTrue(desk.process_next(None, None, produce=production.produce))
         child = desk.case(job["id"])
         self.assertEqual(child["shortSource"]["language"], "en")
+        self.assertEqual(child["runs"][0]["shortPromptVersion"], 2)
         self.assertEqual(child["runs"][0]["status"], "done", child["runs"][0]["error"])
         self.assertNotIn("youtubeTags", child["runs"][0]["editions"]["en"])
         self.assertTrue(desk.media(job["id"], job["runId"], "en", "video.mp4").is_file())
@@ -94,8 +101,8 @@ class DirectProductionTest(unittest.TestCase):
         def japanese(work, prompt, *_):
             self.assertIn("縦画面で観る人の体験からショートを組み立ててください", prompt)
             brief = (work / "BRIEF.md").read_text(encoding="utf-8")
-            self.assertIn("その場面自体の面白さが伝わるなら、切り出して縦画面に仕立てるだけで一本", brief)
-            self.assertIn("構成や演出を組み直せます", brief)
+            self.assertIn("切り出して縦画面に仕立てられます", brief)
+            self.assertIn("気になる細部を深掘りしたり、資料をもとに新しい切り口や演出を考えたりすることもできます", brief)
             return deliver(work, "Japanese edit")
 
         def adaptation(work, prompt, *_):
@@ -104,7 +111,7 @@ class DirectProductionTest(unittest.TestCase):
             self.assertEqual((work / "project/staging.txt").read_text(), "Japanese edit")
             self.assertIn("選ばれた日本語版", prompt)
             brief = (work / "BRIEF.md").read_text(encoding="utf-8")
-            self.assertNotIn("前後を知らない人も引き込まれる一場面", brief)
+            self.assertNotIn("何に惹かれ、何を発見できるか", brief)
             self.assertIn("被写体のデザイン", brief)
             return deliver(work, "English edit")
 
@@ -117,6 +124,7 @@ class DirectProductionTest(unittest.TestCase):
             self.assertIn("同じ言語の完成版", prompt)
             brief = (work / "BRIEF.md").read_text(encoding="utf-8")
             self.assertIn("プルートゥの絵だけ直す", brief)
+            self.assertIn("絵が変わる瞬間を見せる", brief)
             self.assertNotIn("選ばれた日本語版から英語版を作ります", brief)
             if "台本確認まで" in prompt:
                 (work / "output/draft.md").write_text("A clue in the picture.")
@@ -145,8 +153,9 @@ class DirectProductionTest(unittest.TestCase):
             self.assertEqual(en["plan"]["japaneseMasterRunId"], jp["id"])
             with self.assertRaisesRegex(ValueError, "再生できる日本語"):
                 submit("wrong-adaptation", english, language="en")
+            desk.production_prompts("short", {"text": "絵が変わる瞬間を見せる"})
             revision = submit("revise", english, language="en", reviseEdition=True, scriptFirst=True,
-                              reason="プルートゥの絵だけ直す")
+                              reason="プルートゥの絵だけ直す", shortPromptVersion=2)
             draft = process(revise)
             self.assertEqual(draft["revisionBase"], english)
             edited = submit("edit-draft", revision, lang="en", draftText="Keep the opening.", reason="台本を手直し")
@@ -155,6 +164,7 @@ class DirectProductionTest(unittest.TestCase):
             result = process(revise)
 
         self.assertEqual(result["id"], edited)
+        self.assertEqual(result["shortPromptVersion"], 2)
         self.assertEqual(result["revisionBase"], english)
         self.assertEqual(result["plan"]["japaneseMasterRunId"], jp["id"])
         self.assertEqual(list(result["editions"]), ["en"])
@@ -167,13 +177,13 @@ class DirectProductionTest(unittest.TestCase):
         request = {"themeId": self.snap["themeId"], "revision": 4, "model": "fixture",
                    "language": "both", "requestId": "finish", "finishPromptVersion": 2}
         snapshot = lambda *_: self.snap
-        self.assertIn("元の動画を観て", desk.finish_prompts()["items"][0]["text"])
-        desk.finish_prompts({"text": "紙の資料を追加して仕上げる"})
+        self.assertIn("元の動画を観て", desk.production_prompts("finish")["items"][0]["text"])
+        desk.production_prompts("finish", {"text": "紙の資料を追加して仕上げる"})
         with self.assertRaisesRegex(ValueError, "保存した仕上げ指示"):
             desk.submit("cases", {**request, "finishPromptVersion": 99}, snapshot, catalog)
         job = desk.submit("cases", request, snapshot, catalog)
-        desk.finish_prompts({"text": "変更後の仕上げ指示"})
-        self.assertEqual([item["version"] for item in desk.finish_prompts()["items"]], [3, 2, 1])
+        desk.production_prompts("finish", {"text": "変更後の仕上げ指示"})
+        self.assertEqual([item["version"] for item in desk.production_prompts("finish")["items"]], [3, 2, 1])
         invoked = []
 
         def author(work, prompt, model, effort, progress):

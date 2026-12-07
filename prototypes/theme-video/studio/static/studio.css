@@ -175,10 +175,12 @@ textarea { resize: vertical; }
 .finish-options { margin: 10px 0; }
 .finish-choice { display: flex; gap: .45rem; align-items: center; width: fit-content; margin: 0; }
 .finish-choice input { width: 16px; min-height: 0; height: 16px; padding: 0; margin: 0; accent-color: var(--teal); }
-.finish-editor { margin-top: 6px; padding: 7px 10px; background: var(--tint); border-radius: 4px; }
-.finish-editor label { margin: 5px 0; }
-.finish-editor :is(select, textarea) { display: block; margin-top: 4px; }
-.finish-save { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.short-prompt-panel { margin: 8px 0; }
+.short-prompt-panel summary { font-size: 14px; font-weight: 650; }
+.prompt-editor { margin-top: 6px; padding: 7px 10px; background: var(--tint); border-radius: 4px; }
+.prompt-editor label { margin: 5px 0; }
+.prompt-editor :is(select, textarea) { display: block; margin-top: 4px; }
+.prompt-save { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
 @media (pointer: coarse) {
   .finish-choice { min-height: 34px; }
 }

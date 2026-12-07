@@ -28,6 +28,13 @@ REFERENCE_FILES = {
 REQUEST = """このテーマから、Plunodeのコンセプトに沿った面白い動画を一本作ってください。この題材のどこを面白がってもらえたら、この一本は成功か。そこも含めて、案も仕上げ方もお任せします。"""
 
 
+DEFAULT_SHORT_PROMPT = """長尺の動画とテーマの資料を手がかりに、縦画面でこの題材に初めて触れる人が何に惹かれ、何を発見できるかを考えて、一本を作ってください。
+
+それだけでも面白さが伝わる場面があれば、切り出して縦画面に仕立てられます。気になる細部を深掘りしたり、資料をもとに新しい切り口や演出を考えたりすることもできます。切り口、構成、演出は題材に合わせてお任せします。
+
+素材から演出を組み直す作例が references/walkman-short.mp4 です。横長版（references/walkman.mp4）はボタンの発案をたどります。縦版では、さっき聞き取れなかった隣の声が届き、そのひと言で同じ曲のベースが耳に入る。ふたりの絵と四音を受け継ぎ、観客に起きることを新しく作った例です。"""
+
+
 def _store(path, data):
     # Resuming an existing workspace must not overwrite the target of a staged link.
     stream = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
@@ -101,20 +108,16 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     if original and kind:
         paragraphs.append("YouTubeショート一本、縦9:16・180秒以内です。original/video.mp4 があれば横長作品も取材や素材の参照に使えます。")
     elif original:
-        paragraphs.append(f"『{original['title']}』を取材の起点に、縦画面でこの題材に初めて触れる人のための一本を作ってください。"
-                          "YouTubeショート一本、縦9:16・180秒以内です。")
-        paragraphs.append("original/video.mp4 を観て、前後を知らない人も引き込まれる一場面を探してください。"
-                          "一言や画面の変化、意外なやり取りなど、その場面自体の面白さが伝わるなら、切り出して縦画面に仕立てるだけで一本になります。")
-        paragraphs.append("初めて観る人がその面白さを味わえるように、場面の前後や、絵と語りの見せ方を考えてください。"
-                          "長尺の字幕・台本・編集素材やテーマの資料を使い、必要に応じて前提を補い、構成や演出を組み直せます。")
-        paragraphs.append("素材から演出を組み直す作例が references/walkman-short.mp4 です。横長版（references/walkman.mp4）はボタンの発案をたどります。"
-                          "縦版では、さっき聞き取れなかった隣の声が届き、そのひと言で同じ曲のベースが耳に入る。"
-                          "ふたりの絵と四音を受け継ぎ、観客に起きることを新しく作った例です。今回の題材に似合う演出は自由に選んでください。")
+        paragraphs.append(f"元にする長尺は『{original['title']}』です。YouTubeショート一本、縦9:16・180秒以内です。"
+                          "original/video.mp4 や長尺の字幕・台本・編集素材を使えます。")
+        paragraphs.append(snapshot.get("shortPrompt", DEFAULT_SHORT_PROMPT))
     elif not kind and commission["mode"] == "selectedIdea":
         paragraphs.append("選んだ案　" + commission["workingTitle"] + "\n観客に届けたいこと　" + commission["intendedDiscovery"]
                           + "\ninputs/request.json の仮題、導入、素材候補は企画時の案です。")
     elif not kind:
         paragraphs.append("今回は公開テーマから自由に切り口を選べます。")
+    if original and kind and "shortPrompt" in snapshot:
+        paragraphs.append("## ショートの制作指示\n" + snapshot["shortPrompt"])
     if not original:
         paragraphs.append("この案件は横長です。完成映像は横16:9（例 1920×1080）のキャンバスで作ります。"
                           "英語版も横長を引き継ぎ、引き継いだ編集素材があれば書き出し設定を確認してください。"

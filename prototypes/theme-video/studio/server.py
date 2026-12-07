@@ -193,8 +193,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, (ROOT / "static" / name).read_bytes(), mime + "; charset=utf-8")
                 return
             query = parse_qs(url.query)
-            if path == "/api/finish-prompts":
-                return self.respond(200, ledger.finish_prompts())
+            match = re.fullmatch(r"/api/(finish|short)-prompts", path)
+            if match:
+                return self.respond(200, ledger.production_prompts(match[1]))
             if path == "/api/x-link-preview":
                 return self.respond(200, read_link_card(query.get("url", [""])[0]))
             if path == "/api/x-posts":
@@ -374,8 +375,9 @@ class Handler(BaseHTTPRequestHandler):
                 from editor import get_snapshot, list_models
                 return self.respond(201, ledger.submit(path, data, get_snapshot, list_models,
                                                        author_models_fn=lambda: list_models(author=True)))
-            if path == "/api/finish-prompts":
-                return self.respond(200, ledger.finish_prompts(data))
+            match = re.fullmatch(r"/api/(finish|short)-prompts", path)
+            if match:
+                return self.respond(200, ledger.production_prompts(match[1], data))
             if path == "/api/theme-video/checks":
                 return self.respond(200, ledger.set_theme_video_check(data.get("themeId"), data.get("stage"), data.get("checked")))
             if path == "/api/ideas/generate":

@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import case_activity
 import case_library
 import idea_store
+from author_brief import DEFAULT_SHORT_PROMPT
 from author_files import plain_path
 from editor import DIRECTED_FILM, MaterialRequired, _save_json
 from editorial_decision import DIRECTED_DECISION_VERSION
@@ -295,6 +296,8 @@ class Ledger:
                 CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS finish_prompts(
                     version INTEGER PRIMARY KEY, text TEXT NOT NULL, created TEXT);
+                CREATE TABLE IF NOT EXISTS short_prompts(
+                    version INTEGER PRIMARY KEY, text TEXT NOT NULL, created TEXT);
                 CREATE TABLE IF NOT EXISTS theme_video_checks(
                     theme_id TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2,3)),
                     PRIMARY KEY(theme_id,stage));
@@ -323,10 +326,13 @@ class Ledger:
                 db.execute("ALTER TABLE runs ADD COLUMN revision_base TEXT REFERENCES runs(id)")
             if "finish_prompt_version" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN finish_prompt_version INTEGER REFERENCES finish_prompts(version)")
+            if "short_prompt_version" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN short_prompt_version INTEGER REFERENCES short_prompts(version)")
             if "is_finish" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN is_finish INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS finish_by_parent ON runs(parent) WHERE is_finish=1")
             db.execute("INSERT OR IGNORE INTO finish_prompts(version,text) VALUES(1,?)", (DEFAULT_FINISH_PROMPT,))
+            db.execute("INSERT OR IGNORE INTO short_prompts(version,text) VALUES(1,?)", (DEFAULT_SHORT_PROMPT,))
             # A process exit loses the unfinished monotonic interval. A completed
             # edition may still have a wall-clock estimate after its run resumes.
             db.execute("""UPDATE runs SET status='interrupted',progress='停止した工程から再開できます',
@@ -350,15 +356,16 @@ class Ledger:
             raise ValueError("この実行番号は別の内容で使用済みです。")
         return json.loads(row["result"]) if row else None
 
-    def finish_prompts(self, data=None):
+    def production_prompts(self, kind, data=None):
+        table = {"finish": "finish_prompts", "short": "short_prompts"}[kind]
         text = required(data, "text", 6000) if data is not None else None
         with self.db() as db:
             if text is not None:
                 db.execute("BEGIN IMMEDIATE")
-                latest = db.execute("SELECT text FROM finish_prompts ORDER BY version DESC LIMIT 1").fetchone()
+                latest = db.execute(f"SELECT text FROM {table} ORDER BY version DESC LIMIT 1").fetchone()
                 if latest["text"] != text:
-                    db.execute("INSERT INTO finish_prompts(text,created) VALUES(?,?)", (text, clock()))
-            return {"items": [dict(row) for row in db.execute("SELECT * FROM finish_prompts ORDER BY version DESC")]}
+                    db.execute(f"INSERT INTO {table}(text,created) VALUES(?,?)", (text, clock()))
+            return {"items": [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY version DESC")]}
 
     def list_ideas(self, theme_id=None):
         with self.db() as db:
@@ -459,7 +466,7 @@ class Ledger:
             snapshot["sources"] = list({s["id"]: s for s in [*snapshot.get("sources", []), *plan.get("sources", [])]}.values())
         snapshot["shortSource"] = {"caseId": case_id, "runId": run, "language": lang,
                                    "title": plan["titles"][lang]}
-        request = {k: data[k] for k in ("requestId", "model", "scriptFirst", "finishPromptVersion") if k in data}
+        request = {k: data[k] for k in ("requestId", "model", "scriptFirst", "finishPromptVersion", "shortPromptVersion") if k in data}
         request.update(themeId=snapshot["themeId"], revision=snapshot["revision"], language=lang)
         return self.submit(f"/shorts/{case_id}/{run}", request, lambda *_: snapshot, models_fn, from_video=True)
 
@@ -499,6 +506,9 @@ class Ledger:
         if "finishPromptVersion" in data and (
                 type(finish_version) is not int or not 1 <= finish_version < 2**63 or lang):
             raise ValueError("保存した仕上げ指示を選んでください。")
+        short_version = data.get("shortPromptVersion")
+        if "shortPromptVersion" in data and (type(short_version) is not int or not 1 <= short_version < 2**63 or lang):
+            raise ValueError("保存したショートの制作指示を選んでください。")
         script_first = data.get("scriptFirst", False)
         if type(script_first) is not bool:
             raise ValueError("台本確認の指定を確認してください。")
@@ -541,6 +551,7 @@ class Ledger:
                 case_library.require_active(db, existing["id"])
                 return existing
             now = clock()
+            source_short_language = snapshot["shortSource"]["language"] if from_video else None
             if not case_id:
                 if idea_id:
                     snapshot, brief, initial_case = idea_store.production_input(db, idea_id)
@@ -564,7 +575,8 @@ class Ledger:
                                   (case_id,)).fetchone()
                 if not case:
                     raise KeyError(case_id)
-                if case[0] and production_mode != CODEX_FILM:
+                source_short_language = case[0]
+                if source_short_language and production_mode != CODEX_FILM:
                     raise ValueError("ショートは作者への直接依頼で制作します。")
             plan = None
             previous_japanese = None
@@ -573,7 +585,8 @@ class Ledger:
             draft_edit = False
             langs = list(LANGS) if language == "both" else [language]
             if parent:
-                row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason,finish_prompt_version
+                row = db.execute("""SELECT plan,model,langs,editions,status,editorial_origin,production_mode,revision_base,reason,
+                                          finish_prompt_version,short_prompt_version
                                     FROM runs WHERE id=? AND case_id=?""", (parent, case_id)).fetchone()
                 if not row:
                     raise ValueError("元の試行が見つかりません。")
@@ -618,6 +631,7 @@ class Ledger:
                     plan["authorDraft"][lang] = required(data, "draftText", 24000)
                     model, langs, draft_edit = row["model"], json.loads(row["langs"]), True
                     finish_version = row["finish_prompt_version"]
+                    short_version = row["short_prompt_version"]
                     if lang == "ja" and "en" in langs:
                         plan["authorDraft"].pop("en", None)
                 elif lang:
@@ -681,14 +695,21 @@ class Ledger:
                     raise ValueError("自動仕上げは作者への直接依頼で使えます。")
                 if not db.execute("SELECT 1 FROM finish_prompts WHERE version=?", (finish_version,)).fetchone():
                     raise ValueError("保存した仕上げ指示を選んでください。")
+            if short_version is not None:
+                if not source_short_language or not db.execute("SELECT 1 FROM short_prompts WHERE version=?", (short_version,)).fetchone():
+                    raise ValueError("保存したショートの制作指示を選んでください。")
+            elif source_short_language and not lang and not revise_edition and (language != "en" or source_short_language == "en"):
+                short_version = db.execute("SELECT max(version) FROM short_prompts").fetchone()[0]
             run_id = uuid.uuid4().hex
             status, progress = ("script_ready", "修正版の台本を保存しました") if draft_edit else ("queued", "順番待ち")
             db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,
-                                        previous_japanese,editorial_origin,production_mode,revision_base,finish_prompt_version,active_seconds)
-                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                                        previous_japanese,editorial_origin,production_mode,revision_base,
+                                        finish_prompt_version,short_prompt_version,active_seconds)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                        (run_id, case_id, parent, model, packed(langs), reason, status, progress,
                         now, packed(plan) if plan else None, int(script_first),
-                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode, revision_base, finish_version))
+                        packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode,
+                        revision_base, finish_version, short_version))
             result = {"id": case_id, "runId": run_id}
             db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
@@ -885,6 +906,8 @@ class Ledger:
                 item["revisionBase"] = run["revision_base"]
             if run["finish_prompt_version"] is not None:
                 item["finishPromptVersion"] = run["finish_prompt_version"]
+            if run["short_prompt_version"] is not None:
+                item["shortPromptVersion"] = run["short_prompt_version"]
             if run["is_finish"]:
                 item["finishSource"] = run["parent"]
             if tokens:
@@ -1163,6 +1186,8 @@ class Ledger:
             if not revision_base and lang == "en" and "ja" in langs:
                 source_folder, source_plan = folder, plan
             request = dict(snap)
+            if row["short_prompt"] is not None:
+                request["shortPrompt"] = row["short_prompt"]
             if revision_base:
                 if not source_folder or not (source_folder / lang / "video.mp4").is_file():
                     raise ValueError("作り直しの元に選んだ完成版を開けません。")
@@ -1230,11 +1255,12 @@ class Ledger:
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("""SELECT r.*,c.snapshot,c.brief,a.proposal,a.research,i.idea_id AS selected_idea_id,
-                                   f.text AS finish_prompt
+                                   f.text AS finish_prompt,s.text AS short_prompt
                             FROM runs r JOIN cases c ON r.case_id=c.id
                             LEFT JOIN idea_cases i ON i.case_id=c.id
                             LEFT JOIN run_alternatives a ON r.editorial_origin=a.run_id
                             LEFT JOIN finish_prompts f ON r.finish_prompt_version=f.version
+                            LEFT JOIN short_prompts s ON r.short_prompt_version=s.version
                             WHERE r.status='queued' AND c.trashed_at IS NULL
                               AND NOT EXISTS (SELECT 1 FROM runs active
                                               WHERE active.case_id=r.case_id AND active.status='running')
