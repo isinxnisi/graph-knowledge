@@ -20,6 +20,11 @@ INSTRUCTION_VERSION = "theme-x-v3"
 CLAUDE_INSTRUCTION_VERSION = "theme-x-v4"
 EDITORIAL_PROMPT_VERSION = 2
 ENGLISH_ADAPTATION_PROMPT_VERSION = 1
+REFINEMENT_PROMPT_VERSION = 1
+REFINEMENT = """元のX投稿を、修正したい点に沿って推敲してください。
+中心の発見と根拠を保ち、同じ言語で、タイムラインで読みやすい投稿に整えてください。資料は根拠として使います。新しい事実や因果は足しません。
+本文をparagraphsに入れてください。段落間の空行込みで加重255文字以内です。URL・メンション・ハッシュタグは付けません。
+英語の場合は、確認用の和訳もreviewJapaneseで返してください。"""
 GENERATION_EFFORTS = {"low", "medium", "high", "xhigh", "max", "ultra"}
 INSTRUCTION = """Xのタイムラインで流れてきたら、自分でも指を止めて読みたくなる話を、資料の中から探してください。
 
@@ -257,6 +262,8 @@ class XPosting:
             return self.request(env, payload)
         if verb == "complete-theme":
             return self.complete_theme(env, payload)
+        if verb in ("refinement-history", "post-versions"):
+            return self.post_history(env, payload)
         if verb == "retry-delivery":
             with self.ledger.db() as db:
                 changed = db.execute("""UPDATE x_studio_delivery SET state='delivery',attempts=0,next_run=?,reason=NULL
@@ -271,6 +278,22 @@ class XPosting:
                         "preview-adopted-schedule", "schedule-adopted", "cancel", "reconcile", "count"):
             raise ValueError("X投稿の操作を確認してください。")
         return self.bridge(env, command=payload)
+
+    def post_history(self, env, payload):
+        account, post_id = payload.get("accountId"), payload.get("postId")
+        if not (isinstance(account, str) and re.fullmatch(r"[0-9]{1,30}", account) and
+                isinstance(post_id, str) and str(uuid.UUID(post_id)) == post_id):
+            raise ValueError("投稿先と対象の案を確認してください。")
+        if payload["action"] == "post-versions":
+            return self.bridge(env, query={"accountId": account, "postVersions": post_id,
+                                           "beforeVersion": payload.get("beforeVersion", "")})
+        with self.ledger.db() as db:
+            rows = db.execute("""SELECT result,generation,created FROM x_studio_delivery
+                WHERE environment=? AND account_id=? AND state='review'
+                AND json_extract(request, '$.refinement.postId')=? ORDER BY created DESC LIMIT 20""",
+                              (env, account, post_id)).fetchall()
+        return {"refinements": [{**json.loads(row["result"]), "generation": json.loads(row["generation"]),
+                                 "created": row["created"]} for row in rows]}
 
     def complete_theme(self, env, payload):
         account, theme = payload.get("accountId"), payload.get("themeId")
@@ -308,6 +331,19 @@ class XPosting:
         values = {"accountId": account, "themeId": theme, "language": lang, "linkKind": link,
                   "replace": replacement, "automatic": automatic}
         source = payload.get("sourceJapanese")
+        refinement = payload.get("refinement")
+        if refinement is not None:
+            if not (isinstance(refinement, dict) and theme and lang in ("ja", "en") and not automatic and
+                    source is None and replacement is None and material_mode == "standard" and
+                    isinstance(refinement.get("postId"), str) and
+                    str(uuid.UUID(refinement["postId"])) == refinement["postId"] and
+                    type(refinement.get("version")) is int and refinement["version"] > 0 and
+                    refinement.get("tab") in ("draft", "adopted") and
+                    isinstance(refinement.get("instructions"), str) and
+                    0 < len(refinement["instructions"].strip()) <= 600):
+                raise ValueError("対象の案と修正したい点を確認してください。")
+            values["refinement"] = {**{key: refinement[key] for key in ("postId", "version", "tab")},
+                                    "instructions": refinement["instructions"].strip()}
         if source is not None:
             if not (isinstance(source, dict) and theme and lang == "en" and not automatic and replacement is None and
                     material_mode == "standard" and isinstance(source.get("accountId"), str) and
@@ -362,21 +398,25 @@ class XPosting:
             raise ValueError("この固定版は対象言語で公開されていません。")
         return fixed
 
-    def _japanese_post(self, env, theme_id, source):
+    def _find_post(self, env, theme_id, language, source):
         query = {"accountId": source["accountId"], "themeId": theme_id, "tab": source["tab"]}
         for offset in range(0, 100_001, 30):
             result = self.bridge(env, query={**query, **({"offset": offset} if offset else {})})
             account = result.get("account") or {}
-            if account.get("id") != source["accountId"] or account.get("buffer_language") != "ja":
+            if account.get("id") != source["accountId"] or account.get("buffer_language") != language:
                 break
             post = next((item for item in result["posts"] if item["id"] == source["postId"]), None)
             if post:
-                if (post["theme_id"] == theme_id and post["language"] == "ja" and post["adopted_at"] and
-                        post["version"] == source["version"]):
+                if post["theme_id"] == theme_id and post["language"] == language and post["version"] == source["version"]:
                     return post
                 break
             if not result["more"]:
                 break
+
+    def _japanese_post(self, env, theme_id, source):
+        post = self._find_post(env, theme_id, "ja", source)
+        if post and post["adopted_at"]:
+            return post
         raise ValueError("元の日本語案が更新されたか、採用を取り消されています。日本語の一覧を読み直してください。")
 
     @staticmethod
@@ -402,10 +442,16 @@ class XPosting:
         if not choice:
             raise RuntimeError("選択した生成モデルを利用できません。生成モデルの設定とCodex CLIのログインを確認してください。")
         source = data.get("sourceJapanese")
+        refinement = data.get("refinement")
         string = {"type": "string"}
         shape = {"fact": string, "paragraphs": {"type": "array", "items": string}}
         materials = None
-        if source:
+        if refinement:
+            instructions = REFINEMENT
+            del shape["fact"]
+            if data["language"] == "en":
+                shape["reviewJapanese"] = string
+        elif source:
             instructions = ENGLISH_ADAPTATION
             shape["reviewJapanese"] = string
         else:
@@ -423,7 +469,7 @@ class XPosting:
                        "原文を読んでから、投稿にしたい発見があるかを判断してください。"
                        "離れた記録をまとめて開いたり、背景資料や全資料を読んだりできます。")
             instructions = instructions.replace("\n\n前提：", f"\n\n{reading}\n\n前提：", 1)
-        if not source:
+        if not source and not refinement:
             if data["language"] == "ja":
                 instructions += "\n\n" + JAPANESE_LAYOUT_INSTRUCTION
             examples = "\n\n---\n\n".join(EXAMPLES[data["language"]])
@@ -431,6 +477,8 @@ class XPosting:
         request_options = {"data_notice": MATERIAL_DATA_NOTICE} if materials is not None else {}
         claude = choice["family"] == "Claude"
         version = CLAUDE_INSTRUCTION_VERSION if claude else INSTRUCTION_VERSION
+        if refinement:
+            version = "theme-x-refinement-v" + str(REFINEMENT_PROMPT_VERSION)
         req = _writer_request(choice["modelId"], choice["effort"], version, instructions, data, _object(shape), **request_options)
         if claude:
             from x_posting_claude import call_claude_writer
@@ -440,7 +488,8 @@ class XPosting:
             writer_options = {"materials": materials} if materials is not None else {}
             parsed, usage = _call_writer(req, author_cli=True, **writer_options)
         paragraphs = [paragraph.strip() for paragraph in parsed["paragraphs"]]
-        output = {"fact": parsed["fact"], "body": "\n\n".join(filter(None, paragraphs)), "evidence": parsed.get("evidence", [])}
+        output = {"fact": refinement["fact"] if refinement else parsed["fact"],
+                  "body": "\n\n".join(filter(None, paragraphs)), "evidence": parsed.get("evidence", [])}
         generation_output = {**output, "editorialPromptVersion": EDITORIAL_PROMPT_VERSION}
         if source:
             review = parsed["reviewJapanese"].strip()
@@ -448,6 +497,12 @@ class XPosting:
                 raise ValueError("英語案の確認用和訳を取得できませんでした。")
             generation_output.update(sourceJapanese=source, reviewJapanese=review,
                                      englishAdaptationPromptVersion=ENGLISH_ADAPTATION_PROMPT_VERSION)
+        if refinement and data["language"] == "en":
+            review = parsed["reviewJapanese"].strip()
+            if not review or len(review) > 1500:
+                raise ValueError("推敲案の確認用和訳を取得できませんでした。")
+            output["reviewJapanese"] = review
+            generation_output["reviewJapanese"] = review
         input_hash = hashlib.sha256(req["prompt"].encode())
         if materials is not None:
             reads = parsed["materialReads"]
@@ -490,6 +545,8 @@ class XPosting:
         from editor import WriterInputTooLarge
 
         env, request = row["environment"], json.loads(row["request"])
+        if "refinement" in request:
+            return self._generate_refinement(row["id"], env, request)
         remote = self.bridge(env, query={"accountId": row["account_id"], "tab": "draft"})
         account = remote.get("account")
         if not account or account["id"] != row["account_id"]:
@@ -591,6 +648,27 @@ class XPosting:
                            (json.dumps(command, ensure_ascii=False, sort_keys=True), time.time(), row["id"]))
             return
         raise last or ValueError("公開テーマと根拠をそろえられませんでした。")
+
+    def _generate_refinement(self, ident, env, request):
+        refinement = request["refinement"]
+        lang = request["language"]
+        post = self._find_post(env, request["themeId"], lang, {**refinement, "accountId": request["accountId"]})
+        if not post or post["state"] != "draft" or post.get("buffer_id"):
+            raise ValueError("元の案が更新されています。一覧を読み直してから推敲してください。")
+        output, generation = self.writer({"language": lang, "model": request.get("model"),
+            "refinement": {"body": post["body"], "fact": post["fact"], "evidence": post["evidence"],
+                           "instructions": refinement["instructions"]}})
+        body = unicodedata.normalize("NFC", output["body"]).strip()
+        if not body or body == post["body"]:
+            raise ValueError("本文に変更のある推敲案を作れませんでした。修正したい点を見直してください。")
+        count = self.bridge(env, command={"action": "count", "body": body, "themeId": post["theme_id"],
+            "themeRevision": post["theme_revision"], "language": lang, "videoId": post["video_id"], "linkKind": "theme"})
+        result = {"baseVersion": post["version"], "baseBody": post["body"], "body": body,
+                  "instructions": refinement["instructions"], "reviewJapanese": output.get("reviewJapanese"),
+                  "length": count["length"], "valid": count["valid"]}
+        with self.ledger.db() as db:
+            db.execute("UPDATE x_studio_delivery SET state='review',result=?,generation=?,reason=NULL WHERE id=?",
+                       (json.dumps(result, ensure_ascii=False), json.dumps(generation, ensure_ascii=False), ident))
 
     def work_once(self):
         with self.ledger.db() as db:

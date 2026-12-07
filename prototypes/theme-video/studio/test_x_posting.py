@@ -100,6 +100,46 @@ class XStudioTest(unittest.TestCase):
         self.assertTrue(self.service.work_once())
         return payload
 
+    def test_refinement_preserves_the_source_and_survives_a_restart_without_delivery(self):
+        post_id = str(uuid.uuid4())
+        source = {"id": post_id, "theme_id": THEME, "language": "ja", "version": 3, "state": "draft",
+                  "body": "元の投稿本文。", "fact": "元の発見", "evidence": [{"excerpt": "出典の原文"}],
+                  "theme_revision": 2, "video_id": VIDEO["videoId"]}
+        calls = []
+
+        def bridge(env, query=None, command=None):
+            if command:
+                calls.append(command["action"])
+                self.assertEqual(command["action"], "count")
+                return {"length": 42, "valid": True}
+            self.assertEqual(query, {"accountId": ACCOUNT, "themeId": THEME, "tab": "draft"})
+            return {"account": {"id": ACCOUNT, "buffer_language": "ja"}, "posts": [source], "more": False}
+
+        self.service.bridge = bridge
+        payload = {"operationId": str(uuid.uuid4()), "accountId": ACCOUNT, "themeId": THEME, "language": "ja",
+                   "refinement": {"postId": post_id, "version": 3, "tab": "draft", "instructions": "冒頭を短く"}}
+        self.service.request(ENV, payload)
+        self.assertTrue(self.service.work_once())
+        self.assertEqual(calls, ["count"])
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.payloads[0]["refinement"], {
+            "body": source["body"], "fact": source["fact"], "evidence": source["evidence"], "instructions": "冒頭を短く"})
+        restarted = self.studio()
+        history = {"action": "refinement-history", "accountId": ACCOUNT, "postId": post_id}
+        (refinement,) = restarted.action(ENV, history)["refinements"]
+        self.assertEqual((refinement["baseVersion"], refinement["baseBody"], refinement["body"]),
+                         (3, source["body"], OUTPUT["body"]))
+        self.assertEqual(restarted.action(ENV, {**history, "accountId": "2"})["refinements"], [])
+        self.assertEqual(restarted.action("production", history)["refinements"], [])
+        self.assertEqual(restarted.request(ENV, payload)["state"], "review")
+        self.assertFalse(restarted.work_once())
+
+        self.service.request(ENV, {**payload, "operationId": str(uuid.uuid4()),
+                                   "refinement": {**payload["refinement"], "version": 2}})
+        self.service.work_once()
+        self.assertEqual(self.service.local(ENV)["runs"][0]["state"], "failed")
+        self.assertEqual(len(self.payloads), 1)
+
     def test_full_fixed_version_and_delivery_replay_after_studio_restart(self):
         self.fail_delivery = True
         request = self.enqueue()

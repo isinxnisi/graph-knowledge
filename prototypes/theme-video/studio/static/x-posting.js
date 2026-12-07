@@ -16,7 +16,7 @@ const xTabs = [["draft","下書き"],["adopted","採用済み"],["planned","予�
 const xStates = {draft:"下書き",scheduled:"予約済み",checking:"送信前の確認中",sending:"送信結果を確認中",
   uncertain:"投稿結果を確認中",accepted:"Buffer受付済み",posted:"投稿済み",blocked:"要対応",expired:"期限切れ",cancelled:"取消済み",
   queued:"生成待ち",generating:"生成中",delivery:"VPSの受領を確認中",delivery_hold:"受領の再確認が必要",
-  saved:"VPSで受領済み",failed:"生成・配送の要確認"};
+  saved:"VPSで受領済み",review:"推敲案を比較できます",failed:"生成・配送の要確認"};
 const xReasons = {
   VIDEO_UNKNOWN:"YouTubeの照合設定・接続を確認",VIDEO_INELIGIBLE:"YouTubeで処理済みの公開動画か確認",
   THEME_LINK_UNPUBLISHED:"リンク先の固定版が投稿と同じ言語で公開されていません",
@@ -63,7 +63,7 @@ function xMutation(label,action,payload,version,style){
     if(version!==state.routeVersion||environment!==xDesk.environment||accountId!==xDesk.accountId)return;
     if(action==="generate"){
       if(xDesk.tab==="themes"){xDesk.tab="draft"; xDesk.offset=0;}
-      notify();
+      notify(fields.refinement?"推敲を開始しました。比較するまで本文は保存されません。":undefined);
       await refreshXDesk(version);
       return;
     }
@@ -282,6 +282,7 @@ function renderXDesk(data,version){
   if(next)status.append(node("span","次回 "+xDate(next.scheduled_at)+" · "+next.title,"x-next-post"));
   if(running)status.append(node("span",xStates[running.state],"x-active"));
   else if(latest?.state==="saved")status.append(node("span","直近の案を保存済み","subtle"));
+  else if(latest?.state==="review")status.append(node("span",xStates.review,"x-active"));
   desk.append(status,xReservationDelivery(remote,version));
   if(latest?.state==="failed"&&latest.reason){
     const label=latest.generation?"直近の案を保存できませんでした":"直近の案を生成できませんでした";
@@ -839,6 +840,7 @@ function xCard(post,remote,version,canGenerate,opened){
     card.append(node("p",xReasons[post.reason]||"状態を更新して履歴を確認してください。"));
   if(post.xUrl)card.append(externalLink(post.xUrl,"Xで投稿を見る"));
   const payload={postId:post.id,version:post.version};
+  let loadBody;
   const editables=["draft","scheduled","checking","blocked"];
   if(editables.includes(post.state)&&!post.buffer_id){
     const edit=node("details",null,"x-options"), form=node("div",null,"x-controls");
@@ -863,6 +865,13 @@ function xCard(post,remote,version,canGenerate,opened){
       clearTimeout(timer);
       timer=setTimeout(check,450);
     };
+    loadBody=value=>{
+      if(text.value!==post.body&&text.value!==value&&!confirm("本文欄の未保存の編集を置き換えますか？"))return;
+      text.value=value;
+      text.oninput();
+      edit.open=true;
+      text.focus();
+    };
     edit.append(count,externalLink(post.link,"投稿に載るリンクを確認"));
     const scheduled=remote.adoptionEnabled?null:xField(form,"予定日時（JST）",xLocalInput(post.scheduled_at),"datetime-local");
     if(scheduled)scheduled.disabled=remote.account.mode!=="auto";
@@ -871,16 +880,12 @@ function xCard(post,remote,version,canGenerate,opened){
     }),version));
     edit.append(form);
     const controls=node("div",null,"x-controls");
-    if(!sourceJapanese){
-      const regenerate=xMutation("この案を作り直す","generate",()=>({themeId:post.theme_id,language:post.language,
-        linkKind:post.link.includes("youtube.com/watch")?"video":"theme",replace:payload,materialMode:xMaterialMode}),version);
-      regenerate.disabled=!canGenerate||remote.excluded.includes(post.theme_id);
-      regenerate.title="新しい切り口の案が受理されたときに差し替えます";
-      controls.append(regenerate);
-    }
     controls.append(xMutation("この候補を取消","cancel",()=>payload,version));
-    card.append(edit,controls);
+    card.append(edit);
+    if(post.state==="draft")card.append(xRefinement(post,version,canGenerate&&!remote.excluded.includes(post.theme_id),opened,loadBody));
+    card.append(controls);
   }
+  if(remote.postVersionsEnabled)card.append(xPostVersions(post,opened,loadBody));
   if(post.state==="uncertain"&&post.provider==="direct")
     card.append(node("p","旧X直接送信の結果をX上で確認してください。"));
   if(post.provider==="buffer"&&["uncertain","accepted"].includes(post.state)&&!post.buffer_cancel_requested){
@@ -925,6 +930,92 @@ function xCard(post,remote,version,canGenerate,opened){
   card.append(evidence);
   return layout;
 }
+
+function xRefinement(post,version,canGenerate,opened,loadBody){
+  const panel=node("details",null,"x-options");
+  panel.id="x-post-refine-"+post.id;
+  panel.open=opened.has(panel.id);
+  const instructions=node("textarea");
+  instructions.rows=2;
+  instructions.maxLength=600;
+  instructions.placeholder="例　冒頭を短くして、どんな意外な関係なのか先に伝える";
+  panel.append(node("summary","この案を推敲"));
+  publishField(panel,"修正したい点","refinement",instructions);
+  const generate=xMutation("推敲案を生成","generate",()=>{
+    if(!instructions.value.trim())throw new Error("修正したい点を入力してください。");
+    return {themeId:post.theme_id,language:post.language,refinement:{postId:post.id,version:post.version,
+      tab:post.adopted_at?"adopted":"draft",instructions:instructions.value.trim()}};
+  },version);
+  generate.disabled=!canGenerate;
+  const results=node("div");
+  panel.append(generate,results);
+  const {accountId,environment}=xDesk;
+  xLoadOnOpen(panel,async()=>{
+    results.replaceChildren(node("p","推敲案を読込中…","subtle"));
+    try{
+      const {refinements}=await xPost({action:"refinement-history",accountId,environment,postId:post.id});
+      results.replaceChildren();
+      for(const [index,refinement] of refinements.entries()){
+        const entry=node("details",null,"x-options");
+        entry.open=index===0;
+        entry.append(node("summary",xDate(refinement.created*1000)+" · "+refinement.instructions),
+          node("p",xGenerationDetails(refinement.generation),"subtle"),
+          node("strong","推敲前"),node("p",refinement.baseBody,"x-version-body"),
+          node("strong","推敲案"),node("p",refinement.body,"x-version-body"),
+          node("p",refinement.length+"/280"+(refinement.valid?"":" · 保存前に本文を調整してください"),"subtle"));
+        if(refinement.reviewJapanese)entry.append(node("strong","確認用の和訳"),node("p",refinement.reviewJapanese,"x-version-body"));
+        if(post.version===refinement.baseVersion||post.body===refinement.baseBody)
+          entry.append(publishingButton("この推敲案を本文欄に入れる",()=>loadBody(refinement.body)));
+        else entry.append(node("p","推敲元から本文が変わっています。現在の本文から推敲し直せます。","subtle"));
+        results.append(entry);
+      }
+      if(!refinements.length)results.append(node("p","推敲案はまだありません。","subtle"));
+    }catch(error){results.replaceChildren(node("p",error.message,"error"));}
+  });
+  return panel;
+}
+
+function xLoadOnOpen(panel,load){
+  let started=false;
+  const once=()=>{
+    if(panel.open&&!started){
+      started=true;
+      void load();
+    }
+  };
+  panel.addEventListener("toggle",once);
+  once();
+}
+
+function xPostVersions(post,opened,loadBody){
+  const panel=node("details",null,"x-options");
+  panel.id="x-post-versions-"+post.id;
+  panel.open=opened.has(panel.id);
+  panel.append(node("summary","本文の版履歴"));
+  const entries=node("div"),status=node("p",null,"subtle");
+  panel.append(entries,status);
+  const {accountId,environment}=xDesk;
+  const more=async(beforeVersion)=>{
+    status.replaceChildren("本文の版履歴を読込中…");
+    try{
+      const result=await xPost({action:"post-versions",accountId,environment,postId:post.id,...(beforeVersion?{beforeVersion}:{})});
+      for(const [index,revision] of result.versions.entries()){
+        const entry=node("details",null,"x-options");
+        const current=!beforeVersion&&index===0&&revision.body===post.body;
+        entry.append(node("summary",(current?"現在の本文 · ":"")+xDate(revision.saved_at)+" · 版 "+revision.version),
+          node("p",revision.body,"x-version-body"));
+        if(loadBody&&!current)entry.append(publishingButton("この版を本文欄に戻す",()=>loadBody(revision.body)));
+        entries.append(entry);
+      }
+      status.replaceChildren();
+      if(result.beforeVersion)status.append(publishingButton("さらに前の本文を表示",()=>more(result.beforeVersion)));
+      else if(!entries.childElementCount)status.append("保存された本文の版はありません。");
+    }catch(error){status.replaceChildren(error.message," ",publishingButton("再読込",()=>more(beforeVersion)));}
+  };
+  xLoadOnOpen(panel,()=>more());
+  return panel;
+}
+
 const xEffortLabels={low:"低",medium:"中",high:"高",xhigh:"XHigh",max:"Max",ultra:"Ultra"};
 function xGenerationDetails(gen){
   const effort=xEffortLabels[gen.effort]||gen.effort||"推論レベル未取得";

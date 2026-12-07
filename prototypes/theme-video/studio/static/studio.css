@@ -879,6 +879,7 @@ button.library-thumb { cursor: zoom-in; }
 .x-card :is(textarea, pre) { width: 100%; max-width: 100%; box-sizing: border-box; }
 .x-card textarea { resize: vertical; }
 .x-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.x-version-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .x-translation-review p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .x-translation-review strong { display: block; font-size: .85rem; margin-top: .4rem; }
 /* Match the reading space of a short post inside the Studio's own preview. */

@@ -68,6 +68,19 @@ export async function operateThemeX(request:Request){
     const accountKey=q.get("accountId"),themeKey=q.get("themeId");
     const accountId=accountKey?xId.parse(accountKey):null;
     const theme=themeKey?themeId.parse(themeKey):null;
+    const revisionPost=q.get("postVersions");
+    if(revisionPost!==null){
+      const before=q.get("beforeVersion")||"2147483648";
+      if(!accountId||!(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(revisionPost))||
+        !/^\d{1,10}$/.test(before)||Number(before)<1||Number(before)>2147483648)
+        throw new XProblem(400,"INPUT","版履歴の対象を確認してください。");
+      const {rows}=await pool.query<{version:number;body:string;saved_at:Date}>(
+        "SELECT r.version,r.body,r.saved_at FROM theme_x.text_revisions r JOIN theme_x.posts p ON p.id=r.post_id "+
+        "WHERE p.environment=$1 AND p.account_id=$2 AND p.id=$3 AND r.version<$4::bigint ORDER BY r.version DESC LIMIT 21",
+        [env,accountId,revisionPost,before]);
+      const versions=rows.slice(0,20);
+      return json({versions,beforeVersion:rows.length>20?versions.at(-1)?.version:null});
+    }
     if(q.has("history")){
       const language=q.get("language");
       if(language!==null&&language!=="ja"&&language!=="en")throw new XProblem(400,"INPUT","投稿言語を確認してください。");
@@ -103,7 +116,7 @@ export async function operateThemeX(request:Request){
     const gate=shared??gates.find(item=>item.buffer_channel_id)??null;
     const usage=(await pool.query("SELECT coalesce(sum(reads),0)::int AS reads,coalesce(sum(writes),0)::int AS writes "+
       "FROM theme_x.buffer_usage WHERE environment=$1 AND day>=(now() AT TIME ZONE 'Asia/Tokyo')::date-30",[env])).rows[0];
-    const base={environment:env,adoptionEnabled:true,adoptedScheduleEnabled:true,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
+    const base={environment:env,adoptionEnabled:true,adoptedScheduleEnabled:true,postVersionsEnabled:true,globalPaused,accounts,account:account??null,health,syncedAt:new Date(),operatorUrl:config.origin+"/operations/x-posts",
       buffer:{target,destinations,ready,gate,usage,requestLimit:BUFFER_REQUEST_LIMIT,freeRequests:BUFFER_FREE_REQUESTS,
         freeQueue:BUFFER_FREE_QUEUE,url:BUFFER_LIMIT_URL}};
     if(!account)return json({...base,posts:[],excluded:[],schedule:[],inventory:[],more:false});

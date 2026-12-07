@@ -36,6 +36,8 @@ drafts = [{**post, "id":"fc330732-a074-4eed-99c2-b03ba4cdaa73", "state":"draft",
            "scheduled_at":None, "body":"保存してある最初の案。",
            "link":"https://plunode.net/s/AbCdEf012_-3", "shareCode":"AbCdEf012_-3"}]
 english_drafts = []
+refinements = {}
+versions = {drafts[0]["id"]:[{"version":1,"body":drafts[0]["body"],"saved_at":when}]}
 published = [{**post, "id":"29da321c-f4aa-4195-a61a-5e872ab8919e", "state":"posted", "posted_at":when,
              "theme_id":"theme:completed", "title":"投稿を完了したテーマ", "body":"公開済みの案。"}]
 videos = [
@@ -64,7 +66,7 @@ def read(env, query):
         visible = [item for item in visible if item["theme_id"] == query["themeId"]]
     for item in visible:
         item["text"] = item["body"] + "\n\n" + item["link"]
-    return {"remote":{"adoptionEnabled":True,"adoptedScheduleEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
+    return {"remote":{"adoptionEnabled":True,"adoptedScheduleEnabled":True,"postVersionsEnabled":True,"globalPaused":control["paused"],"account":selected,"accounts":[account,english],"schedule":upcoming,"posts":visible,"excluded":excluded,
                       "inventory":[{"theme_id":"theme:sample","count":len(drafts)}] if selected is account else [],
                       "draftCount":len(unselected) if selected is account else len(english_drafts),"adoptedCount":len(selected_drafts) if selected is account else 0,
                       "health":{"checked_at":datetime.now(timezone.utc).isoformat()},"syncedAt":datetime.now(timezone.utc).isoformat(),
@@ -76,6 +78,8 @@ def read(env, query):
 def action(env,data):
     verb=data["action"]
     selected = english if data.get("accountId") == english["id"] else account
+    if verb=="refinement-history": return {"refinements":refinements.get(data["postId"], [])}
+    if verb=="post-versions": return {"versions":versions.get(data["postId"], []),"beforeVersion":None}
     if verb=="retry-delivery" and data["operationId"]==failed_run["id"]: failed_run.update(state="saved",reason=None,canRetryDelivery=False)
     if verb=="complete-theme":
         completed = completed_themes.setdefault(data["accountId"], {})
@@ -100,7 +104,9 @@ def action(env,data):
         return {"ok":True,"scheduled":1,"remaining":len(candidates)-1}
     if verb in ("edit","adopt","schedule"):
         target=next(item for item in [post]+drafts+english_drafts if item["id"]==data["postId"])
-        if verb=="edit": target["body"]=data["body"]
+        if verb=="edit":
+            target["body"]=data["body"]
+            versions.setdefault(target["id"], []).insert(0, {"version":target["version"]+1,"body":data["body"],"saved_at":when})
         if verb=="adopt": target["adopted_at"]=when if data["adopted"] else None
         if verb=="schedule":
             target["scheduled_at"]=data["scheduledAt"]
@@ -117,12 +123,16 @@ def action(env,data):
         english_drafts.append({**japanese, "id":str(uuid4()), "version":1, "language":"en", "adopted_at":None,
             "scheduled_at":None, "body":body, "generation":{"model":"gpt-6.2-sol", "effort":"high",
             "output":dumps({"body":body,"sourceJapanese":{"body":japanese["body"]},"reviewJapanese":"英語本文の確認用和訳です。"})}})
+    elif verb=="generate" and data.get("refinement"):
+        direction=data["refinement"]
+        target=next(item for item in drafts if item["id"]==direction["postId"])
+        assert target["version"]==direction["version"] and direction["tab"]=="draft"
+        refinements.setdefault(target["id"], []).insert(0, {"baseBody":target["body"],"baseVersion":target["version"],
+            "instructions":direction["instructions"],"body":"読者へ伝わる推敲案。","length":57,"valid":True,
+            "created":datetime.now(timezone.utc).timestamp(),"generation":{"model":"gpt-6.2-sol","effort":"high"}})
     elif verb=="generate":
-        replace=data.get("replace")
-        body="作り直した新しい案。" if replace else "既存案と見どころが違う別案。"
-        if replace:
-            drafts[:] = [draft for draft in drafts if draft["id"] != replace["postId"]]
-        drafts.append({**post, "id":str(uuid4()), "state":"draft", "scheduled_at":None, "body":body})
+        assert "replace" not in data
+        drafts.append({**post, "id":str(uuid4()), "state":"draft", "scheduled_at":None, "body":"既存案と見どころが違う別案。"})
     if verb=="count": return {"length":57,"valid":True}
     if verb=="exclude":
         if data["excluded"]: excluded.append(data["themeId"])
@@ -474,11 +484,30 @@ test("X投稿はPCとスマホで設定・編集・停止・取消が操作で�
     assert((await boxes.first().boundingBox()).width>left.width);
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
-    const replacement=await captureGenerate(original.getByRole("button",{name:"この案を作り直す"}));
-    assert.deepEqual(replacement.replace,{postId:"fc330732-a074-4eed-99c2-b03ba4cdaa73",version:5});
-    assert.notEqual(addition.operationId,replacement.operationId);
-    await original.waitFor({state:"detached"});
-    await page.locator(".x-post-row .x-preview-body").getByText("作り直した新しい案。",{exact:true}).waitFor();
+    const postID="fc330732-a074-4eed-99c2-b03ba4cdaa73";
+    const revisionPanel=page.locator("#x-post-refine-"+postID);
+    await openDetails(revisionPanel);
+    await revisionPanel.getByLabel("修正したい点").fill("冒頭を短く");
+    const refinement=await captureGenerate(revisionPanel.getByRole("button",{name:"推敲案を生成"}));
+    assert.deepEqual(refinement.refinement,{postId:postID,version:5,tab:"draft",instructions:"冒頭を短く"});
+    assert.equal(refinement.replace,undefined);
+    assert.notEqual(addition.operationId,refinement.operationId);
+    await revisionPanel.getByText("読者へ伝わる推敲案。",{exact:true}).waitFor();
+    const originalPreview=page.locator(".x-post-row .x-preview-body").filter({hasText:"読者へ伝わる推敲案。"});
+    assert.equal(await originalPreview.count(),0);
+    await revisionPanel.getByRole("button",{name:"この推敲案を本文欄に入れる"}).click();
+    const editPanel=page.locator("#x-post-edit-"+postID);
+    await editPanel.getByRole("button",{name:"本文を保存"}).click();
+    await originalPreview.waitFor();
+    await page.reload();
+    await originalPreview.waitFor();
+    const historyPanel=page.locator("#x-post-versions-"+postID);
+    await openDetails(historyPanel);
+    await historyPanel.getByText(/版 1$/, {exact:false}).click();
+    await historyPanel.getByRole("button",{name:"この版を本文欄に戻す"}).click();
+    assert.equal(await editPanel.getByLabel("本文",{exact:true}).inputValue(),"保存してある最初の案。");
+    await editPanel.getByRole("button",{name:"本文を保存"}).click();
+    await page.locator(".x-post-row .x-preview-body").getByText("保存してある最初の案。",{exact:true}).waitFor();
     assert.equal(await page.locator(".x-post-row").count(),2);
 
     const candidate=page.locator(".x-post-row").filter({hasText:"既存案と見どころが違う別案。"});
