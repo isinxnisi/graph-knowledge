@@ -282,8 +282,11 @@ function finishPromptControls(name) {
 const finishForms = Object.fromEntries(modelForms.map((name) => [name, finishPromptControls(name)]));
 const manualFinishEditor = promptVersionEditor($("rerun-manual-finish-prompt"), "finish", "仕上げ指示");
 
+function manualFinishAvailable() {
+  return Boolean(state.detail?.manualFinishAvailable && state.rerunParent?.reviseEdition);
+}
 function manualFinishRequested() {
-  return state.rerunParent?.reviseEdition && $("rerun-method").value === "finish";
+  return manualFinishAvailable() && $("rerun-method").value === "finish";
 }
 $("rerun-method").onchange = () => {
   if (manualFinishRequested()) {
@@ -975,7 +978,7 @@ function statusButton(run) {
 function syncRerunFields() {
   const target = state.rerunParent, sourceShort = state.detail?.shortSource;
   $("rerun-prompt-panel").hidden = !sourceShort;
-  $("rerun-method-field").hidden = !target?.reviseEdition;
+  $("rerun-method-field").hidden = !manualFinishAvailable();
   $("rerun-manual-finish-prompt").hidden = !manualFinishRequested();
   const mode = $("rerun-mode"), language = $("rerun-language");
   mode.disabled = Boolean(sourceShort || target?.reviseEdition);
@@ -1019,7 +1022,7 @@ function openRerunFrom(run, language, reviseEdition = false) {
     }
   }
   $("rerun-panel").open = true;
-  $(reviseEdition ? "rerun-method" : "rerun-reason").focus();
+  $(manualFinishAvailable() ? "rerun-method" : "rerun-reason").focus();
 }
 $("rerun-target-clear").onclick = () => setRerunParent(null);
 $("revise-edition").onclick = () => {

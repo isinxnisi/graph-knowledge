@@ -953,7 +953,7 @@ class Ledger:
         return dict(id=case_id, title=title, shortSource=snap.get("shortSource"), themeTitle=snap["title"], brief=row["brief"], themeId=snap["themeId"],
                     revision=snap["revision"], ideaId=row["idea_id"], ideaCaseNumber=row["number"], ideaCaseCount=row["total"],
                     themeUrl=theme_url(snap["themeId"], snap["revision"]), created=row["created"], updated=row["updated"], reference=False,
-                    editionRevision=True,
+                    editionRevision=True, manualFinishAvailable=True,
                     models=models,
                     rating=row["rating"], trashedAt=row["trashed_at"], purgeState=row["purge_state"], purgeImpact=purge_impact,
                     thumbnail=f"/api/cases/{case_id}/thumbnail" if ready else None, completedLangs=ready,
