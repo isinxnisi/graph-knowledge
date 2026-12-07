@@ -2,7 +2,19 @@
 
 正式のKGデータ管理で「商品管理」を選ぶと、正式の公開テーマと商品を一覧で確認し、選んだテーマや既存商品向けの登録プロンプトを表示・コピーできる。画像を貼り付けた場合は「画像をコピー」から別にChatへ添付する。
 
-開発PCで `npm run kg-admin:products` を起動しておくと、正式画面の入力欄で「Codexで直接実行（開発PC）」を使える。このボタンを押したときに、その端末のローカル商品管理へ接続する。ブラウザーでローカル接続の許可が表示された場合は、開発PCで許可する。正式の商品編集先が必要。下書きと実行履歴は開発PCに保存される。作業版の商品は正式の商品APIに公開待ちで保存される。保存メッセージが出たら、画面上部の「開発PCで編集・公開」を開き、「商品状況」の「公開待ち」で確認・公開する。
+開発PCではWindowsログオン時にローカル商品管理を起動する。正式画面の入力欄で「Codexで直接実行（開発PC）」を押すと、その端末のローカル商品管理へ接続する。ブラウザーでローカル接続の許可が表示された場合は、開発PCで許可する。正式の商品編集先が必要。下書きと実行履歴は開発PCに保存される。作業版の商品は正式の商品APIに公開待ちで保存される。保存メッセージが出たら、画面上部の「開発PCで編集・公開」を開き、「商品状況」の「公開待ち」で確認・公開する。
+
+## ローカル商品管理を起動する
+
+通常はWindowsログオン時のタスク `Plunode-ProductManagement` が、開発PCの `127.0.0.1:3281` で商品管理を起動する。すぐに起動する場合は、タスクを登録したWindowsユーザーのPowerShellで `Start-ScheduledTask -TaskName Plunode-ProductManagement` を実行する。起動状況は `Get-ScheduledTask -TaskName Plunode-ProductManagement`、起動ログは `%LOCALAPPDATA%\Plunode\product-management\startup.log` で確認できる。
+
+別PCへの移設時は、WindowsにPythonを用意し、WSLに `.nvmrc` と同じ版のNodeを再起動後も残る場所に置く。WSL上のリポジトリを開いたWindows PowerShellで次を実行する。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/product-management/install-logon-task.ps1 -Node /path/to/node
+```
+
+タスクが使えない場合は、対応するNodeを選んだWSLのリポジトリで `npm run kg-admin:products` から手動起動できる。起動後はKGデータ管理の「商品管理」→「開発PCで編集・公開」、または `http://127.0.0.1:3281/` を開く。Codexの実行と商品の公開は画面から操作する。
 
 テーマ名と初回公開日時は、映像制作室と同じ正式サイトの公開一覧から取得する。既定は初回公開日時の古い順。「公開日時」を押すと新しい順に切り替わる。
 
