@@ -64,6 +64,11 @@ def blockers(db, case_id, *, permanent):
     if run:
         state_label = "生成中" if run["status"] == "running" else "待機中"
         reasons.append(f"制作の試行{run['number']}が{state_label}です。完了を待つか、試行を中断してください。")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='voice_trials'").fetchone():
+        pending_voice = db.execute("SELECT 1 FROM voice_trials WHERE case_id=? AND status IN ('queued','running')",
+                                   (case_id,)).fetchone()
+        if pending_voice:
+            reasons.append("音声候補を書き出し中です。音声候補タブで完了を確認してください。")
     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='publication_captions'").fetchone():
         pending = db.execute("""SELECT lang FROM publication_captions WHERE case_id=?
                                 AND status IN ('queued','running') LIMIT 1""", (case_id,)).fetchone()

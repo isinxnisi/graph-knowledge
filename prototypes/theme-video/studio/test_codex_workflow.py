@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from ledger import CODEX_FILM, Ledger
 from server import Handler
@@ -50,6 +50,63 @@ class CodexWorkflowTest(unittest.TestCase):
 
     def run_view(self, case, run):
         return next(r for r in self.desk.case(case)["runs"] if r["id"] == run)
+
+    def test_japanese_voice_is_pinned_when_the_movie_is_queued(self):
+        calm = {"styleId": 1234, "label": "話者（Calm）"}
+        with patch("media.japanese_voice_profile", return_value=calm):
+            result = self.submit("aivis", japaneseVoiceStyleId=1234, scriptFirst=True)
+        case, run = result["id"], result["runId"]
+        self.assertEqual(self.desk.case(case)["japaneseVoice"], calm)
+        self.work()
+        self.desk.resume(case, run)
+        self.desk.set_japanese_voice(case, {"styleId": None})
+        self.work()
+        self.assertEqual(self.calls[-1][4]["japaneseVoice"], calm)
+        self.assertEqual(self.run_view(case, run)["japaneseVoice"], calm)
+        child = self.submit("next-default", case, parent=run, language="ja")
+        self.work()
+        self.assertNotIn("japaneseVoice", self.calls[-1][4])
+        self.assertEqual(self.run_view(case, child["runId"])["status"], "done")
+
+    def test_voice_candidate_advances_the_japanese_edition_only_on_adoption(self):
+        result = self.submit("source")
+        case, source = result["id"], result["runId"]
+        self.work()
+        self.desk.review(case, {"runId": source, "lang": "ja", "reason": "元の版"}, "adopted")
+        self.desk.media(case, source, "ja", "subtitles.srt").write_text("元の字幕", encoding="utf-8")
+        calm = {"styleId": 1234, "label": "話者（Calm）"}
+        request = {"runId": source, "styleId": 1234}
+        with patch("media.japanese_voice_profile", return_value=calm):
+            trial = self.desk.submit_voice_trial(case, request)["id"]
+            self.assertEqual(self.desk.submit_voice_trial(case, request)["id"], trial)
+
+        def render(source_dir, target, voice, progress, *, scene_readings):
+            self.assertEqual(source_dir.parent.name, source)
+            self.assertEqual(voice, calm)
+            target.mkdir(parents=True)
+            (target / "video.mp4").write_bytes(b"candidate")
+            (target / "subtitles.srt").write_bytes((source_dir / "subtitles.srt").read_bytes())
+            return {"timings": [], "fittedCues": 0}
+
+        self.assertTrue(self.desk.work_voice_trial(render=render))
+        self.assertFalse(self.desk.work_voice_trial(render=render))
+        before = self.desk.case(case)
+        self.assertEqual([r["id"] for r in before["runs"]], [source])
+        self.assertEqual(before["accepted"]["ja"], source)
+        self.assertIsNone(before["japaneseVoice"])
+        self.assertEqual(before["voiceTrials"][0]["status"], "done")
+        candidate = self.desk.voice_trial_media(case, trial)
+        self.assertEqual(candidate.read_bytes(), b"candidate")
+        with self.assertRaises(KeyError):
+            self.desk.media(case, trial, "ja", "video.mp4")
+        for _ in range(2):
+            self.assertEqual(self.desk.adopt_voice_trial(case, {"trialId": trial})["runId"], trial)
+        after = self.desk.case(case)
+        self.assertEqual({r["id"] for r in after["runs"]}, {source, trial})
+        self.assertEqual(after["accepted"]["ja"], trial)
+        self.assertIsNone(after["japaneseVoice"])
+        self.assertEqual(self.desk.media(case, trial, "ja", "video.mp4"), candidate)
+        self.assertEqual(self.desk.media(case, source, "ja", "video.mp4").read_bytes(), b"ja")
 
     def test_free_theme_default_one_session_and_source_review_into_new_run(self):
         result = self.submit("free")

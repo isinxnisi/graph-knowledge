@@ -242,7 +242,6 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             _parent_material(incoming, parent_folder, parent_plan, lang, source_language=edition_work.get("language"))
             (incoming / "project").mkdir(exist_ok=True)
             (incoming / "output").mkdir()
-            shutil.copyfile(ROOT / "author_say.py", incoming / "say.py")
             shutil.copyfile(ROOT / "author_fetch.py", incoming / "fetch_reference.py")
             incoming.rename(work)
     plain_path(folder, work, directory=True)
@@ -303,7 +302,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                     "brief": read_text(work, work / "BRIEF.md", 128_000), "prompt": author_prompt(prompt, model),
                     "request": json.loads(read_text(work, work / "inputs/request.json", 4_000_000)),
                     "model": model, "effort": effort})
-        with voice_service(work), source_service(work):
+        with voice_service(work, snapshot.get("japaneseVoice") if lang == "ja" else None), source_service(work):
             usage = run_author(work, prompt, model, effort, progress)
         mark = {"key": key, "authorFinished": True, "usage": usage}
         if not draft and not short:

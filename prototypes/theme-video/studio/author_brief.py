@@ -74,6 +74,9 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
         commission["shortSource"] = original
     if kind:
         commission["editionWork"] = edition_work
+    japanese_voice = snapshot.get("japaneseVoice") if language == "ja" else None
+    if japanese_voice is not None:
+        commission["japaneseVoice"] = japanese_voice
     previous = previous_japanese or snapshot.get("previousJapanese")
     if previous:
         commission["previousJapanese"] = previous
@@ -85,6 +88,7 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
 
     _store(folder / "CHANNEL.md", (STUDIO / "channel_identity.md").read_bytes())
     _store(folder / "TOOLS.md", (STUDIO / "author_tools.md").read_bytes())
+    _store(folder / "say.py", (STUDIO / "author_say.py").read_bytes())
     paragraphs = ["# 今回の制作依頼", f"今回のテーマ　{snapshot['title']}"]
     if kind == "revision":
         label = {"ja": "日本語", "en": "英語"}[language]
@@ -128,6 +132,10 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
     if previous:
         paragraphs.append("同じファイルの previousJapanese に元版の記録と寄せられた感想があります。")
     if language == "ja":
+        if japanese_voice is not None:
+            paragraphs.append(f"今回の日本語の語りは AivisSpeech の {japanese_voice['label']} です。"
+                              "say.py ja で合成し、元の編集素材を使うときも、既存の語りは今回の声で録り直してください。"
+                              "音声の実測時間を使って編集し、クレジットは say.py が返す表記を使ってください。")
         paragraphs.append("日本語で届けます。声に出して通る言葉を選び、字幕の漢字や名前には、合成する声の読みを添えられます。")
     else:
         if not kind:

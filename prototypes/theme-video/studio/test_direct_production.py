@@ -35,6 +35,25 @@ class DirectProductionTest(unittest.TestCase):
             with wave.open(str(self.root / report["wav"]), "rb") as wav:
                 self.assertEqual(wav.getframerate(), 24000)
 
+    def test_say_uses_pinned_aivis_style_with_its_own_cache_and_credit(self):
+        shutil.copyfile(production.ROOT / "author_say.py", self.root / "say.py")
+        inputs = self.root / "inputs"
+        inputs.mkdir()
+        profile = {"styleId": 1234, "label": "話者（Calm）"}
+        request = inputs / "request.json"
+        command = [sys.executable, "say.py", "ja", "いちにち"]
+        with patch("media._voice", return_value=("fixture", None)) as voice, patch(
+                "media._speech", return_value=np.zeros(12000, dtype="<i2")):
+            with voice_service(self.root):
+                default = json.loads(subprocess.check_output(command, cwd=self.root, timeout=15))
+            request.write_text(json.dumps({"japaneseVoice": profile}), encoding="utf-8")
+            with voice_service(self.root, profile):
+                selected = json.loads(subprocess.check_output(command, cwd=self.root, timeout=15))
+        self.assertNotEqual(selected["wav"], default["wav"])
+        self.assertEqual(selected["credit"], "AivisSpeech:話者（Calm）")
+        self.assertEqual(selected["seconds"], .5)
+        voice.assert_called_with("ja", profile)
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is required")
     def test_short_from_selected_english_movie_has_its_own_case_and_delivery(self):
         desk = Ledger(self.root)

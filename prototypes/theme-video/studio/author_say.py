@@ -8,8 +8,11 @@ import uuid
 import wave
 
 
-def speech_id(lang, reading):
-    return hashlib.sha256(json.dumps([lang, reading], ensure_ascii=False).encode()).hexdigest()
+def speech_id(lang, reading, japanese_voice=None):
+    parts = [lang, reading]
+    if lang == "ja" and japanese_voice is not None:
+        parts.extend(["aivis", japanese_voice["styleId"]])
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
 
 
 def main():
@@ -20,7 +23,11 @@ def main():
     if not 0 < len(args.reading.strip()) <= 4000:
         parser.error("発音する文を1〜4000文字で入力してください。")
     work = Path(__file__).resolve().parent
-    key = speech_id(args.lang, args.reading)
+    request = work / "inputs/request.json"
+    japanese_voice = None
+    if args.lang == "ja" and request.is_file():
+        japanese_voice = json.loads(request.read_text(encoding="utf-8")).get("japaneseVoice")
+    key = speech_id(args.lang, args.reading, japanese_voice)
     name = ".speech-" + key
     result = work / (name + ".wav")
     if not result.exists():
@@ -38,6 +45,8 @@ def main():
         time.sleep(.2)
     with wave.open(str(result), "rb") as audio:
         credit = "VOICEVOX:青山龍星" if args.lang == "ja" else "Kokoro-82M / af_heart"
+        if japanese_voice is not None:
+            credit = "AivisSpeech:" + japanese_voice["label"]
         print(json.dumps({"wav": result.name, "seconds": audio.getnframes() / audio.getframerate(),
                           "credit": credit}))
 

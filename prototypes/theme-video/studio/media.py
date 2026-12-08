@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+from typing import NamedTuple
 import re
 import shutil
 import subprocess
@@ -37,6 +38,14 @@ WEBB = json.loads((ASSETS / "webb.json").read_text(encoding="utf-8"))
 RATE, FPS = 24000, 24
 ENGINE = "http://127.0.0.1:13769"
 AIVIS_ENGINE = "http://127.0.0.1:10101"
+
+
+class _AivisEngine(NamedTuple):
+    base: str
+    speaker: int
+    version: str
+
+
 _engine_lock = threading.Lock()
 _synthesis_locks = {"ja": threading.Lock(), "en": threading.Lock()}
 
@@ -109,6 +118,30 @@ def aivis_styles():
     return _aivis()[1]
 
 
+def _aivis_style(style_id, *, allow_default=False):
+    if style_id is not None and type(style_id) is not int:
+        raise ValueError("AivisSpeechの話者とスタイルを選び直してください。")
+    version, styles = _aivis()
+    if allow_default and style_id is None:
+        return version, styles[0]
+    style = next((item for item in styles if item["id"] == style_id), None)
+    if style is None:
+        raise ValueError("AivisSpeechの話者とスタイルを選び直してください。")
+    return version, style
+
+
+def japanese_voice_profile(style_id):
+    if style_id is None:
+        return None
+    _, style = _aivis_style(style_id)
+    return {"styleId": style["id"], "label": style["label"]}
+
+
+def _aivis_voice(style_id=None):
+    version, style = _aivis_style(style_id, allow_default=True)
+    return f"AivisSpeech:{style['label']} {style['id']} {version}", _AivisEngine(AIVIS_ENGINE, style["id"], version)
+
+
 @lru_cache(maxsize=1)
 def _kokoro():
     folder = media_home()
@@ -144,7 +177,7 @@ def _save_wav(path_or_stream, pcm):
         out.writeframes(np.asarray(pcm, dtype="<i2").tobytes())
 
 
-def _speech(text, lang, voice, engine, *, aivis=False):
+def _speech(text, lang, voice, engine):
     if lang == "ja":
         spoken = re.sub(r"HD\s*84[,]?406", "エイチディー、はちまんよんせんよんひゃくろく", text, flags=re.I)
         spoken = re.sub(r"NIRCam", "ニアカム", spoken, flags=re.I)
@@ -161,16 +194,16 @@ def _speech(text, lang, voice, engine, *, aivis=False):
     with _synthesis_locks[lang]:
         if target.is_file():
             return _read_pcm(target.read_bytes())
-        return _synthesize_phrase(spoken, lang, engine, target, aivis=aivis)
+        return _synthesize_phrase(spoken, lang, engine, target)
 
 
-def _synthesize_phrase(spoken, lang, engine, target, *, aivis=False):
+def _synthesize_phrase(spoken, lang, engine, target):
     if lang == "ja":
         base, speaker, _ = engine
         params = {"speaker": speaker}
         query = json.loads(_request(base, "/audio_query", {**params, "text": spoken}, b""))
         query.update(outputSamplingRate=RATE, outputStereo=False)
-        if not aivis:
+        if not isinstance(engine, _AivisEngine):
             query.update(speedScale=1.02, prePhonemeLength=0.05, postPhonemeLength=0.08)
         data = _request(base, "/synthesis", params, json.dumps(query).encode())
         signal = _read_pcm(data).astype(np.float32) / 32768
@@ -275,8 +308,10 @@ def _utterances(line, lang):
     return [(phrase, apply_readings(phrase, readings)) for phrase in _phrases(caption, lang, readings)]
 
 
-def _voice(lang):
+def _voice(lang, japanese_voice=None):
     if lang == "ja":
+        if japanese_voice is not None:
+            return _aivis_voice(japanese_voice["styleId"])
         engine = _voicevox()
         return f"VOICEVOX:青山龍星（ノーマル） {engine[2]}", engine
     return "Kokoro-82M v1.0 / af_heart", None
@@ -287,19 +322,10 @@ def preview_reading(narration, readings=None, *, provider="voicevox", style_id=N
     if provider not in ("voicevox", "aivis"):
         raise ValueError("試聴する音声を選んでください。")
     phrases = _utterances({"narration": narration, "readings": readings}, "ja")
-    if provider == "aivis":
-        version, styles = _aivis()
-        style = styles[0] if style_id is None else next((s for s in styles if s["id"] == style_id), None)
-        if style is None or (style_id is not None and type(style_id) is not int):
-            raise ValueError("AivisSpeechの話者とスタイルを選び直してください。")
-        voice = f"AivisSpeech:{style['label']} {style['id']} {version}"
-        engine = (AIVIS_ENGINE, style["id"], version)
-    else:
-        voice, engine = _voice("ja")
+    voice, engine = _aivis_voice(style_id) if provider == "aivis" else _voice("ja")
     pieces = []
     for _, spoken in phrases:
-        speech = (_speech(spoken, "ja", voice, engine, aivis=True) if provider == "aivis"
-                  else _speech(spoken, "ja", voice, engine))
+        speech = _speech(spoken, "ja", voice, engine)
         frame_size = RATE // FPS
         padded_length = math.ceil(len(speech) / frame_size) * frame_size
         pieces.append(np.pad(speech, (0, padded_length - len(speech))))
@@ -492,7 +518,7 @@ def render_edition(plan, lang, out_dir, progress=lambda message: None):
         return render(plan, lang, Path(out_dir), progress)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    voice, engine = _voice(lang)
+    voice, engine = _voice(lang, plan.get("japaneseVoice"))
     timing, subtitles, used = [], [], set()
     with tempfile.TemporaryDirectory(prefix="studio-edition-") as tmp:
         work = Path(tmp)

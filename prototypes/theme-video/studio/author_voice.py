@@ -12,7 +12,7 @@ import media
 
 
 @contextmanager
-def voice_service(workspace):
+def voice_service(workspace, japanese_voice=None):
     stop = threading.Event()
     voices = {}
 
@@ -28,10 +28,11 @@ def voice_service(workspace):
                     data = json.loads(read_text(workspace, pending, 32000))
                     lang, reading = data["lang"], data["reading"]
                     if (lang not in ("ja", "en") or not isinstance(reading, str) or not 0 < len(reading) <= 4000
-                            or speech_id(lang, reading) != match[1]):
+                            or speech_id(lang, reading, japanese_voice) != match[1]):
                         raise ValueError("音声依頼の内容を確認してください。")
                     if lang not in voices:
-                        voices[lang] = media._voice(lang)
+                        voices[lang] = (media._voice("ja", japanese_voice) if lang == "ja" and japanese_voice is not None
+                                        else media._voice(lang))
                     pcm = media._speech(reading, lang, *voices[lang])
                     with tempfile.NamedTemporaryFile(dir=workspace, delete=False) as scratch:
                         temp = Path(scratch.name)

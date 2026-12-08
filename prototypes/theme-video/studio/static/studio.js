@@ -13,6 +13,7 @@ const state = {
   selected: { ja: "", en: "" }, sceneId: "", compare: false, compareKey: "",
   poll: null, routeVersion: 0, searchVersion: 0, resumeAfter: null, editTarget: null, reviewTarget: null,
   readingRequest: null, readingUrl: null, adaptTarget: null, awaitingEnglishFor: "",
+  newVoice: null, shortVoice: null, voiceTrialView: false, voiceTrialSelected: "", voiceTrialBusy: false,
   chosenIdea: null, ideaLibrary: null, ideaRead: 0, rerunParent: null, listOrigin: "themes",
 };
 
@@ -318,6 +319,7 @@ function refreshGenerationButtons() {
     const ideas = form.querySelector('[value="ideas"]');
     if (ideas && !supportsIdeaModel(selectedProfile(name))) ideas.disabled = true;
   }
+  drawVoiceSettings();
   const adapt = $("adapt-form");
   const short = $("short-form");
   disableSubmitButtons(short, !selectedProfile("short") || short.dataset.busy === "1");
@@ -372,6 +374,10 @@ function resetCase() {
   $("commission-select").dataset.signature = "";
   state.detail = null; state.selected = { ja: "", en: "" }; state.lang = "ja";
   state.awaitingEnglishFor = "";
+  state.voiceTrialView = false; state.voiceTrialSelected = ""; state.voiceTrialBusy = false;
+  state.newVoice = null; state.shortVoice = null;
+  clearPlayer($("voice-trial-video"));
+  $("voice-trial-style").value = "";
   state.sceneId = ""; state.compare = false; state.compareKey = ""; state.resumeAfter = null;
   for (const id of ["script-read-panel", "script-review-panel", "scene-panel", "brief-panel", "rerun-panel"]) $(id).open = false;
   $("history-panel").open = window.matchMedia("(min-width: 1160px)").matches;
@@ -509,7 +515,7 @@ function finishLabel(run) {
 }
 function editionLabel(run, lang) {
   if (state.detail.reference) return "品質の見本";
-  const trial = "試行 " + runNumber(run.id) + finishLabel(run);
+  const trial = "試行 " + runNumber(run.id) + finishLabel(run) + (run.plan?.voiceTrial ? " · 音声差し替え" : "");
   if (!run.editions?.[lang]?.video) return trial + " · " + (jobName[run.status] || "台本");
   const adopted = state.detail.accepted?.[lang] === run.id || run.editions?.[lang]?.accepted;
   const needsWork = run.editions?.[lang]?.reviewStatus === "rework";
@@ -544,14 +550,22 @@ function drawCase() {
 }
 
 function drawWatch() {
+  const available = canTrialJapaneseVoice();
+  if (!available || state.lang !== "ja") state.voiceTrialView = false;
+  const trialView = state.voiceTrialView;
+  $("voice-trial-tab").hidden = !available;
+  $("voice-trial-tab").setAttribute("aria-pressed", String(trialView));
+  $("ordinary-watch-screen").hidden = trialView;
+  $("ordinary-watch-caption").hidden = trialView;
+  $("case-publishing-actions").hidden = trialView;
   const lang = state.lang;
-  const runs = orderedRuns().filter((r) => hasEdition(r, lang));
+  const runs = orderedRuns().filter(r => trialView ? canTrialJapaneseVoice(r) : hasEdition(r, lang));
   const run = chosenRun();
   const ed = run?.editions[lang];
   for (const key of Object.keys(languageName)) {
     const tab = $("lang-" + key);
     tab.disabled = !currentRuns().some((r) => r.langs.includes(key));
-    tab.setAttribute("aria-pressed", String(key === lang));
+    tab.setAttribute("aria-pressed", String(key === lang && !trialView));
   }
   const select = $("edition-select");
   const gap = lang === "en" && state.awaitingEnglishFor && !run;
@@ -559,7 +573,9 @@ function drawWatch() {
   if (gap || !runs.length) versions.unshift(option("", gap ? "この日本語版に対応する英語版" : "制作中の版"));
   select.replaceChildren(...versions);
   select.disabled = !runs.length; select.value = run?.id || "";
-  setPlayer($("player"), ed?.video);
+  select.setAttribute("aria-label", trialView ? "元にする日本語版" : "試写する制作版");
+  setPlayer($("player"), trialView ? null : ed?.video);
+  drawVoiceTrials();
   $("player").closest(".screen").classList.toggle("script-preview", Boolean(gap) || run?.status === "script_ready");
   $("empty-video").hidden = Boolean(ed?.video);
   const draftMaterial = lang === "ja" && run?.storyboard ? "絵コンテと台本" : "台本";
@@ -569,6 +585,7 @@ function drawWatch() {
   $("voice-compare-edition").hidden = lang !== "ja" || !run;
   if (subtitle) $("subtitle-link").href = subtitle;
   $("preview-status").textContent = languageName[lang] + "　/　" + (run?.plan?.titles?.[lang] || state.detail.states?.[lang] || "待機中");
+  if (lang === "ja" && (run?.japaneseVoice || run?.plan?.voiceTrial)) $("preview-status").textContent += "　·　" + japaneseVoiceLabel(run.japaneseVoice);
   const generation = generationTimeLabel(ed?.timing);
   if (generation) $("preview-status").textContent += "　·　" + generation;
   const selectedJapanese = chosenRun("ja");
@@ -583,10 +600,10 @@ function drawWatch() {
   const tokens = tokenUsageDisplay(ed?.tokenUsage);
   if (tokens) $("preview-status").append("　·　", tokens);
   const approved = state.detail.accepted?.[lang] === run?.id || ed?.accepted;
-  $("approval-row").hidden = !ed?.video || state.detail.reference || Boolean(state.detail.trashedAt);
+  $("approval-row").hidden = trialView || !ed?.video || state.detail.reference || Boolean(state.detail.trashedAt);
   $("adapt-open").hidden = $("approval-row").hidden || lang !== "ja";
   $("revise-edition").hidden = $("approval-row").hidden || !state.detail.editionRevision;
-  $("short-open").hidden = !ed?.video || Boolean(state.detail.shortSource || state.detail.trashedAt);
+  $("short-open").hidden = trialView || !ed?.video || Boolean(state.detail.shortSource || state.detail.trashedAt);
   const target = $("short-form").dataset;
   if ($("short-open").hidden || target.parent !== run?.id || target.language !== lang ||
       target.caseId !== state.detail.id) $("short-form").hidden = true;
@@ -594,6 +611,7 @@ function drawWatch() {
   $("adopt-toggle").hidden = Boolean(approved);
   $("rework-toggle").hidden = ed?.reviewStatus === "rework";
   if ($("approval-row").hidden) closeReview();
+  if (trialView) closeYoutubeEdition();
   drawPublishingActions(run, lang);
   drawScenes(run); drawEvidence(run); drawComparison();
 }
@@ -863,6 +881,7 @@ function compareCandidates() {
 function drawComparison() {
   const choices = compareCandidates();
   const toggle = $("compare-toggle");
+  toggle.hidden = state.voiceTrialView;
   toggle.disabled = !chosenRun()?.editions?.[state.lang]?.video || !choices.length;
   if (toggle.disabled) state.compare = false;
   toggle.setAttribute("aria-expanded", String(state.compare));
@@ -1336,7 +1355,7 @@ function drawHistory() {
 }
 function schedule() {
   clearTimeout(state.poll);
-  if (!currentRuns().some(pending)) return;
+  if (!currentRuns().some(pending) && !state.detail?.voiceTrials?.some(pending)) return;
   const id = state.detail.id;
   state.poll = setTimeout(async () => {
     if (state.detail?.id !== id) return;
@@ -1375,7 +1394,7 @@ async function reloadDetail() {
     const selected = chosenRun();
     if (selected?.status === "script_ready" && !previous.runs.some((r) => r.id === selected.id && r.status === "script_ready")) openDraft(selected);
   }
-  else { drawProgress(); drawHistory(); }
+  else { drawProgress(); drawHistory(); drawVoiceSettings(); drawVoiceTrials(); }
   const summary = state.cases.find((c) => c.id === id);
   if (summary) { summary.states = data.states; summary.title = data.title; renderNav(); }
   schedule();
@@ -1484,6 +1503,7 @@ formAction("new-form", async (version, action) => {
   }
   const result = await submitRun("new", "/api/cases", {
     ...selection, ...finishForms.new.payload(), model: profile.id, language: $("new-language").value,
+    ...voicePayload($("new-language").value, state.newVoice),
     productionMode: $("new-mode").value, scriptFirst: action !== "video",
   });
   await refreshCases();
@@ -1492,8 +1512,22 @@ formAction("new-form", async (version, action) => {
   finishForms.new.reset();
   location.hash = caseHash(result.id);
 });
-$("lang-ja").onclick = () => { if (state.lang !== "ja") switchPreview("ja"); };
-$("lang-en").onclick = () => { if (state.lang !== "en") switchPreview("en"); };
+for (const lang of ["ja", "en"]) {
+  $("lang-" + lang).onclick = () => {
+    const fromTrial = state.voiceTrialView;
+    state.voiceTrialView = false;
+    if (state.lang !== lang) switchPreview(lang);
+    else if (fromTrial) drawWatch();
+  };
+}
+$("voice-trial-tab").onclick = () => {
+  if (!canTrialJapaneseVoice()) return;
+  state.voiceTrialView = true;
+  state.compare = false;
+  if (state.lang !== "ja") switchPreview("ja", chosenRun("ja").id);
+  else drawWatch();
+  loadTrialStyles();
+};
 $("edition-select").onchange = () => switchPreview(state.lang, $("edition-select").value);
 $("compare-toggle").onclick = () => { state.compare = !state.compare; drawComparison(); if (state.compare) alignCompare(); };
 $("compare-select").onchange = () => { state.compareKey = $("compare-select").value; drawComparison(); alignCompare(); };
@@ -1613,8 +1647,108 @@ async function readingAudio(payload, signal) {
   return response.blob();
 }
 
+const defaultJapaneseVoice = "VOICEVOX 青山龍星";
+function japaneseVoiceLabel(profile) {
+  return profile ? "AivisSpeech " + profile.label : defaultJapaneseVoice;
+}
+function voicePayload(language, profile) {
+  return language !== "en" && profile ? { japaneseVoiceStyleId: profile.styleId } : {};
+}
+function drawVoiceSettings() {
+  $("new-voice-open").hidden = $("new-language").value === "en";
+  $("new-voice-open").textContent = "日本語音声　" + japaneseVoiceLabel(state.newVoice);
+  $("short-voice-open").hidden = $("short-form").dataset.language === "en";
+  $("short-voice-open").textContent = "日本語音声　" + japaneseVoiceLabel(state.shortVoice);
+  const data = state.detail;
+  $("case-voice-open").hidden = !data || data.reference || Boolean(data.trashedAt) || !("japaneseVoice" in data);
+  $("case-voice-open").textContent = "次の日本語生成の音声　" + japaneseVoiceLabel(data?.japaneseVoice);
+}
+function canTrialJapaneseVoice(run = chosenRun("ja")) {
+  const ed = run?.editions?.ja;
+  return Array.isArray(state.detail?.voiceTrials) && !state.detail.reference && !state.detail.trashedAt
+    && Boolean(ed?.video && ed?.subtitles);
+}
+function drawVoiceTrials() {
+  $("voice-trial-panel").hidden = !state.voiceTrialView;
+  const player = $("voice-trial-video");
+  if (!state.voiceTrialView) { clearPlayer(player); return; }
+  const source = chosenRun("ja");
+  const trials = (state.detail.voiceTrials || []).filter(t => t.sourceRunId === source?.id);
+  const trial = trials.find(t => t.id === state.voiceTrialSelected) || trials[0];
+  state.voiceTrialSelected = trial?.id || "";
+  const select = $("voice-trial-select");
+  select.replaceChildren(...trials.map(t => option(t.id,
+    japaneseVoiceLabel(t.japaneseVoice) + " · " + (t.promoted ? "採用済み" : jobName[t.status]))));
+  select.value = state.voiceTrialSelected;
+  $("voice-trial-versions").hidden = !trials.length;
+  const status = [trial?.progress, trial?.error,
+    trial?.fittedCues ? "字幕の時間に合わせ、" + trial.fittedCues + "区間の話速を調整" : ""];
+  $("voice-trial-status").textContent = status.filter(Boolean).join("　·　");
+  $("voice-trial-screen").hidden = !trial?.video;
+  setPlayer(player, trial?.video);
+  $("voice-trial-adopt").hidden = !trial?.video || Boolean(trial.promoted);
+  $("voice-trial-adopt").disabled = state.voiceTrialBusy;
+  $("voice-trial-create").disabled = state.voiceTrialBusy || !canTrialJapaneseVoice();
+}
+async function loadTrialStyles() {
+  const version = state.routeVersion;
+  const status = $("voice-trial-connection"), select = $("voice-trial-style");
+  status.textContent = "AivisSpeechに接続中…";
+  try {
+    const {items} = await api("/api/reading-preview/aivis-styles");
+    if (version !== state.routeVersion) return;
+    const saved = select.value;
+    select.replaceChildren(option("", defaultJapaneseVoice), ...items.map(style => option(style.id, style.label)));
+    if ([...select.options].some(item => item.value === saved)) select.value = saved;
+    status.textContent = "";
+  } catch (error) {
+    if (version !== state.routeVersion) return;
+    select.replaceChildren(option("", defaultJapaneseVoice));
+    status.textContent = error.message + " VOICEVOXは選べます。";
+  }
+}
+$("voice-trial-select").onchange = () => {
+  state.voiceTrialSelected = $("voice-trial-select").value;
+  drawVoiceTrials();
+};
+async function runVoiceTrialAction(suffix, payload, onResult) {
+  const version = state.routeVersion;
+  if (state.voiceTrialBusy) return;
+  state.voiceTrialBusy = true;
+  drawVoiceTrials();
+  try {
+    const result = await api(detailPath("/voice-trials" + suffix), payload);
+    if (version !== state.routeVersion) return;
+    onResult(result);
+    await reloadDetail();
+  } catch (error) {
+    if (version === state.routeVersion) notify(error.message, true);
+  } finally {
+    if (version === state.routeVersion) {
+      state.voiceTrialBusy = false;
+      drawVoiceTrials();
+    }
+  }
+}
+$("voice-trial-create").onclick = () => {
+  if (!canTrialJapaneseVoice()) return;
+  const style = $("voice-trial-style").value;
+  runVoiceTrialAction("", {runId: chosenRun("ja").id, styleId: style === "" ? null : Number(style)},
+    result => { state.voiceTrialSelected = result.id; });
+};
+$("voice-trial-adopt").onclick = () => {
+  const trialId = state.voiceTrialSelected;
+  if (!trialId) return;
+  runVoiceTrialAction("/adopt", {trialId}, result => {
+    state.voiceTrialView = false;
+    state.lang = "ja";
+    state.selected.ja = result.runId;
+    notify("音声候補の動画を日本語版に採用しました。");
+  });
+};
+
 const voiceComparison = {
-  request: null, connection: 0, readings: [],
+  request: null, connection: 0, readings: [], target: null, items: [], canAssignAivis: false, saving: false,
   tracks: ["voicevox", "aivis"].map(provider => ({
     provider, player: $("voice-player-" + provider), status: $("voice-status-" + provider), url: null,
   })),
@@ -1644,15 +1778,19 @@ async function connectAivis() {
   const connection = ++voiceComparison.connection;
   const current = () => $("voice-comparison").open && voiceComparison.connection === connection;
   const select = $("voice-aivis-style"), status = $("voice-aivis-connection");
-  const previous = select.value;
+  const previous = voiceComparison.target?.profile?.styleId ?? select.value;
+  voiceComparison.canAssignAivis = false;
+  refreshVoiceAssignment();
   select.disabled = true;
   $("voice-aivis-reload").disabled = true;
   status.textContent = "AivisSpeechに接続中…";
   try {
-    const {items} = await api("/api/reading-preview/aivis-styles");
+    const {items, canSetJapaneseVoice} = await api("/api/reading-preview/aivis-styles");
     if (!current()) return;
+    voiceComparison.items = items;
+    voiceComparison.canAssignAivis = Boolean(canSetJapaneseVoice);
     select.replaceChildren(...items.map(style => option(style.id, style.label)));
-    if (items.some(style => String(style.id) === previous)) select.value = previous;
+    if (items.some(style => String(style.id) === String(previous))) select.value = previous;
     select.disabled = false;
     status.textContent = "";
   } catch (error) {
@@ -1660,36 +1798,99 @@ async function connectAivis() {
     select.replaceChildren();
     status.textContent = error.status === 404 ? "制作室を更新するとAivisSpeechに接続できます。" : error.message;
   } finally {
-    if (current()) $("voice-aivis-reload").disabled = false;
+    if (current()) {
+      $("voice-aivis-reload").disabled = false;
+      refreshVoiceAssignment();
+    }
   }
 }
-function openVoiceComparison(line) {
+function openVoiceComparison(line, target = null) {
   clearVoiceComparison();
+  voiceComparison.target = target;
+  voiceComparison.saving = false;
+  voiceComparison.canAssignAivis = false;
+  refreshVoiceAssignment();
+  $("voice-assign-status").textContent = "";
   voiceComparison.readings = line?.readings || [];
   $("voice-compare-text").value = (line?.narration ||
     "ルート66は、もともと「ルート60」になる予定だった。1926年の春、州の道路当局者が代わりに「66」を提案した。").slice(0, 800);
   updateComparisonReadings();
   $("player").pause();
+  $("voice-trial-video").pause();
   $("compare-player").pause();
   $("reading-player").pause();
   $("voice-comparison").showModal();
   connectAivis();
 }
 $("voice-compare-open").onclick = () => openVoiceComparison();
-$("voice-compare-edition").onclick = () => {
+function caseVoiceLine() {
   const run = chosenRun("ja");
   const scenes = run?.plan?.scenes || [];
   const scene = scenes.find(s => s.id === state.sceneId)?.ja || scenes.find(s => s.ja?.narration)?.ja;
   const draft = $("author-draft");
   const selected = draft.value.slice(draft.selectionStart, draft.selectionEnd);
-  openVoiceComparison(scene || {narration: selected || run?.plan?.authorDraft?.ja});
-};
+  return scene || {narration: selected || run?.plan?.authorDraft?.ja};
+}
+function refreshVoiceAssignment() {
+  const target = voiceComparison.target;
+  for (const provider of ["voicevox", "aivis"]) {
+    const button = $("voice-assign-" + provider);
+    button.hidden = !target;
+    button.disabled = voiceComparison.saving || (provider === "aivis" &&
+      (!voiceComparison.canAssignAivis || !voiceComparison.items.length));
+  }
+}
+async function saveComparedVoice(provider) {
+  const target = voiceComparison.target;
+  if (!target || voiceComparison.saving) return;
+  const style = provider === "aivis"
+    ? voiceComparison.items.find(item => String(item.id) === $("voice-aivis-style").value) : null;
+  if (provider === "aivis" && (!style || !voiceComparison.canAssignAivis)) return;
+  const profile = style ? {styleId: style.id, label: style.label} : null;
+  const status = $("voice-assign-status");
+  if (target.field) {
+    state[target.field] = profile;
+    target.profile = profile;
+    drawVoiceSettings();
+    status.textContent = "このフォームの日本語音声を設定しました。";
+    return;
+  }
+  if (state.detail?.id !== target.caseId) return;
+  const version = state.routeVersion;
+  voiceComparison.saving = true;
+  refreshVoiceAssignment();
+  try {
+    const result = await api(detailPath("/japanese-voice"), {styleId: profile?.styleId ?? null});
+    if (version !== state.routeVersion) return;
+    state.detail.japaneseVoice = result.japaneseVoice;
+    target.profile = result.japaneseVoice;
+    drawVoiceSettings();
+    if (voiceComparison.target === target) status.textContent = "次の日本語生成に使う音声を保存しました。";
+  } catch (error) {
+    if (voiceComparison.target === target) status.textContent = error.message;
+  } finally {
+    if (voiceComparison.target === target) {
+      voiceComparison.saving = false;
+      refreshVoiceAssignment();
+    }
+  }
+}
+$("voice-compare-edition").onclick = () => openVoiceComparison(caseVoiceLine());
+$("case-voice-open").onclick = () => openVoiceComparison(caseVoiceLine(), {
+  caseId: state.detail.id, profile: state.detail.japaneseVoice,
+});
+$("new-voice-open").onclick = () => openVoiceComparison(null, {field: "newVoice", profile: state.newVoice});
+$("short-voice-open").onclick = () => openVoiceComparison(caseVoiceLine(), {field: "shortVoice", profile: state.shortVoice});
+for (const provider of ["voicevox", "aivis"]) {
+  $("voice-assign-" + provider).onclick = () => saveComparedVoice(provider);
+}
 $("voice-compare-scene").onclick = () => openVoiceComparison({
   narration: trim($("edit-narration").value), readings: currentReadings(),
 });
 $("voice-compare-close").onclick = () => $("voice-comparison").close();
 $("voice-comparison").onclose = () => {
   voiceComparison.connection++;
+  voiceComparison.target = null;
   clearVoiceComparison();
 };
 $("voice-aivis-reload").onclick = () => {
@@ -1826,6 +2027,7 @@ $("short-open").onclick = () => {
   const run = chosenRun(), lang = state.lang;
   const form = $("short-form");
   Object.assign(form.dataset, {caseId: state.detail.id, parent: run.id, language: lang});
+  state.shortVoice = null;
   $("short-target").textContent = languageName[lang] + "「" + run.plan.titles[lang] + "」から別案件として制作";
   const profile = modelCatalog("short").find((m) => m.id === run.model && m.available);
   if (profile) {
@@ -1843,7 +2045,7 @@ formAction("short-form", async (version, action) => {
   if (!model || caseId !== state.detail?.id || parent !== chosenRun()?.id || language !== state.lang) return;
   const result = await submitRun("short." + caseId, detailPath("/shorts"), {
     parent, language, model: model.id, scriptFirst: action === "script",
-    ...shortPrompts.short.payload(), ...finishForms.short.payload()
+    ...shortPrompts.short.payload(), ...finishForms.short.payload(), ...voicePayload(language, state.shortVoice)
   });
   await refreshCases();
   if (version === state.routeVersion) location.hash = caseHash(result.id);

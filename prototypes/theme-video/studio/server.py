@@ -44,8 +44,9 @@ def run_worker(ledger, *, video_only=False):
 
     while True:
         made_video = ledger.process_next(generate_plan, render)
+        made_trial = not made_video and ledger.work_voice_trial()
         made_ideas = not video_only and ledger.work_ideas(generate_ideas)
-        if not (made_video or made_ideas):
+        if not (made_video or made_trial or made_ideas):
             ledger.wake.wait(timeout=2)
             ledger.wake.clear()
 
@@ -264,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, {"service": "plunode-video-studio", "data": str(ledger.folder)})
             if path == "/api/reading-preview/aivis-styles":
                 from media import aivis_styles
-                return self.respond(200, {"items": aivis_styles()})
+                return self.respond(200, {"items": aivis_styles(), "canSetJapaneseVoice": True})
             if path == "/api/theme-video/checks":
                 return self.respond(200, {"checks": ledger.list_theme_video_checks()})
             if path == "/api/themes":
@@ -303,6 +304,9 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/media/([a-f0-9]{32})/([a-f0-9]{32})/cut-previews/([a-f0-9]{64}\.mp4)", path)
             if match:
                 return self.file(ledger.cut_media(*match.groups()))
+            match = re.fullmatch(r"/media/([a-f0-9]{32})/voice-trials/([a-f0-9]{32})\.mp4", path)
+            if match:
+                return self.file(ledger.voice_trial_media(*match.groups()))
             match = re.fullmatch(r"/media/([\w-]+)/([\w-]+)/(ja|en)/(video\.mp4|subtitles\.srt|contact-sheet\.png|storyboard\.jpg|captioned\.mp4)", path)
             if match:
                 return self.file(ledger.media(*match.groups()))
@@ -396,6 +400,12 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 ledger.set_idea_status(match[1], required(data, "status", 20))
                 return self.respond(200, {"ok": True})
+            match = re.fullmatch(r"/api/cases/([a-f0-9]{32})/(japanese-voice|voice-trials|voice-trials/adopt)", path)
+            if match:
+                case_id, action = match.groups()
+                operation = {"japanese-voice": ledger.set_japanese_voice, "voice-trials": ledger.submit_voice_trial,
+                             "voice-trials/adopt": ledger.adopt_voice_trial}[action]
+                return self.respond(200, operation(case_id, data))
             match = re.fullmatch(r"/api/cases/([\w-]+)/(runs|shorts|adopt|rework|resume|pause|alternative)", path)
             if match:
                 cid, action = match.groups()

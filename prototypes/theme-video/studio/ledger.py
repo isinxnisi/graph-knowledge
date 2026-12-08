@@ -298,6 +298,11 @@ class Ledger:
                     version INTEGER PRIMARY KEY, text TEXT NOT NULL, created TEXT);
                 CREATE TABLE IF NOT EXISTS short_prompts(
                     version INTEGER PRIMARY KEY, text TEXT NOT NULL, created TEXT);
+                CREATE TABLE IF NOT EXISTS voice_trials(
+                    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id),
+                    source_run TEXT NOT NULL REFERENCES runs(id), voice_key TEXT NOT NULL, japanese_voice TEXT,
+                    status TEXT NOT NULL, created TEXT NOT NULL, progress TEXT NOT NULL, error TEXT,
+                    result TEXT, promoted TEXT, UNIQUE(source_run,voice_key));
                 CREATE TABLE IF NOT EXISTS theme_video_checks(
                     theme_id TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2,3)),
                     PRIMARY KEY(theme_id,stage));
@@ -309,6 +314,8 @@ class Ledger:
             db.execute("BEGIN IMMEDIATE")
             case_library.migrate(db)
             db.execute(case_activity.SCHEMA)
+            if "japanese_voice" not in {r["name"] for r in db.execute("PRAGMA table_info(cases)")}:
+                db.execute("ALTER TABLE cases ADD COLUMN japanese_voice TEXT")
             if "kind" not in {r["name"] for r in db.execute("PRAGMA table_info(reviews)")}:
                 db.execute("ALTER TABLE reviews ADD COLUMN kind TEXT NOT NULL DEFAULT 'adopted'")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(runs)")}
@@ -332,6 +339,8 @@ class Ledger:
                 db.execute("ALTER TABLE runs ADD COLUMN is_finish INTEGER NOT NULL DEFAULT 0")
             if "manual_finish" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN manual_finish INTEGER NOT NULL DEFAULT 0")
+            if "japanese_voice" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN japanese_voice TEXT")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS finish_by_parent ON runs(parent) WHERE is_finish=1")
             db.execute("INSERT OR IGNORE INTO finish_prompts(version,text) VALUES(1,?)", (DEFAULT_FINISH_PROMPT,))
             db.execute("INSERT OR IGNORE INTO short_prompts(version,text) VALUES(1,?)", (DEFAULT_SHORT_PROMPT,))
@@ -343,6 +352,7 @@ class Ledger:
             db.executescript(idea_store.SCHEMA)
             # A batch and its ideas commit together, so unfinished generation can be replayed.
             db.execute("UPDATE idea_batches SET status='queued' WHERE status='running'")
+            db.execute("UPDATE voice_trials SET status='queued',progress='再開待ち' WHERE status='running'")
 
     @contextmanager
     def db(self):
@@ -368,6 +378,123 @@ class Ledger:
                 if latest["text"] != text:
                     db.execute(f"INSERT INTO {table}(text,created) VALUES(?,?)", (text, clock()))
             return {"items": [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY version DESC")]}
+
+    def set_japanese_voice(self, case_id, data):
+        if "styleId" not in data:
+            raise ValueError("日本語音声を選んでください。")
+        from media import japanese_voice_profile
+        with self.db() as db:
+            case_library.require_active(db, case_id)
+        profile = japanese_voice_profile(data["styleId"])
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            case_library.require_active(db, case_id)
+            db.execute("UPDATE cases SET japanese_voice=? WHERE id=?", (packed(profile) if profile else None, case_id))
+        return {"japaneseVoice": profile}
+
+    def submit_voice_trial(self, case_id, data):
+        from media import japanese_voice_profile
+        source = required(data, "runId", 32)
+        if "styleId" not in data:
+            raise ValueError("候補の音声を選んでください。")
+        movie = self.media(case_id, source, "ja", "video.mp4")
+        subtitles = self.media(case_id, source, "ja", "subtitles.srt")
+        if not movie.is_file() or not subtitles.is_file() or not subtitles.stat().st_size:
+            raise ValueError("日本語の語りと字幕がある完成動画を選んでください。")
+        profile = japanese_voice_profile(data["styleId"])
+        key = f"aivis:{profile['styleId']}" if profile else "voicevox"
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            case_library.require_active(db, case_id)
+            prior = db.execute("SELECT id,status FROM voice_trials WHERE source_run=? AND voice_key=?",
+                               (source, key)).fetchone()
+            if prior:
+                trial = prior["id"]
+                if prior["status"] == "failed":
+                    db.execute("UPDATE voice_trials SET status='queued',progress='再開待ち',error=NULL WHERE id=?", (trial,))
+            else:
+                trial = uuid.uuid4().hex
+                db.execute("""INSERT INTO voice_trials(id,case_id,source_run,voice_key,japanese_voice,status,created,progress)
+                              VALUES(?,?,?,?,?,'queued',?,'順番待ち')""",
+                           (trial, case_id, source, key, packed(profile) if profile else None, clock()))
+        self.wake.set()
+        return {"id": trial}
+
+    def work_voice_trial(self, render=None):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("""SELECT t.*,r.plan FROM voice_trials t JOIN runs r ON r.id=t.source_run
+                                JOIN cases c ON c.id=t.case_id
+                                WHERE t.status='queued' AND c.trashed_at IS NULL AND c.purge_state IS NULL
+                                  AND NOT EXISTS (SELECT 1 FROM voice_trials WHERE status='running')
+                                ORDER BY t.created,t.rowid LIMIT 1""").fetchone()
+            if row is None:
+                return False
+            db.execute("UPDATE voice_trials SET status='running',progress='元の映像と字幕を確認中' WHERE id=?", (row["id"],))
+        try:
+            if render is None:
+                from voice_trial import render
+            base = case_library.case_directory(self.folder, row["case_id"])
+            source = base / row["source_run"] / "ja"
+            target = base / row["id"] / "ja"
+            plan = json.loads(row["plan"])
+            readings = {scene["id"]: scene["ja"].get("readings", []) for scene in plan["scenes"] if "ja" in scene}
+            profile = json.loads(row["japanese_voice"]) if row["japanese_voice"] else None
+
+            def progress(note):
+                with self.db() as db:
+                    db.execute("UPDATE voice_trials SET progress=? WHERE id=?", (note, row["id"]))
+
+            result = render(source, target, profile, progress, scene_readings=readings)
+            status, progress_note, error = "done", "試写できます", None
+        except Exception as exc:
+            result, status, progress_note, error = None, "failed", "音声候補を作れませんでした", str(exc)[:1200]
+        with self.db() as db:
+            db.execute("UPDATE voice_trials SET status=?,progress=?,error=?,result=? WHERE id=?",
+                       (status, progress_note, error, packed(result) if result is not None else None, row["id"]))
+        return True
+
+    def voice_trial_media(self, case_id, trial_id):
+        with self.db() as db:
+            case_library.require_active(db, case_id, allow_trashed=True)
+            row = db.execute("SELECT 1 FROM voice_trials WHERE case_id=? AND id=? AND status='done'", (case_id, trial_id)).fetchone()
+        if not row:
+            raise KeyError(trial_id)
+        base = case_library.case_directory(self.folder, case_id)
+        return plain_path(base, base / trial_id / "ja/video.mp4")
+
+    def adopt_voice_trial(self, case_id, data):
+        trial_id = required(data, "trialId", 32)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            case_library.require_active(db, case_id)
+            row = db.execute("""SELECT t.*,r.plan,r.model,r.production_mode,r.editions FROM voice_trials t
+                                JOIN runs r ON r.id=t.source_run AND r.case_id=t.case_id
+                                WHERE t.case_id=? AND t.id=? AND t.status='done'""", (case_id, trial_id)).fetchone()
+            if row is None:
+                raise ValueError("完成した音声候補を選んでください。")
+            if row["promoted"]:
+                return {"runId": trial_id}
+            folder = case_library.case_directory(self.folder, case_id)
+            plain_path(folder, folder / trial_id / "ja/video.mp4")
+            plain_path(folder, folder / trial_id / "ja/subtitles.srt")
+            plan, result = json.loads(row["plan"]), json.loads(row["result"])
+            plan["titles"] = {"ja": plan["titles"]["ja"]}
+            plan["scenes"] = [scene for scene in plan["scenes"] if "ja" in scene]
+            plan.pop("japaneseMasterRunId", None)
+            plan["voiceTrial"] = {"sourceRunId": row["source_run"], "fittedCues": result["fittedCues"]}
+            original_edition = json.loads(row["editions"])["ja"]
+            edition = {key: original_edition[key] for key in ("youtubeTags",) if key in original_edition}
+            edition["timings"] = result["timings"]
+            instant = clock()
+            db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,editions,
+                                          production_mode,revision_base,japanese_voice,active_seconds)
+                          VALUES(?,?,?,?,?,'音声候補から採用','done','書き出し完了',?,?,?,?,?,?,0)""",
+                       (trial_id, case_id, row["source_run"], row["model"], packed(["ja"]), instant, packed(plan),
+                        packed({"ja": edition}), row["production_mode"], row["source_run"], row["japanese_voice"]))
+            db.execute("UPDATE voice_trials SET promoted=? WHERE id=?", (instant, trial_id))
+            self._record_review(db, case_id, "ja", trial_id, "音声候補から採用", "adopted")
+        return {"runId": trial_id}
 
     def list_ideas(self, theme_id=None):
         with self.db() as db:
@@ -468,7 +595,8 @@ class Ledger:
             snapshot["sources"] = list({s["id"]: s for s in [*snapshot.get("sources", []), *plan.get("sources", [])]}.values())
         snapshot["shortSource"] = {"caseId": case_id, "runId": run, "language": lang,
                                    "title": plan["titles"][lang]}
-        request = {k: data[k] for k in ("requestId", "model", "scriptFirst", "finishPromptVersion", "shortPromptVersion") if k in data}
+        request = {k: data[k] for k in ("requestId", "model", "scriptFirst", "finishPromptVersion", "shortPromptVersion",
+                                        "japaneseVoiceStyleId") if k in data}
         request.update(themeId=snapshot["themeId"], revision=snapshot["revision"], language=lang)
         return self.submit(f"/shorts/{case_id}/{run}", request, lambda *_: snapshot, models_fn, from_video=True)
 
@@ -504,6 +632,13 @@ class Ledger:
             raise ValueError("作り直す言語と、元にする完成版を選んでください。")
         if language == "en" and not (from_video or (case_id and parent)):
             raise ValueError("英語版の元にする日本語の映像を選んでください。")
+        japanese_voice = None
+        if "japaneseVoiceStyleId" in data:
+            if case_id or language == "en":
+                raise ValueError("日本語の新規案件で音声を選んでください。")
+            from media import japanese_voice_profile
+            profile = japanese_voice_profile(data["japaneseVoiceStyleId"])
+            japanese_voice = packed(profile) if profile else None
         finish_version = data.get("finishPromptVersion")
         if "finishPromptVersion" in data and (
                 type(finish_version) is not int or not 1 <= finish_version < 2**63 or lang):
@@ -571,16 +706,16 @@ class Ledger:
                         db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
                         return result
                 case_id = uuid.uuid4().hex
-                db.execute("INSERT INTO cases(id,title,brief,snapshot,created,updated) VALUES(?,?,?,?,?,?)",
-                           (case_id, snapshot["title"], brief.strip(), packed(snapshot), now, now))
+                db.execute("INSERT INTO cases(id,title,brief,snapshot,created,updated,japanese_voice) VALUES(?,?,?,?,?,?,?)",
+                           (case_id, snapshot["title"], brief.strip(), packed(snapshot), now, now, japanese_voice))
                 if idea_id:
                     idea_store.link_case(db, idea_id, case_id)
             else:
-                case = db.execute("SELECT json_extract(snapshot,'$.shortSource.language') FROM cases WHERE id=?",
+                case = db.execute("SELECT json_extract(snapshot,'$.shortSource.language'),japanese_voice FROM cases WHERE id=?",
                                   (case_id,)).fetchone()
                 if not case:
                     raise KeyError(case_id)
-                source_short_language = case[0]
+                source_short_language, japanese_voice = case
                 if source_short_language and production_mode != CODEX_FILM:
                     raise ValueError("ショートは作者への直接依頼で制作します。")
             plan = None
@@ -710,12 +845,12 @@ class Ledger:
             status, progress = ("script_ready", "修正版の台本を保存しました") if draft_edit else ("queued", "順番待ち")
             db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,plan,script_first,
                                         previous_japanese,editorial_origin,production_mode,revision_base,
-                                        finish_prompt_version,short_prompt_version,manual_finish,active_seconds)
-                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                                        finish_prompt_version,short_prompt_version,manual_finish,japanese_voice,active_seconds)
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                        (run_id, case_id, parent, model, packed(langs), reason, status, progress,
                         now, packed(plan) if plan else None, int(script_first),
                         packed(previous_japanese) if previous_japanese else None, editorial_origin, production_mode,
-                        revision_base, finish_version, short_version, int(manual_finish)))
+                        revision_base, finish_version, short_version, int(manual_finish), japanese_voice if "ja" in langs else None))
             result = {"id": case_id, "runId": run_id}
             db.execute("INSERT INTO requests VALUES(?,?,?)", (key, digest, packed(result)))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
@@ -745,9 +880,12 @@ class Ledger:
             rounds = [dict(r, inheritedFromRun=r.get("inheritedFromRun") or run_id) for r in report["rounds"]
                       if r.get("status") == "done" and r.get("sources")]
             new_run, now = uuid.uuid4().hex, clock()
-            db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,script_first,editorial_origin,production_mode,active_seconds)
-                          VALUES(?,?,?,?,?,'','queued','別案で生成待ち',?,?,?,?,0)""",
-                       (new_run, case_id, run_id, source["model"], source["langs"], now, source["script_first"], new_run, DIRECTED_FILM))
+            japanese_voice = db.execute("SELECT japanese_voice FROM cases WHERE id=?", (case_id,)).fetchone()[0]
+            db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,script_first,editorial_origin,
+                                          production_mode,japanese_voice,active_seconds)
+                          VALUES(?,?,?,?,?,'','queued','別案で生成待ち',?,?,?,?,?,0)""",
+                       (new_run, case_id, run_id, source["model"], source["langs"], now, source["script_first"], new_run,
+                        DIRECTED_FILM, japanese_voice))
             db.execute("INSERT INTO run_alternatives VALUES(?,?,?,?,?)",
                        (new_run, run_id, fingerprint, packed(proposal), packed({"inheritedFromRun": run_id, "rounds": rounds})))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
@@ -790,7 +928,10 @@ class Ledger:
                     folder.mkdir(parents=True, exist_ok=True)
                     _save_json(path, {"urls": merged})
             resumed = db.execute("""UPDATE runs SET status='queued',progress='再開待ち',error=NULL,pause_requested=0,
-                        script_first=CASE WHEN status='script_ready' THEN 0 ELSE script_first END
+                        script_first=CASE WHEN status='script_ready' THEN 0 ELSE script_first END,
+                        japanese_voice=CASE WHEN status='script_ready' AND EXISTS (
+                            SELECT 1 FROM json_each(runs.langs) WHERE value='ja'
+                        ) THEN (SELECT japanese_voice FROM cases WHERE id=runs.case_id) ELSE japanese_voice END
                         WHERE id=? AND status IN ('failed','interrupted','needs_revision','needs_material','script_ready')""", (run_id,))
             if resumed.rowcount:
                 case_activity.record(db, case_id, "generation_requested" if row["status"] == "script_ready" else "resumed")
@@ -817,21 +958,25 @@ class Ledger:
             row = db.execute("SELECT editions FROM runs WHERE case_id=? AND id=?", (case_id, run)).fetchone()
             if not row or lang not in json.loads(row["editions"]):
                 raise ValueError("完成した言語版を選んでください。")
-            now = clock()
-            if kind == "adopted":
-                current = db.execute("SELECT run_id,reason FROM selections WHERE case_id=? AND lang=?",
-                                     (case_id, lang)).fetchone()
-                if current and (current["run_id"], current["reason"]) == (run, reason):
-                    return
-                db.execute("INSERT OR REPLACE INTO selections VALUES(?,?,?,?,?)", (case_id, lang, run, reason, now))
-            elif kind == "rework":
-                db.execute("DELETE FROM selections WHERE case_id=? AND lang=? AND run_id=?", (case_id, lang, run))
-            else:
-                raise ValueError("確認結果が不正です。")
-            db.execute("INSERT INTO reviews(case_id,lang,run_id,reason,updated,kind) VALUES(?,?,?,?,?,?)",
-                       (case_id, lang, run, reason, now, kind))
-            db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
-            case_activity.record(db, case_id, kind, lang)
+            self._record_review(db, case_id, lang, run, reason, kind)
+
+    @staticmethod
+    def _record_review(db, case_id, lang, run, reason, kind):
+        now = clock()
+        if kind == "adopted":
+            current = db.execute("SELECT run_id,reason FROM selections WHERE case_id=? AND lang=?",
+                                 (case_id, lang)).fetchone()
+            if current and (current["run_id"], current["reason"]) == (run, reason):
+                return
+            db.execute("INSERT OR REPLACE INTO selections VALUES(?,?,?,?,?)", (case_id, lang, run, reason, now))
+        elif kind == "rework":
+            db.execute("DELETE FROM selections WHERE case_id=? AND lang=? AND run_id=?", (case_id, lang, run))
+        else:
+            raise ValueError("確認結果が不正です。")
+        db.execute("INSERT INTO reviews(case_id,lang,run_id,reason,updated,kind) VALUES(?,?,?,?,?,?)",
+                   (case_id, lang, run, reason, now, kind))
+        db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
+        case_activity.record(db, case_id, kind, lang)
 
     def case(self, case_id):
         if case_id == REFERENCE:
@@ -849,6 +994,9 @@ class Ledger:
                                  LEFT JOIN runs p ON p.id=r.parent
                                  LEFT JOIN run_alternatives a ON r.editorial_origin=a.run_id
                                  WHERE r.case_id=? ORDER BY r.created DESC,r.rowid DESC""", (case_id,)).fetchall()
+            trials = db.execute("""SELECT id,source_run,japanese_voice,status,created,progress,error,promoted,
+                                          json_extract(result,'$.fittedCues') fitted_cues
+                                   FROM voice_trials WHERE case_id=? ORDER BY created DESC,rowid DESC""", (case_id,)).fetchall()
             selections = db.execute("SELECT * FROM selections WHERE case_id=?", (case_id,)).fetchall()
             reviews = db.execute("SELECT * FROM reviews WHERE case_id=? ORDER BY rowid DESC", (case_id,)).fetchall()
         snap = json.loads(row["snapshot"])
@@ -918,6 +1066,8 @@ class Ledger:
                 item["finishSource"] = run["parent"]
             if run["manual_finish"]:
                 item["manualFinish"] = True
+            if run["japanese_voice"] and (status != "script_ready"):
+                item["japaneseVoice"] = json.loads(run["japanese_voice"])
             if tokens:
                 item["tokenUsage"] = tokens
             if run["production_mode"] == CODEX_FILM:
@@ -954,6 +1104,12 @@ class Ledger:
                     revision=snap["revision"], ideaId=row["idea_id"], ideaCaseNumber=row["number"], ideaCaseCount=row["total"],
                     themeUrl=theme_url(snap["themeId"], snap["revision"]), created=row["created"], updated=row["updated"], reference=False,
                     editionRevision=True, manualFinishAvailable=True,
+                    japaneseVoice=json.loads(row["japanese_voice"]) if row["japanese_voice"] else None,
+                    voiceTrials=[dict(id=t["id"], sourceRunId=t["source_run"], status=t["status"], created=t["created"],
+                                      progress=t["progress"], error=t["error"], promoted=t["promoted"], fittedCues=t["fitted_cues"],
+                                      japaneseVoice=json.loads(t["japanese_voice"]) if t["japanese_voice"] else None,
+                                      video=f"/media/{case_id}/voice-trials/{t['id']}.mp4" if t["status"] == "done" else None)
+                                 for t in trials],
                     models=models,
                     rating=row["rating"], trashedAt=row["trashed_at"], purgeState=row["purge_state"], purgeImpact=purge_impact,
                     thumbnail=f"/api/cases/{case_id}/thumbnail" if ready else None, completedLangs=ready,
@@ -1195,6 +1351,8 @@ class Ledger:
             if not revision_base and lang == "en" and "ja" in langs:
                 source_folder, source_plan = folder, plan
             request = dict(snap)
+            if lang == "ja" and row["japanese_voice"]:
+                request["japaneseVoice"] = json.loads(row["japanese_voice"])
             if row["short_prompt"] is not None:
                 request["shortPrompt"] = row["short_prompt"]
             if revision_base:
@@ -1251,11 +1409,11 @@ class Ledger:
                 # Commit the completed source and its follow-up together. The unique index
                 # protects against an accidental replay creating a second follow-up.
                 db.execute("""INSERT INTO runs(id,case_id,parent,model,langs,reason,status,progress,created,
-                                               editorial_origin,production_mode,revision_base,finish_prompt_version,is_finish,active_seconds)
-                              VALUES(?,?,?,?,?,?,'queued','仕上げの順番待ち',?,?,?,?,?,1,0)
+                                               editorial_origin,production_mode,revision_base,finish_prompt_version,is_finish,japanese_voice,active_seconds)
+                              VALUES(?,?,?,?,?,?,'queued','仕上げの順番待ち',?,?,?,?,?,1,?,0)
                               ON CONFLICT(parent) WHERE is_finish=1 DO NOTHING""",
                            (uuid.uuid4().hex, case_id, run, row["model"], row["langs"], row["reason"], now,
-                            row["editorial_origin"], CODEX_FILM, run, row["finish_prompt_version"]))
+                            row["editorial_origin"], CODEX_FILM, run, row["finish_prompt_version"], row["japanese_voice"]))
             db.execute("UPDATE cases SET updated=? WHERE id=?", (now, case_id))
         if queue_finish:
             self.wake.set()
@@ -1350,7 +1508,10 @@ class Ledger:
                 self.progress(run, "日本語版を準備中" if lang == "ja" else "英語版を準備中")
                 output = folder / lang
                 output.mkdir(exist_ok=True)
-                render(plan, lang, output, progress=lambda message: self.progress(run, message))
+                edition_plan = plan
+                if lang == "ja" and row["japanese_voice"]:
+                    edition_plan = {**plan, "japaneseVoice": json.loads(row["japanese_voice"])}
+                render(edition_plan, lang, output, progress=lambda message: self.progress(run, message))
                 timings = json.loads((output / "timings.json").read_text(encoding="utf-8"))
                 captions = output / "subtitles.srt"
                 silent = plan.get("productionMode") == DIRECTED_FILM and all(

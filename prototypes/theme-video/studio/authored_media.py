@@ -165,7 +165,7 @@ def _cue_sound(track, cue, scene_samples):
 def _write_soundtrack(plan, lang, work, progress):
     scenes = plan["scenes"]
     if any(s[lang]["narration"].strip() for s in scenes):
-        voice, engine = media._voice(lang)
+        voice, engine = media._voice(lang, plan.get("japaneseVoice"))
     else:
         voice, engine = ("語りなし" if lang == "ja" else "No narration"), None
     cuts, subtitles, first_frame = [], [], 0
