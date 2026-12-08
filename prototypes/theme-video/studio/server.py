@@ -262,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
                                           "schedule": schedule_model_options(models, author_models)})
             if path == "/api/health":
                 return self.respond(200, {"service": "plunode-video-studio", "data": str(ledger.folder)})
+            if path == "/api/reading-preview/aivis-styles":
+                from media import aivis_styles
+                return self.respond(200, {"items": aivis_styles()})
             if path == "/api/theme-video/checks":
                 return self.respond(200, {"checks": ledger.list_theme_video_checks()})
             if path == "/api/themes":
@@ -369,7 +372,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/reading-preview":
                 from media import preview_reading
                 with self.server.preview_slot:
-                    audio = preview_reading(required(data, "narration", 800), data.get("readings", []))
+                    audio = preview_reading(required(data, "narration", 800), data.get("readings", []),
+                                            provider=data.get("provider", "voicevox"), style_id=data.get("styleId"))
                 return self.respond(200, audio, "audio/wav")
             if path == "/api/cases":
                 from editor import get_snapshot, list_models

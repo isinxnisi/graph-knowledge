@@ -36,6 +36,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 WEBB = json.loads((ASSETS / "webb.json").read_text(encoding="utf-8"))
 RATE, FPS = 24000, 24
 ENGINE = "http://127.0.0.1:13769"
+AIVIS_ENGINE = "http://127.0.0.1:10101"
 _engine_lock = threading.Lock()
 _synthesis_locks = {"ja": threading.Lock(), "en": threading.Lock()}
 
@@ -84,6 +85,30 @@ def _voicevox():
         raise RuntimeError("VOICEVOX Engineの起動を確認できませんでした。")
 
 
+def _aivis_details():
+    manifest = json.loads(_request(AIVIS_ENGINE, "/engine_manifest", timeout=3))
+    if not manifest.get("name", "").startswith("AivisSpeech"):
+        raise RuntimeError("ポート10101でAivisSpeech Engineを確認できません。")
+    version = json.loads(_request(AIVIS_ENGINE, "/version", timeout=3))
+    speakers = json.loads(_request(AIVIS_ENGINE, "/speakers", timeout=5))
+    styles = [{"id": style["id"], "label": f"{speaker['name']}（{style['name']}）"}
+              for speaker in speakers for style in speaker["styles"] if style.get("type", "talk") == "talk"]
+    if not styles:
+        raise RuntimeError("AivisSpeechに試聴できる音声モデルがありません。")
+    return version, styles
+
+
+def _aivis():
+    try:
+        return _aivis_details()
+    except OSError as error:
+        raise RuntimeError("AivisSpeechを起動し、エンジンがポート10101で利用できるか確認してください。") from error
+
+
+def aivis_styles():
+    return _aivis()[1]
+
+
 @lru_cache(maxsize=1)
 def _kokoro():
     folder = media_home()
@@ -119,7 +144,7 @@ def _save_wav(path_or_stream, pcm):
         out.writeframes(np.asarray(pcm, dtype="<i2").tobytes())
 
 
-def _speech(text, lang, voice, engine):
+def _speech(text, lang, voice, engine, *, aivis=False):
     if lang == "ja":
         spoken = re.sub(r"HD\s*84[,]?406", "エイチディー、はちまんよんせんよんひゃくろく", text, flags=re.I)
         spoken = re.sub(r"NIRCam", "ニアカム", spoken, flags=re.I)
@@ -136,16 +161,17 @@ def _speech(text, lang, voice, engine):
     with _synthesis_locks[lang]:
         if target.is_file():
             return _read_pcm(target.read_bytes())
-        return _synthesize_phrase(spoken, lang, engine, target)
+        return _synthesize_phrase(spoken, lang, engine, target, aivis=aivis)
 
 
-def _synthesize_phrase(spoken, lang, engine, target):
+def _synthesize_phrase(spoken, lang, engine, target, *, aivis=False):
     if lang == "ja":
         base, speaker, _ = engine
         params = {"speaker": speaker}
         query = json.loads(_request(base, "/audio_query", {**params, "text": spoken}, b""))
-        query.update(outputSamplingRate=RATE, outputStereo=False, speedScale=1.02,
-                     prePhonemeLength=0.05, postPhonemeLength=0.08)
+        query.update(outputSamplingRate=RATE, outputStereo=False)
+        if not aivis:
+            query.update(speedScale=1.02, prePhonemeLength=0.05, postPhonemeLength=0.08)
         data = _request(base, "/synthesis", params, json.dumps(query).encode())
         signal = _read_pcm(data).astype(np.float32) / 32768
     else:
@@ -256,13 +282,24 @@ def _voice(lang):
     return "Kokoro-82M v1.0 / af_heart", None
 
 
-def preview_reading(narration, readings=None):
-    """Return a WAV for the edited Japanese scene with the same measured phrases as its movie."""
+def preview_reading(narration, readings=None, *, provider="voicevox", style_id=None):
+    """Use the same input and phrase breaks for each Japanese audition."""
+    if provider not in ("voicevox", "aivis"):
+        raise ValueError("試聴する音声を選んでください。")
     phrases = _utterances({"narration": narration, "readings": readings}, "ja")
-    voice, engine = _voice("ja")
+    if provider == "aivis":
+        version, styles = _aivis()
+        style = styles[0] if style_id is None else next((s for s in styles if s["id"] == style_id), None)
+        if style is None or (style_id is not None and type(style_id) is not int):
+            raise ValueError("AivisSpeechの話者とスタイルを選び直してください。")
+        voice = f"AivisSpeech:{style['label']} {style['id']} {version}"
+        engine = (AIVIS_ENGINE, style["id"], version)
+    else:
+        voice, engine = _voice("ja")
     pieces = []
     for _, spoken in phrases:
-        speech = _speech(spoken, "ja", voice, engine)
+        speech = (_speech(spoken, "ja", voice, engine, aivis=True) if provider == "aivis"
+                  else _speech(spoken, "ja", voice, engine))
         frame_size = RATE // FPS
         padded_length = math.ceil(len(speech) / frame_size) * frame_size
         pieces.append(np.pad(speech, (0, padded_length - len(speech))))

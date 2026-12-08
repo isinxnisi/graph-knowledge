@@ -376,6 +376,7 @@ function resetCase() {
   for (const id of ["script-read-panel", "script-review-panel", "scene-panel", "brief-panel", "rerun-panel"]) $(id).open = false;
   $("history-panel").open = window.matchMedia("(min-width: 1160px)").matches;
   closeEdit(); closeReview(); closeAdapt(); closeYoutubeEdition(); closeLibraryPreview();
+  if ($("voice-comparison").open) $("voice-comparison").close();
   for (const form of Object.values(finishForms)) form.reset();
   for (const form of Object.values(shortPrompts)) form.reset();
   setRerunParent(null);
@@ -565,6 +566,7 @@ function drawWatch() {
   $("empty-video").textContent = run?.status === "script_ready" ? draftMaterial + "の確認後、" + runLanguage(run) + "の映像を生成できます。" : "映像の完成後、ここで試写できます。";
   const subtitle = safeUrl(ed?.subtitles, true);
   $("subtitle-link").hidden = !subtitle;
+  $("voice-compare-edition").hidden = lang !== "ja" || !run;
   if (subtitle) $("subtitle-link").href = subtitle;
   $("preview-status").textContent = languageName[lang] + "　/　" + (run?.plan?.titles?.[lang] || state.detail.states?.[lang] || "待機中");
   const generation = generationTimeLabel(ed?.timing);
@@ -1584,16 +1586,7 @@ $("listen-reading").onclick = async () => {
   const status = $("reading-status"), player = $("reading-player");
   $("listen-reading").disabled = true; status.textContent = "音声を生成中…";
   try {
-    const response = await fetch("/api/reading-preview", {
-      method: "POST", credentials: "same-origin", cache: "no-store", signal: request.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ narration: trim($("edit-narration").value), readings: currentReadings() }),
-    });
-    if (!response.ok) {
-      const value = await response.json().catch(() => ({}));
-      throw new Error(value.error || "試聴用の音声を生成できませんでした。");
-    }
-    const audio = await response.blob();
+    const audio = await readingAudio({ narration: trim($("edit-narration").value), readings: currentReadings() }, request.signal);
     if (!current()) return;
     state.readingUrl = URL.createObjectURL(audio);
     player.src = state.readingUrl; player.hidden = false;
@@ -1608,6 +1601,143 @@ $("listen-reading").onclick = async () => {
     }
   }
 };
+async function readingAudio(payload, signal) {
+  const response = await fetch("/api/reading-preview", {
+    method: "POST", credentials: "same-origin", cache: "no-store", signal,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const value = await response.json().catch(() => ({}));
+    throw new Error(value.error || "試聴用の音声を生成できませんでした。");
+  }
+  return response.blob();
+}
+
+const voiceComparison = {
+  request: null, connection: 0, readings: [],
+  tracks: ["voicevox", "aivis"].map(provider => ({
+    provider, player: $("voice-player-" + provider), status: $("voice-status-" + provider), url: null,
+  })),
+};
+function clearVoiceComparison() {
+  voiceComparison.request?.abort();
+  voiceComparison.request = null;
+  $("voice-compare-generate").disabled = false;
+  for (const track of voiceComparison.tracks) {
+    clearPlayer(track.player);
+    track.player.hidden = true;
+    if (track.url) URL.revokeObjectURL(track.url);
+    track.url = null;
+    track.status.textContent = "";
+  }
+}
+function comparisonReadings() {
+  const text = trim($("voice-compare-text").value).replace(/\s+/g, " ");
+  return voiceComparison.readings.filter(rule => rule.text && text.includes(rule.text.replace(/\s+/g, " ")));
+}
+function updateComparisonReadings() {
+  const count = comparisonReadings().length;
+  $("voice-compare-readings").hidden = !count;
+  $("voice-compare-readings").textContent = "この文に読み指定 " + count + " 件を適用";
+}
+async function connectAivis() {
+  const connection = ++voiceComparison.connection;
+  const current = () => $("voice-comparison").open && voiceComparison.connection === connection;
+  const select = $("voice-aivis-style"), status = $("voice-aivis-connection");
+  const previous = select.value;
+  select.disabled = true;
+  $("voice-aivis-reload").disabled = true;
+  status.textContent = "AivisSpeechに接続中…";
+  try {
+    const {items} = await api("/api/reading-preview/aivis-styles");
+    if (!current()) return;
+    select.replaceChildren(...items.map(style => option(style.id, style.label)));
+    if (items.some(style => String(style.id) === previous)) select.value = previous;
+    select.disabled = false;
+    status.textContent = "";
+  } catch (error) {
+    if (!current()) return;
+    select.replaceChildren();
+    status.textContent = error.status === 404 ? "制作室を更新するとAivisSpeechに接続できます。" : error.message;
+  } finally {
+    if (current()) $("voice-aivis-reload").disabled = false;
+  }
+}
+function openVoiceComparison(line) {
+  clearVoiceComparison();
+  voiceComparison.readings = line?.readings || [];
+  $("voice-compare-text").value = (line?.narration ||
+    "ルート66は、もともと「ルート60」になる予定だった。1926年の春、州の道路当局者が代わりに「66」を提案した。").slice(0, 800);
+  updateComparisonReadings();
+  $("player").pause();
+  $("compare-player").pause();
+  $("reading-player").pause();
+  $("voice-comparison").showModal();
+  connectAivis();
+}
+$("voice-compare-open").onclick = () => openVoiceComparison();
+$("voice-compare-edition").onclick = () => {
+  const run = chosenRun("ja");
+  const scenes = run?.plan?.scenes || [];
+  const scene = scenes.find(s => s.id === state.sceneId)?.ja || scenes.find(s => s.ja?.narration)?.ja;
+  const draft = $("author-draft");
+  const selected = draft.value.slice(draft.selectionStart, draft.selectionEnd);
+  openVoiceComparison(scene || {narration: selected || run?.plan?.authorDraft?.ja});
+};
+$("voice-compare-scene").onclick = () => openVoiceComparison({
+  narration: trim($("edit-narration").value), readings: currentReadings(),
+});
+$("voice-compare-close").onclick = () => $("voice-comparison").close();
+$("voice-comparison").onclose = () => {
+  voiceComparison.connection++;
+  clearVoiceComparison();
+};
+$("voice-aivis-reload").onclick = () => {
+  clearVoiceComparison();
+  connectAivis();
+};
+$("voice-compare-text").oninput = () => {
+  clearVoiceComparison();
+  updateComparisonReadings();
+};
+$("voice-aivis-style").onchange = clearVoiceComparison;
+for (const track of voiceComparison.tracks) {
+  track.player.onplay = () => {
+    for (const other of voiceComparison.tracks) if (track !== other) other.player.pause();
+  };
+}
+$("voice-compare-form").onsubmit = async event => {
+  event.preventDefault();
+  const narration = trim($("voice-compare-text").value);
+  if (!narration) return;
+  clearVoiceComparison();
+  const request = new AbortController();
+  voiceComparison.request = request;
+  $("voice-compare-generate").disabled = true;
+  const readings = comparisonReadings();
+  const style = $("voice-aivis-style");
+  const current = () => voiceComparison.request === request && $("voice-comparison").open;
+  await Promise.all(voiceComparison.tracks.map(async track => {
+    if (track.provider === "aivis" && (style.disabled || style.value === "")) return;
+    track.status.textContent = "音声を生成中…";
+    try {
+      const audio = await readingAudio({narration, readings, provider: track.provider,
+        ...(track.provider === "aivis" ? {styleId: Number(style.value)} : {})}, request.signal);
+      if (!current()) return;
+      track.url = URL.createObjectURL(audio);
+      track.player.src = track.url;
+      track.player.hidden = false;
+      track.status.textContent = "";
+    } catch (error) {
+      if (current()) track.status.textContent = error.message;
+    }
+  }));
+  if (current()) {
+    voiceComparison.request = null;
+    $("voice-compare-generate").disabled = false;
+  }
+};
+
 function currentTiming() {
   const seconds = (input) => input.value === "" && !input.validity.badInput ? null : input.valueAsNumber;
   return { beforeVoice: seconds($("edit-before-voice")), afterVoice: seconds($("edit-after-voice")) };

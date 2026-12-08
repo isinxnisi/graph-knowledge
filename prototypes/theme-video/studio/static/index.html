@@ -31,6 +31,7 @@
         <a class="library-link" href="#publishing">YouTube設定</a>
         <a class="library-link" href="#x-posts">X投稿</a>
         <a class="library-link" href="#placements">テーマ掲載</a>
+        <button type="button" class="quiet voice-compare-open" id="voice-compare-open">音声を比較</button>
       </nav>
       <nav id="case-list" aria-label="案件一覧"><p class="aside-empty">読み込み中…</p></nav>
     </aside>
@@ -184,7 +185,7 @@
               <section class="monitor" aria-label="選択中の映像">
                 <div class="monitor-tools"><div class="segmented" aria-label="試写する言語"><button id="lang-ja" type="button" aria-pressed="true">日本語</button><button id="lang-en" type="button" aria-pressed="false">English</button></div><select id="edition-select" aria-label="試写する制作版"></select></div>
                 <div class="screen"><video id="player" controls preload="metadata" playsinline></video><p id="empty-video">映像の完成後、ここで試写できます。</p></div>
-                <div class="monitor-caption"><span id="preview-status"></span><a id="subtitle-link" download class="text-link" hidden>字幕を保存</a></div>
+                <div class="monitor-caption"><span id="preview-status"></span><span class="monitor-audio-actions"><a id="subtitle-link" download class="text-link" hidden>字幕を保存</a><button type="button" class="text-link" id="voice-compare-edition" hidden>音声を比較</button></span></div>
               </section>
               <section class="monitor" id="comparison" aria-label="比較する映像" hidden>
                 <div class="monitor-tools"><label for="compare-select">比較する版</label><select id="compare-select"></select></div>
@@ -286,7 +287,7 @@
                   <fieldset id="pronunciation" hidden><legend>日本語の読み</legend>
                     <p class="subtle">字幕の表記を保ったまま、この場面での読み方を指定できます。</p>
                     <div id="reading-rows"></div>
-                    <div class="reading-actions"><button type="button" id="add-reading" class="quiet">読みを追加</button><button type="button" id="listen-reading" class="secondary">この場面を試聴</button></div>
+                    <div class="reading-actions"><button type="button" id="add-reading" class="quiet">読みを追加</button><button type="button" id="listen-reading" class="secondary">この場面を試聴</button><button type="button" id="voice-compare-scene" class="quiet">音声を比較</button></div>
                     <span id="reading-status" role="status"></span><audio id="reading-player" controls hidden></audio>
                   </fieldset>
                   <fieldset id="edit-timing" hidden><legend>語りの前後に絵を見せる時間</legend>
@@ -339,6 +340,33 @@
       <p id="library-preview-feedback" role="status"></p>
       <a id="library-preview-case" class="text-link">案件詳細を開く</a>
     </footer>
+  </dialog>
+  <dialog id="voice-comparison" class="voice-comparison" aria-labelledby="voice-comparison-title">
+    <div class="inline voice-comparison-header">
+      <h2 id="voice-comparison-title">日本語音声を比較</h2>
+      <button type="button" class="quiet small" id="voice-compare-close">閉じる</button>
+    </div>
+    <form id="voice-compare-form">
+      <label for="voice-compare-text">読み上げる文</label>
+      <textarea id="voice-compare-text" rows="4" maxlength="800" required></textarea>
+      <p class="subtle" id="voice-compare-readings" hidden></p>
+      <div class="voice-tracks">
+        <section aria-label="VOICEVOXの試聴">
+          <strong>VOICEVOX</strong><p class="subtle">青山龍星（ノーマル）・制作の既定</p>
+          <audio aria-label="VOICEVOXの試聴音声" id="voice-player-voicevox" controls hidden></audio>
+          <p class="subtle" id="voice-status-voicevox" role="status"></p>
+        </section>
+        <section aria-label="AivisSpeechの試聴">
+          <div class="inline"><label for="voice-aivis-style">AivisSpeechの話者・スタイル</label>
+            <button id="voice-aivis-reload" class="quiet small" type="button">再接続</button></div>
+          <select id="voice-aivis-style" disabled></select>
+          <p class="subtle" id="voice-aivis-connection" role="status"></p>
+          <audio aria-label="AivisSpeechの試聴音声" id="voice-player-aivis" controls hidden></audio>
+          <p class="subtle" id="voice-status-aivis" role="status"></p>
+        </section>
+      </div>
+      <div class="actions"><button type="submit" id="voice-compare-generate" class="primary">試聴音声を生成</button></div>
+    </form>
   </dialog>
   <template id="finish-options">
     <label class="finish-choice"><input type="checkbox"> 完成後に自動で仕上げる</label>

@@ -1,4 +1,5 @@
 import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -56,6 +57,45 @@ class SceneReadingTest(unittest.TestCase):
         self.assertTrue(all(text == sound for text, sound in media._utterances({"narration": caption}, "ja")))
         self.assertEqual(media._utterances({"narration": "One star.", "readings": rules}, "en"),
                          [("One star.", "One star.")])
+
+    def test_aivis_comparison_keeps_its_own_style_and_native_timing(self):
+        queries = []
+        syntheses = []
+
+        def engine_request(base, route, params=None, data=None, timeout=60):
+            if route == "/engine_manifest":
+                return b'{"name":"AivisSpeech Engine"}'
+            if route == "/version":
+                return b'"1.3.1"'
+            if route == "/speakers":
+                return b'[{"name":"Voice","styles":[{"id":-123,"name":"Normal","type":"talk"}]}]'
+            if route == "/audio_query":
+                queries.append((base, params))
+                return b'{"speedScale":0.93,"prePhonemeLength":0.17,"tempoDynamicsScale":1.1}'
+            syntheses.append((base, json.loads(data)))
+            wav = io.BytesIO()
+            media._save_wav(wav, np.arange(3000 if base == media.AIVIS_ENGINE else 4000, dtype="<i2"))
+            return wav.getvalue()
+
+        readings = [{"text": "一日", "kana": "ついたち"}]
+        with TemporaryDirectory() as folder, patch.object(media, "media_home", return_value=Path(folder)), \
+                patch.object(media, "_voicevox", return_value=("voicevox", 1, "test")), \
+                patch.object(media, "_request", side_effect=engine_request):
+            self.assertEqual(media.aivis_styles(), [{"id": -123, "label": "Voice（Normal）"}])
+            default = media.preview_reading("一日。", readings)
+            alternative = media.preview_reading("一日。", readings, provider="aivis", style_id=-123)
+            self.assertNotEqual(default, alternative)
+            with self.assertRaisesRegex(ValueError, "話者とスタイル"):
+                media.preview_reading("一日。", readings, provider="aivis", style_id=999)
+        self.assertEqual(queries, [
+            ("voicevox", {"speaker": 1, "text": "ツイタチ。"}),
+            (media.AIVIS_ENGINE, {"speaker": -123, "text": "ツイタチ。"}),
+        ])
+        self.assertEqual(syntheses[0][1]["speedScale"], 1.02)
+        self.assertEqual(syntheses[1][1], {
+            "speedScale": 0.93, "prePhonemeLength": 0.17, "tempoDynamicsScale": 1.1,
+            "outputSamplingRate": 24000, "outputStereo": False,
+        })
 
     def test_cache_and_preview_use_the_actual_pronunciation(self):
         def audio_request(base, route, params, data=b""):

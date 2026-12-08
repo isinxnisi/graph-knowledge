@@ -1,3 +1,5 @@
+2026年12月8日 制作室に日本語音声の比較を追加｜VOICEVOXを制作の既定とし、同じ原稿と読み指定でAivisSpeechの話者・スタイルを試聴。回帰17件、Edgeの1440px・390pxで実VOICEVOXと模擬AivisSpeech、接続失敗からの再接続を確認。[操作手順](../prototypes/theme-video/studio/README.md#日本語音声を聴き比べる)。
+
 2026年12月8日 制作室の「この版から作り直す」に手動仕上げを追加｜自動仕上げと同じ指示履歴から選び、元の動画を残して一回の改稿を別試行に保存。回帰36件とEdgeの1440px・390pxで指示単独保存、旧版選択、改稿・比較を確認。[操作手順](../prototypes/theme-video/studio/README.md#完成後に自動で仕上げる)。
 
 2026年12月8日 X投稿の推敲と本文の版履歴を制作室・正式環境に反映済み｜制作室3269で推敲の入口と比較履歴を確認し、正式接続で日本語の下書き・英語の予定から保存済み本文を取得。3200／HTTPS βは build `HNgOsNJcYlAzHzr1En7Kw`、正式はソース `93be320f`／build `MV9R7yZpvk7Lplu9ysPT4`。Webと知識3ワーカーを更新、DB移行0件、切替後のVPS空き5.6 GiB。制作室30件、隔離DB17件、EdgeのPC・390px試験で、比較、手直し後の保存、以前の版の復元、投稿先と環境の境界を確認。 [操作手順](runbooks/THEME_X_POSTING.md#投稿案を推敲する)。

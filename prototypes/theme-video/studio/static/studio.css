@@ -80,6 +80,21 @@ h1 { font: 650 clamp(26px, 2.5vw, 42px)/1.45 "Yu Mincho", YuMincho, "Hiragino Mi
 .monitor-tools label { margin: 0; }
 .monitor-tools select { width: auto; max-width: 100%; min-height: 32px; padding: 2px 4px; font-size: 13px; }
 .monitor-caption { font-size: 12px; color: var(--muted); min-height: 36px; }
+.monitor-audio-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; }
+.voice-compare-open { justify-self: start; }
+.voice-comparison { width: min(700px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 13px; }
+.voice-comparison::backdrop { background: rgb(16 39 42 / 65%); }
+.voice-comparison-header h2 { margin: 0; }
+.voice-comparison .actions { justify-content: flex-end; margin-top: 9px; }
+.voice-tracks { display: grid; gap: 6px; margin-top: 8px; }
+.voice-tracks section { min-width: 0; border: 1px solid var(--line); padding: 8px 10px; border-radius: 5px; }
+.voice-tracks label { margin: 0; }
+.voice-tracks audio { display: block; width: 100%; height: 32px; margin-top: 4px; }
+.voice-tracks .subtle:empty { display: none; }
+@media (min-width: 640px) {
+  .voice-tracks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .segmented { display: inline-flex; gap: 3px; padding: 2px; background: #edf0e8; border-radius: 5px; }
 .segmented button { background: transparent; border: 0; min-width: 58px; padding: 4px 10px; color: var(--muted); font-size: 13px; border-radius: 4px; }
 .segmented button[aria-pressed=true] { color: white; background: var(--teal); font-weight: 650; }
