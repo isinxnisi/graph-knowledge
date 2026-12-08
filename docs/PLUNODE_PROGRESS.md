@@ -1,3 +1,5 @@
+2026年12月8日 AivisSpeechの公式CPU版1.3.1を開発PCのDockerで起動｜127.0.0.1:10101で制作室3269に接続し、中年男性の「阿井田 茂」を追加。Edgeの390pxでVOICEVOX青山龍星と阿井田茂（Calm）の同一文を実合成・再生して、片方を再生すると他方が停止することを確認。3200／HTTPS β／正式Webの公開APIにも応答を確認。[Docker起動と比較の手順](../prototypes/theme-video/studio/README.md#日本語音声を聴き比べる)。
+
 2026年12月8日 制作室に日本語音声の比較を追加｜VOICEVOXを制作の既定とし、同じ原稿と読み指定でAivisSpeechの話者・スタイルを試聴。回帰17件、Edgeの1440px・390pxで実VOICEVOXと模擬AivisSpeech、接続失敗からの再接続を確認。[操作手順](../prototypes/theme-video/studio/README.md#日本語音声を聴き比べる)。
 
 2026年12月8日 制作室の「この版から作り直す」に手動仕上げを追加｜自動仕上げと同じ指示履歴から選び、元の動画を残して一回の改稿を別試行に保存。回帰36件とEdgeの1440px・390pxで指示単独保存、旧版選択、改稿・比較を確認。[操作手順](../prototypes/theme-video/studio/README.md#完成後に自動で仕上げる)。

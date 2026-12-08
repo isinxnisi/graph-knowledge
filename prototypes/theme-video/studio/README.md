@@ -132,6 +132,22 @@ Plunodeの対象環境に会員DBの `051-theme-media.sql` を `member:migrate -
 
 AivisSpeechを起動すると、制作室は開発PC上のAivisSpeech Engine（`127.0.0.1:10101`）から話者・スタイルを読み込みます。起動後に「再接続」で読み直せます。AivisSpeechの話速と抑揚は話者・スタイルの初期設定を使います。[AivisSpeechの入手先](https://aivis-project.com/AivisSpeech)。
 
+開発PCのDockerでは、公式CPU版を開発PC内のポート10101に公開します。音声モデルはWSLの `~/.local/share/AivisSpeech-Engine` に保存されます。初回のモデル取得が完了したら、制作室の「再接続」で話者を選べます。停止したコンテナは `docker start plunode-aivisspeech` で再開できます。[公式Docker手順](https://github.com/Aivis-Project/AivisSpeech-Engine#linux--docker)。
+
+このPCには、比較用の中年男性の声として「阿井田 茂」を追加しています。制作室の話者一覧で「阿井田 茂（Calm）」などのスタイルを選べます。[モデルの詳細](https://hub.aivis-project.com/aivm-models/47e53151-a378-46f3-abee-ce13aa07feb1)。
+
+新しいPCで環境を再現する場合は、WSLのDockerから起動します。
+
+```bash
+aivis_data="$HOME/.local/share/AivisSpeech-Engine"
+mkdir -p "$aivis_data"
+docker run -d --name plunode-aivisspeech --restart unless-stopped --cpus 3 \
+  --publish 127.0.0.1:10101:10101 \
+  --mount "type=bind,source=$aivis_data,target=/home/user/.local/share/AivisSpeech-Engine-Dev" \
+  ghcr.io/aivis-project/aivisspeech-engine@sha256:f4c827f71bb5bddbb54ff841def5d47b39e567671108f7d5e730f0e7341b41e8 \
+  gosu user .venv/bin/python ./run.py --host 0.0.0.0 --cpu_num_threads 3
+```
+
 ### 完成後に自動で仕上げる
 
 「作者に一本を直接依頼」で新規制作・作り直し・英語版・ショートを始めるとき、任意で「完成後に自動で仕上げる」を選べます。台本を先に確認する場合は、台本から映像を書き出した後に仕上げが始まります。制作室は選んだ言語の映像が揃った時点で、同じモデルと推論設定の新しい試行を追加します。「この版から作り直す」と同じ制作経路で、仕上げ前の同じ言語の映像、字幕、保存済みの編集素材、選んだ指示を別セッションに渡します。2回分の動画生成を使い、仕上げ前と仕上げ稿は案件の版選択・比較から試写できます。採用は試写後に行います。
