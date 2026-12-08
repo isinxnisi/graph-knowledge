@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import shutil
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import wave
+from zipfile import ZipFile
 
 import numpy as np
 
@@ -34,6 +36,49 @@ class DirectProductionTest(unittest.TestCase):
             self.assertEqual(report["credit"], "VOICEVOX:青山龍星")
             with wave.open(str(self.root / report["wav"]), "rb") as wav:
                 self.assertEqual(wav.getframerate(), 24000)
+
+    def test_revision_author_can_select_local_effects_and_keep_them_in_the_project(self):
+        import author_sfx
+
+        library = self.root / "local"
+        library.mkdir()
+        archive = library / "99Sounds_Cinematic_Electronica.zip"
+        signal = io.BytesIO()
+        with wave.open(signal, "wb") as wav:
+            wav.setparams((1, 2, 24000, 0, "NONE", ""))
+            wav.writeframes(np.zeros(12000, dtype="<i2").tobytes())
+        sound = signal.getvalue()
+        with ZipFile(archive, "w") as z:
+            z.writestr("Pack/One-Shots/Atmos/Serenity One Shot_C.wav", sound)
+            z.writestr("Pack/One-Shots/Atmos/Beginning One Shot_E.wav", sound)
+
+        run = self.root / "run"
+        run.mkdir()
+        material = dict(self.snap, editionWork={"kind": "revision", "language": "ja", "title": "紙"})
+        def author(work, prompt, *_):
+            self.assertIn("SEを追加して演出をブラッシュアップする",
+                          (work / "BRIEF.md").read_text(encoding="utf-8"))
+            self.assertNotIn("sfx.py", prompt)
+            tool = [sys.executable, "-X", "utf8", "sfx.py"]
+            matches = json.loads(subprocess.check_output([*tool, "list", "Serenity"], cwd=work, timeout=15))
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["seconds"], .5)
+            self.assertFalse((work / "project/sound-effects").exists())
+            sample = json.loads(subprocess.check_output([*tool, "get", matches[0]["id"]], cwd=work, timeout=15))
+            self.assertEqual((work / sample["file"]).read_bytes(), sound)
+            self.assertEqual(list((work / "project/sound-effects").iterdir()), [work / sample["file"]])
+            (work / "output/video.mp4").write_bytes(b"video")
+            (work / "output/subtitles.srt").write_text("", encoding="utf-8")
+            (work / "output/final-scene-start.txt").write_text("0", encoding="utf-8")
+            return {}
+
+        with patch.object(author_sfx, "library_home", return_value=library), patch("direct_runtime.run_author", side_effect=author), patch.object(
+                production, "movie_duration", return_value=12), patch.object(
+                production, "_contact_sheet", side_effect=lambda _movie, _duration, path: path.write_bytes(b"preview")):
+            production.produce(material, "SEを追加して演出をブラッシュアップする", "fixture", run, "ja",
+                               draft=False, plan=None, parent_folder=None, parent_plan=None, progress=lambda _: None)
+        self.assertTrue((run / "ja/video.mp4").is_file())
+        self.assertTrue((run / "author/ja/project/sound-effects/electronica-serenity-one-shot-c.wav").is_file())
 
     def test_say_uses_pinned_aivis_style_with_its_own_cache_and_credit(self):
         shutil.copyfile(production.ROOT / "author_say.py", self.root / "say.py")

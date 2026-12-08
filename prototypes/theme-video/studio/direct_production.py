@@ -203,6 +203,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             original_material=None):
     from author_brief import write_brief
     from author_source import source_service
+    from author_sfx import prepare as prepare_sound_effects, service as sound_effect_service
     from direct_runtime import author_prompt, channel_context, run_author
 
     if lang not in ("ja", "en"):
@@ -302,7 +303,12 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                     "brief": read_text(work, work / "BRIEF.md", 128_000), "prompt": author_prompt(prompt, model),
                     "request": json.loads(read_text(work, work / "inputs/request.json", 4_000_000)),
                     "model": model, "effort": effort})
-        with voice_service(work, snapshot.get("japaneseVoice") if lang == "ja" else None), source_service(work):
+        sound_effects = prepare_sound_effects(work) if not draft else {}
+        with (
+            voice_service(work, snapshot.get("japaneseVoice") if lang == "ja" else None),
+            source_service(work),
+            sound_effect_service(work, sound_effects),
+        ):
             usage = run_author(work, prompt, model, effort, progress)
         mark = {"key": key, "authorFinished": True, "usage": usage}
         if not draft and not short:

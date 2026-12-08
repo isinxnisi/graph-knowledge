@@ -1,3 +1,5 @@
+2026年12月9日 制作室の手動作り直しで使える効果音ライブラリを追加｜Cinematic Electronica、Cinematic Transitions、City Sounds、Nature Sounds、Water Sounds の5パック319本を登録。隔離した制作経路と実レンダリング環境でカタログを確認し、選んだWAVを編集素材に取り込み、元版を保持して音を加えたMP4の書き出しを確認。[操作手順](../prototypes/theme-video/studio/README.md#完成動画を効果音で仕上げる)。
+
 2026年12月8日 制作室に完成動画の「音声候補」を追加｜日本語版の映像・字幕を使ってVOICEVOXとAivisSpeechで仮生成し、試写した動画をそのまま日本語版に採用。案件ごとに次回生成の話者・スタイルを選択可能。回帰58件、Edgeの1440px・390px、両エンジンの実合成、映像ストリーム・字幕・採用前後のファイル同一性を確認。[操作手順](../prototypes/theme-video/studio/README.md#完成した日本語動画の声を試す)。
 
 2026年12月8日 AivisSpeechの公式CPU版1.3.1を開発PCのDockerで起動｜127.0.0.1:10101で制作室3269に接続し、中年男性の「阿井田 茂」を追加。Edgeの390pxでVOICEVOX青山龍星と阿井田茂（Calm）の同一文を実合成・再生して、片方を再生すると他方が停止することを確認。3200／HTTPS β／正式Webの公開APIにも応答を確認。[Docker起動と比較の手順](../prototypes/theme-video/studio/README.md#日本語音声を聴き比べる)。
