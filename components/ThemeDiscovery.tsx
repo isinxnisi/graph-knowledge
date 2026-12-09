@@ -64,8 +64,8 @@ export function ThemeLink({ theme, onOpen, appearance = "row", showDescription =
     <div className={home.showcaseCopy}>
       <p className={home.eyebrow}>{type}</p><h3>{title}</h3>
       {description && <p className={home.featureDescription}>{presentation.intro?.hook || description}</p>}
-      <span className={home.showcaseAction}>{discoveryHomeLabels(locale).openTheme}<Icon name="arrow" /></span>
     </div>
+    <span className={home.showcaseAction}>{discoveryHomeLabels(locale).openTheme}<Icon name="arrow" /></span>
   </a>;
   if (appearance === "featured") return <a className={`${home.themeFeature} ${css.featureLink}`} href={href} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener" : undefined} onClick={choose}>
     <ThemeThumbnail image={presentation.image} icon={icon} appearance="featured"/>
@@ -96,8 +96,8 @@ export function FeaturedThemeRail({ themes, onOpen, openInNewTab = false, showAl
 }
 export function useHomeThemes(initialData?: KnowledgeThemeHome | null, enabled = true) {
   const [data, setData] = useState<KnowledgeThemeHome | null>(initialData ?? null);
-  const [failed, setFailed] = useState(initialData === null), [attempt, setAttempt] = useState(0);
-  const [busy,setBusy]=useState(false), first=useRef(true);
+  const [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
+  const [busy,setBusy]=useState(!initialData), first=useRef(true);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -120,9 +120,30 @@ export function HomeThemes({ state, onOpen, onBrowse, part = "both" }: {
   const { locale } = useUiLocale(), en = locale === "en";
   const { data, failed, busy, retry } = state;
   if (failed || !data) {
-    // Both slots share one request. Keep one contextual message and one retry.
-    if(part==="recent")return null;
-    return <div className={css.home}><section className={home.fields} aria-labelledby="home-theme-featured"><div className={css.heading}><h3 id="home-theme-featured">{en?"Featured themes":"紹介テーマ"}</h3></div><div className={css.statusLine} role="status"><span>{busy?en?"Loading themes…":"テーマを読み込んでいます…":en?"Themes could not be loaded.":"テーマを読み込めませんでした。"}</span>{failed&&<button disabled={busy} onClick={retry}><Icon name="refresh"/>{en?"Retry":"再試行"}</button>}</div></section></div>;
+    if (part === "recent") return null;
+    const featuredLabel = en ? "Featured themes" : "紹介テーマ";
+    if (failed && !busy) return <div className={css.home}><section className={home.fields} aria-labelledby="home-theme-featured">
+      <div className={css.heading}><h3 id="home-theme-featured">{featuredLabel}</h3></div>
+      <div className={css.statusLine} role="status">
+        <span>{en ? "Themes could not be loaded." : "テーマを読み込めませんでした。"}</span>
+        <button onClick={retry}><Icon name="refresh"/>{en ? "Retry" : "再試行"}</button>
+      </div>
+    </section></div>;
+    return <div className={css.home} aria-busy="true" aria-label={en ? "Loading themes" : "テーマを読み込み中"} role="group">
+      {[discoveryHomeLabels(locale).popularThemes, featuredLabel].map((heading, section) =>
+        <section key={heading} className={home.fields} aria-hidden="true">
+          <div className={css.heading}><h3>{heading}</h3></div>
+          <div className={css.featuredWrap}>
+            <div className={css.featured}>
+              {Array.from({ length: section === 0 ? 3 : 6 }, (_, index) =>
+                <div key={index}><div className={css.skeletonCard}>
+                  <span className={css.skeletonImage}/>
+                  <span className={css.skeletonCopy}><i/><i/><i/></span>
+                </div></div>)}
+            </div>
+          </div>
+        </section>)}
+    </div>;
   }
   if (!data.total) return null;
   const popular = data.popular?.[en ? "en" : "ja"];

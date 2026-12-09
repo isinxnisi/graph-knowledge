@@ -1,3 +1,5 @@
+2026年12月9日 TOPの見出しを「注目のテーマ」（英語は「Themes in focus」）に変更し、読み込み中のカード枠とスライドのドット操作・フェードを3200／HTTPS βへ反映｜build `Ob6kJHLAZVs1WvIqxE0av`。回帰17件、Edgeの1440px・390pxで読み込み・再試行・4枚の直接選択と動きを減らす設定を確認。正式版への反映は別途。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
+
 2026年12月9日 TOPの右上をスライドショーに変更し、紹介テーマの上にYouTube再生数順のテーマ欄を追加｜3200／HTTPS β build `H2RhK8yl43rEMyn0Jws3k`。会員060をβへ適用し、YouTubeの初回照合5本・候補1テーマ、公開APIの日1件・英0件を確認。回帰35件、対象lint、型検査込みビルドを確認。正式は従来のbuild `MV9R7yZpvk7Lplu9ysPT4`で稼働中。[日次更新と件数設定](design/HOME_POPULAR_VIDEO_THEMES.md)。
 
 2026年12月9日 制作室の効果音に紙・布・足音・小物の実音を追加｜CC0の2パックから87本、うち紙・鉛筆16本を登録し、全7パック406本。隔離した制作経路でページめくり、紙を裂く音、布のWAVを取得し、映像を保持した改稿を書き出して確認。[操作手順](../prototypes/theme-video/studio/README.md#完成動画を効果音で仕上げる)。

@@ -37,7 +37,8 @@ export default function DiscoveryHomeShowcase({ example, pluto, popular, onTheme
 
   const current = Math.max(0, slides.findIndex(slide => slide.id === selected));
   const next = slides[(current + 1) % slides.length]?.id;
-  const rotating = slides.length > 1 && !paused && !hovered && !focused && !reducedMotion;
+  const multiple = slides.length > 1;
+  const rotating = multiple && !paused && !hovered && !focused && !reducedMotion;
   useEffect(() => {
     if (!rotating) return;
     const timer = window.setInterval(() => {
@@ -46,12 +47,9 @@ export default function DiscoveryHomeShowcase({ example, pluto, popular, onTheme
     return () => window.clearInterval(timer);
   }, [rotating, next]);
 
-  if (slides.length < 2) return slides[0]?.content ?? null;
-  function move(step: number) {
-    setPaused(true);
-    setSelected(slides[(current + step + slides.length) % slides.length].id);
-  }
-  return <div className={styles.showcase} role="region" aria-label={labels.showcase} data-testid="home-showcase"
+  if (!slides.length) return null;
+  return <div className={styles.showcase} role={multiple ? "region" : undefined}
+    aria-label={multiple ? labels.showcase : undefined} data-testid="home-showcase" data-multiple={multiple || undefined}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -62,13 +60,15 @@ export default function DiscoveryHomeShowcase({ example, pluto, popular, onTheme
         {slide.content}
       </div>)}
     </div>
-    <div className={styles.showcaseControls}>
-      {!reducedMotion && <button type="button" onClick={() => setPaused(value => !value)}>
-        {paused ? labels.resumeShowcase : labels.pauseShowcase}
+    {multiple && <div className={styles.showcaseControls}>
+      {slides.map((slide, index) => <button key={slide.id} type="button" className={styles.slideDot}
+        aria-label={labels.slidePosition(index + 1, slides.length)} aria-current={index === current || undefined}
+        onClick={() => { setPaused(true); setSelected(slide.id); }} />)}
+      {!reducedMotion && <button type="button" className={styles.rotationToggle}
+        aria-label={paused ? labels.resumeShowcase : labels.pauseShowcase}
+        title={paused ? labels.resumeShowcase : labels.pauseShowcase} onClick={() => setPaused(value => !value)}>
+        <Icon name={paused ? "play" : "pause"} />
       </button>}
-      <button type="button" aria-label={labels.previousSlide} onClick={() => move(-1)}><Icon name="chevron" /></button>
-      <span aria-label={labels.slidePosition(current + 1, slides.length)}>{current + 1} / {slides.length}</span>
-      <button type="button" aria-label={labels.nextSlide} onClick={() => move(1)}><Icon name="chevron" /></button>
-    </div>
+    </div>}
   </div>;
 }
