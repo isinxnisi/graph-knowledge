@@ -1,3 +1,5 @@
+2026年12月10日 TOPのスライドショーと「注目のテーマ」を正式公開｜正式ソース `6a0d417c`／build `raGdquMIhRwpGqE3cOYIm`。Webと知識3 Workerを切り替え、会員060のみ追加（会員61／知識14件）。会員DBバックアップはVPSの `/opt/graph-knowledge/backups/release-6a0d417c2f84-a99971659d935981/`。回帰35件、正式用コンテナのβ試験、正式HTTPSの検索とEdgeの1440px・390pxでスライド4枚と12件への開閉を確認。初回集計は日英とも12件表示。3200／HTTPS βはmain版 `QggdVe2xDF9XYFVMHrd55`。正式確認後のVPS空き3.0 GiB。[表示と集計の仕様](design/HOME_POPULAR_VIDEO_THEMES.md)。
+
 2026年12月10日 「注目のテーマ」に紹介テーマと同じ折りたたみを適用し、初期表示と読み込み枠をPC幅6件・狭幅3件に統一｜3200／HTTPS β build `OGs5t6zbTRWt0zJLTFJFO`。回帰17件と型検査込みbuild、Edgeの1440px・730px・390pxで両欄の開閉と最大12件の並びを確認。βの実データではスマホで3件→4件→3件。正式版は別途反映。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
 
 2026年12月9日 TOPの見出しを「注目のテーマ」（英語は「Themes in focus」）に変更し、読み込み中のカード枠とスライドのドット操作・フェードを3200／HTTPS βへ反映｜build `Ob6kJHLAZVs1WvIqxE0av`。回帰17件、Edgeの1440px・390pxで読み込み・再試行・4枚の直接選択と動きを減らす設定を確認。正式版への反映は別途。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
