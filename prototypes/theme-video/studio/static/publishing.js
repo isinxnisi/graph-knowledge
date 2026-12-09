@@ -377,6 +377,13 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
   section.hidden = true;
   const controls = node("fieldset", null, "youtube-thumbnail-controls");
   const toolbox = node("div", null, "youtube-thumbnail-toolbox");
+  const designTools = node("fieldset", null, "youtube-thumbnail-toolbox thumbnail-design");
+  designTools.hidden = true;
+  const note = publishInput(designTools, "生成への要望（任意）", "thumbnailDesignNote");
+  note.placeholder = "生かしたい固有名詞や絵の手がかり";
+  note.maxLength = 500;
+  const designStatus = node("span", null, "subtle");
+  designStatus.setAttribute("role", "status");
   const title = publishInput(toolbox, "画像に入れる短い言葉（任意）", "thumbnailTitle");
   title.maxLength = 40;
   const status = node("p", null, "subtle");
@@ -387,6 +394,8 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
   const actions = node("div", null, "youtube-thumbnail-actions");
   const active = () => isCurrent() && section.isConnected;
   let result = {candidates: [], selectedId: null};
+  let pollTimer;
+  let revision = 0;
   let jobs = [];
   const sending = new Set();
 
@@ -436,14 +445,15 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
       const address = safeUrl(item.url, true);
       if (!address) continue;
       const seconds = Math.floor(item.time);
-      const stamp = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      const stamp = item.layout === "design" ? "本編からデザイン" :
+        Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
       const selected = item.id === result.selectedId;
       const card = publishingButton(null, () => {
         if (!selected) return change({action: "select", candidateId: item.id}, "候補を保存中…");
       }, "youtube-thumbnail-candidate");
       card.dataset.candidateId = item.id;
       card.setAttribute("aria-pressed", String(selected));
-      const style = item.layout === "headline" ? "見出し付き" : "映像の場面";
+      const style = {headline: "見出し付き", frame: "映像の場面", design: "生成画像"}[item.layout] || "";
       card.setAttribute("aria-label", stamp + " " + style + "の候補を採用");
       const image = node("img");
       image.src = address;
@@ -459,8 +469,38 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
     if (focusId) Array.from(candidates.children).find((card) => card.dataset.candidateId === focusId)?.focus();
   }
 
+  function updateDesign() {
+    clearTimeout(pollTimer);
+    const job = result.design;
+    designTools.hidden = !job;
+    const busy = job?.status === "queued" || job?.status === "running";
+    designTools.disabled = busy;
+    designStatus.textContent = {queued: "生成待ち", running: "本編からサムネイルを生成中…",
+      ready: "生成した画像を候補に追加しました。", failed: job?.error}[job?.status] || "";
+    if (busy) pollTimer = setTimeout(refreshDesign, 3000);
+  }
+
+  async function refreshDesign() {
+    if (!active()) return;
+    const version = revision;
+    try {
+      const next = await api(path);
+      if (!active() || version !== revision) return;
+      const finished = result.design?.status !== next.design?.status && next.design?.status === "ready";
+      result = next;
+      if (finished) showCandidates();
+      updateDesign();
+    } catch (error) {
+      if (!active() || version !== revision) return;
+      designStatus.textContent = error.message;
+      pollTimer = setTimeout(refreshDesign, 5000);
+    }
+  }
+
   async function change(command, waiting) {
     if (controls.disabled) return;
+    revision++;
+    clearTimeout(pollTimer);
     controls.disabled = true;
     status.textContent = waiting;
     try {
@@ -474,11 +514,15 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
       if (active()) status.textContent = error.message;
     } finally {
       controls.disabled = false;
+      if (active()) updateDesign();
     }
   }
 
   if (preview) {
-    const generate = publishingButton("候補を作る", () => change({action: "generate", title: trim(title.value)}, "完成動画から候補を作成中…"), "primary small");
+    const design = publishingButton("本編からサムネイルを生成", () =>
+      change({action: "design", note: trim(note.value)}, "生成を依頼中…"), "primary small");
+    designTools.append(design, designStatus);
+    const generate = publishingButton("場面を切り出す", () => change({action: "generate", title: trim(title.value)}, "完成動画から候補を作成中…"));
     const capture = publishingButton("試写中の場面を追加", () => {
       const time = Math.round(preview.screen.currentTime * 1000) / 1000;
       return change({action: "capture", title: trim(title.value), time}, "試写中の場面から候補を作成中…");
@@ -492,7 +536,7 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
     preview.mediaVariant.addEventListener("change", setCapture);
     setCapture();
     toolbox.append(generate, capture);
-    controls.append(toolbox);
+    controls.append(designTools, toolbox);
   }
   controls.append(candidates, actions);
   section.append(node("h3", "YouTubeサムネイル"), controls, status);
@@ -502,6 +546,7 @@ function mountYoutubeThumbnails(panel, target, preview, channel, refreshReceipts
     if (!active()) return;
     result = value;
     showCandidates();
+    updateDesign();
     section.hidden = false;
   }).catch((error) => {
     if (!active() || (error.status === 404 && error.message === "見つかりません。")) return;
@@ -619,7 +664,7 @@ async function showYoutubeEdition(target) {
   };
   const previousPlayer = panel.querySelector("video");
   if (previousPlayer) clearPlayer(previousPlayer);
-  panel.replaceChildren(node("h2", languageName[target.lang] + "版のYouTube投稿"),
+  panel.replaceChildren(node("h2", languageName[target.lang] + "版のYouTube投稿（試行 " + runNumber(target.runId) + "）"),
     node("p", "試行 " + runNumber(target.runId) + " ・ " + run?.plan?.titles?.[target.lang], "form-target"),
     publishingButton("閉じる", closeYoutubeEdition, "quiet small"), publishingButton("送信履歴を更新", refreshReceipts, "quiet small"), receipts, editor);
   if (!channel) {

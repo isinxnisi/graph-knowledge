@@ -474,6 +474,7 @@ def main():
         server.placements = ThemePlacement(server.ledger)
         server.publication_captions = PublicationCaptions(server.ledger)
         server.publication_thumbnails = PublicationThumbnails(server.ledger)
+        threading.Thread(target=server.publication_thumbnails.run_worker, daemon=True).start()
         threading.Thread(target=server.publication_captions.run_worker, daemon=True).start()
         server.preview_slot = threading.Lock()
         threading.Thread(target=server.youtube.run_worker, daemon=True).start()

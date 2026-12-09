@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from functools import lru_cache
+import logging
 import math
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ from author_files import plain_path, read_text
 from case_activity import record
 from case_library import require_active
 from direct_production import movie_duration
+from thumbnail_design import design
 
 
 FOLDER = "youtube-thumbnails"
@@ -221,11 +223,73 @@ class PublicationThumbnails:
     def __init__(self, ledger):
         self.ledger = ledger
         self.generation = threading.Lock()
+        self.wake = threading.Event()
+        with ledger.db() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS thumbnail_designs (
+                case_id TEXT, run_id TEXT, lang TEXT, note TEXT, signature TEXT, status TEXT, error TEXT,
+                PRIMARY KEY(case_id,run_id,lang))""")
+            db.execute("""UPDATE thumbnail_designs SET status='failed',error='制作室の再起動で生成が中断しました。再生成できます。'
+                          WHERE status='running'""")
 
     def _listing(self, case, run, language, state, duration):
         base = f"/api/cases/{case}/runs/{run}/{language}/youtube/thumbnail-candidates"
-        return {"candidates": [dict(item, url=f"{base}/{item['id']}.jpg") for item in state["candidates"]],
-                "selectedId": state["selectedId"], "duration": duration}
+        result = {"candidates": [dict(item, url=f"{base}/{item['id']}.jpg") for item in state["candidates"]],
+                  "selectedId": state["selectedId"], "duration": duration}
+        with self.ledger.db() as db:
+            job = db.execute("SELECT status,error FROM thumbnail_designs WHERE case_id=? AND run_id=? AND lang=?",
+                             (case, run, language)).fetchone()
+        result["design"] = dict(job) if job else {"status": "idle", "error": None}
+        return result
+
+    def _retain(self, db, folder, case, language, created):
+        state = _state(self.ledger, folder)
+        items = {item["id"]: item for item, _ in created}
+        for item in state["candidates"]:
+            items.setdefault(item["id"], item)
+        selected = state["selectedId"]
+        state["candidates"] = [item for item in items.values() if item["id"] != selected][:LIMIT - bool(selected)]
+        if selected:
+            state["candidates"].insert(0, items[selected])
+        _save(self.ledger, folder, state, created)
+        record(db, case, "thumbnail_saved", language)
+        return state
+
+    def work_once(self):
+        with self.ledger.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            job = db.execute("SELECT * FROM thumbnail_designs WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
+            if not job:
+                return False
+            key = (job["case_id"], job["run_id"], job["lang"])
+            db.execute("UPDATE thumbnail_designs SET status='running' WHERE case_id=? AND run_id=? AND lang=?", key)
+        try:
+            movie = _source(self.ledger, *key)
+            signature = tuple(json.loads(job["signature"]))
+            if _signature(movie) != signature:
+                raise ValueError("元の映像が更新されました。対象版を開き直してください。")
+            data, (width, height) = design(self.ledger, *key, movie, _duration(movie, signature), job["note"], _frame)
+            item = {"id": hashlib.sha256(data).hexdigest()[:32], "width": width, "height": height, "layout": "design"}
+            with self.ledger.library_file_lock, self.ledger.db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                require_active(db, key[0])
+                if _signature(_source(self.ledger, *key)) != signature:
+                    raise ValueError("元の映像が更新されました。対象版を開き直してください。")
+                self._retain(db, movie.parent / FOLDER, key[0], key[2], [(item, data)])
+                db.execute("UPDATE thumbnail_designs SET status='ready' WHERE case_id=? AND run_id=? AND lang=?", key)
+        except Exception as exc:
+            # A failed author session must leave the worker available for the next edition.
+            logging.getLogger(__name__).exception("Thumbnail generation failed for %s/%s/%s", *key)
+            message = str(exc)[:450] if isinstance(exc, (ValueError, RuntimeError)) else "生成に失敗しました。完成映像と制作環境を確認してください。"
+            with self.ledger.db() as db:
+                db.execute("UPDATE thumbnail_designs SET status='failed',error=? WHERE case_id=? AND run_id=? AND lang=?",
+                           (message, *key))
+        return True
+
+    def run_worker(self):
+        while True:
+            if not self.work_once():
+                self.wake.wait(3)
+                self.wake.clear()
 
     def list(self, case, run, language):
         movie = _source(self.ledger, case, run, language)
@@ -238,7 +302,7 @@ class PublicationThumbnails:
 
     def change(self, case, run, language, command):
         action = command.get("action")
-        if action not in ("generate", "capture", "select"):
+        if action not in ("generate", "capture", "select", "design"):
             raise ValueError("サムネイル候補の操作を確認してください。")
         with self.ledger.db() as db:
             require_active(db, case)
@@ -246,6 +310,19 @@ class PublicationThumbnails:
         signature = _signature(movie)
         duration = _duration(movie, signature)
         folder = movie.parent / FOLDER
+        if action == "design":
+            note = command.get("note", "")
+            if not isinstance(note, str) or len(note) > 500:
+                raise ValueError("生成への要望は500文字以内で入力してください。")
+            with self.ledger.db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                require_active(db, case)
+                db.execute("""INSERT INTO thumbnail_designs VALUES (?,?,?,?,?,'queued',NULL)
+                              ON CONFLICT(case_id,run_id,lang) DO UPDATE SET note=excluded.note,
+                              signature=excluded.signature,status='queued',error=NULL WHERE status IN ('ready','failed')""",
+                           (case, run, language, note.strip(), json.dumps(signature)))
+            self.wake.set()
+            return self.list(case, run, language)
         if action == "select":
             with self.ledger.library_file_lock, self.ledger.db() as db:
                 require_active(db, case)
@@ -281,16 +358,7 @@ class PublicationThumbnails:
                 require_active(db, case)
                 if _signature(_source(self.ledger, case, run, language)) != signature:
                     raise ValueError("映像が更新されました。試写を開き直してください。")
-                state = _state(self.ledger, folder)
-                items = {item["id"]: item for item, _ in created}
-                for item in state["candidates"]:
-                    items.setdefault(item["id"], item)
-                selected = state["selectedId"]
-                state["candidates"] = [item for item in items.values() if item["id"] != selected][:LIMIT - bool(selected)]
-                if selected:
-                    state["candidates"].insert(0, items[selected])
-                _save(self.ledger, folder, state, created)
-                record(db, case, "thumbnail_saved", language)
+                state = self._retain(db, folder, case, language, created)
             return self._listing(case, run, language, state, duration)
         finally:
             self.generation.release()

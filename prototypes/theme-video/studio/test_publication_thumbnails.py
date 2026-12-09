@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
+from case_library import blockers
 from ledger import Ledger
 from publication_thumbnails import FOLDER, LIMIT, PublicationThumbnails, candidate_path
 from server import Handler
@@ -63,7 +64,8 @@ class ThumbnailCandidatesTest(unittest.TestCase):
         with patch("publication_thumbnails._duration", return_value=40), \
                 patch("publication_thumbnails._frame", side_effect=lambda _movie, at: frame(at)) as decode:
             status, _, raw = self.fetch("GET", self.url)
-            self.assertEqual((status, json.loads(raw)), (200, {"candidates": [], "selectedId": None, "duration": 40}))
+            self.assertEqual((status, json.loads(raw)), (200, {"candidates": [], "selectedId": None, "duration": 40,
+                                                             "design": {"status": "idle", "error": None}}))
             self.assertFalse((self.media_folder / "ja" / FOLDER).exists())
             decode.assert_not_called()
             status, _, raw = self.fetch("POST", self.url, {"action": "generate"})
@@ -107,6 +109,91 @@ class ThumbnailCandidatesTest(unittest.TestCase):
                 db.execute("UPDATE cases SET trashed_at='now' WHERE id=?", (self.case,))
             self.assertEqual(self.fetch("POST", english, {"action": "capture", "time": 4})[0], 400)
             self.assertEqual(self.fetch("GET", initial["url"])[0], 200)
+
+    def test_design_uses_target_edition_and_preserves_selection(self):
+        english = self.url.replace("/ja/", "/en/")
+        (self.media_folder / "ja/subtitles.srt").write_text("別の言語", encoding="utf-8")
+        (self.media_folder / "en/subtitles.srt").write_text("Words from the chosen film.", encoding="utf-8")
+        note = "Let the tracks lead to the door."
+
+        def author(work, brief, model, effort, progress):
+            edition = json.loads((work / "edition.json").read_text(encoding="utf-8"))
+            self.assertEqual((edition["script"], edition["language"], edition["editorNote"]),
+                             ("Words from the chosen film.", "en", note))
+            self.assertEqual(len(list((work / "frames").glob("*.jpg"))), 8)
+            Image.new("RGB", tuple(edition["size"]), "ivory").save(work / "thumbnail.png")
+
+        with patch("publication_thumbnails._duration", return_value=40), \
+                patch("publication_thumbnails._frame", side_effect=lambda movie, at: frame(at)), \
+                patch("thumbnail_design.run_author", side_effect=author) as writer:
+            item = json.loads(self.fetch("POST", english, {"action": "capture", "time": 1})[2])["candidates"][0]
+            self.fetch("POST", english, {"action": "select", "candidateId": item["id"]})
+            self.assertEqual(self.fetch("POST", english, {"action": "design", "note": "x"*501})[0], 400)
+            for instruction in (note, "duplicate"):
+                response = self.fetch("POST", english, {"action": "design", "note": instruction})
+                self.assertEqual(json.loads(response[2])["design"]["status"], "queued")
+            self.server.publication_thumbnails.work_once()
+            writer.assert_called_once()
+            self.assertFalse(self.server.publication_thumbnails.work_once())
+            result = json.loads(self.fetch("GET", english)[2])
+            self.assertEqual((result["design"]["status"], result["selectedId"]), ("ready", item["id"]))
+            art = next(c for c in result["candidates"] if c["layout"] == "design")
+            self.assertEqual(Image.open(io.BytesIO(self.fetch("GET", art["url"])[2])).size, (1280, 720))
+            self.assertFalse(json.loads(self.fetch("GET", self.url)[2])["candidates"])
+            self.server.publication_thumbnails = PublicationThumbnails(self.ledger)
+            self.assertEqual(json.loads(self.fetch("POST", english, {"action": "select", "candidateId": art["id"]})[2])
+                             ["selectedId"], art["id"])
+
+    def test_design_failure_and_changed_source_can_retry(self):
+        with patch("publication_thumbnails._duration", return_value=40), \
+                patch("publication_thumbnails.design", side_effect=ValueError("画像を確認してください。")) as design:
+            self.fetch("POST", self.url, {"action": "design"})
+            (self.media_folder / "ja/video.mp4").write_bytes(b"replacement")
+            self.server.publication_thumbnails.work_once()
+            design.assert_not_called()
+            self.assertEqual(json.loads(self.fetch("GET", self.url)[2])["design"]["status"], "failed")
+            self.fetch("POST", self.url, {"action": "design"})
+            self.server.publication_thumbnails.work_once()
+            design.assert_called_once()
+            result = json.loads(self.fetch("GET", self.url)[2])
+            self.assertEqual(result["design"]["error"], "画像を確認してください。")
+            self.assertEqual(result["candidates"], [])
+
+    def test_older_portrait_without_subtitles_uses_its_own_narration(self):
+        plan = {"titles": {"ja": "同じ題名"}, "scenes": [{"ja": {"narration": "選んだ版の結末"}}]}
+        with self.ledger.db() as db:
+            db.execute("UPDATE runs SET plan=? WHERE id=?", (json.dumps(plan), self.run))
+            db.execute("""INSERT INTO runs(id,case_id,model,langs,reason,status,progress,created,plan,editions)
+                          SELECT ?,case_id,model,langs,reason,status,progress,'tomorrow',?,editions FROM runs WHERE id=?""",
+                       ("c"*32, json.dumps({"titles": plan["titles"], "scenes": []}), self.run))
+
+        def portrait(work, *_):
+            edition = json.loads((work / "edition.json").read_text(encoding="utf-8"))
+            self.assertEqual((edition["script"], edition["size"]), ("選んだ版の結末", [720, 1280]))
+            Image.new("RGB", (720, 1280), "ivory").save(work / "thumbnail.png")
+
+        with patch("publication_thumbnails._duration", return_value=40), \
+                patch("publication_thumbnails._frame", side_effect=lambda movie, at: frame(at, portrait=True)), \
+                patch("thumbnail_design.run_author", side_effect=portrait):
+            self.fetch("POST", self.url, {"action": "design"})
+            self.server.publication_thumbnails.work_once()
+            result = json.loads(self.fetch("GET", self.url)[2])
+            self.assertEqual(result["design"]["status"], "ready")
+            self.assertEqual((result["candidates"][0]["width"], result["candidates"][0]["height"]), (720, 1280))
+
+    def test_interrupted_author_releases_case_and_can_be_requested_again(self):
+        with patch("publication_thumbnails._duration", return_value=40):
+            self.fetch("POST", self.url, {"action": "design"})
+            with self.ledger.db() as db:
+                self.assertTrue(any("サムネイル" in reason for reason in blockers(db, self.case, permanent=False)))
+                db.execute("UPDATE thumbnail_designs SET status='running' WHERE case_id=?", (self.case,))
+            self.server.publication_thumbnails = PublicationThumbnails(self.ledger)
+            result = json.loads(self.fetch("GET", self.url)[2])
+            self.assertEqual(result["design"]["status"], "failed")
+            with self.ledger.db() as db:
+                self.assertFalse(blockers(db, self.case, permanent=False))
+            result = json.loads(self.fetch("POST", self.url, {"action": "design"})[2])
+            self.assertEqual(result["design"]["status"], "queued")
 
 
 if __name__ == "__main__":

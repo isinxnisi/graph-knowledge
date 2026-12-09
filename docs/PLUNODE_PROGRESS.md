@@ -1,3 +1,5 @@
+2026年12月10日 映像制作室の「YouTubeサムネイル」に本編から一枚をデザインする機能を追加。選んだ試行・言語の映像と字幕を使い、初見で伝わる切り口を選んでからPlunodeの絵とコピーを作る。南極条約の日本語第7版で実生成し、Edgeの1440px・390pxで再訪・採用・保存、関連テスト49件を確認。[制作室の操作手順](../prototypes/theme-video/studio/README.md#youtubeサムネイル)。
+
 2026年12月10日 TOPのスライドショーと「注目のテーマ」を正式公開｜正式ソース `6a0d417c`／build `raGdquMIhRwpGqE3cOYIm`。Webと知識3 Workerを切り替え、会員060のみ追加（会員61／知識14件）。会員DBバックアップはVPSの `/opt/graph-knowledge/backups/release-6a0d417c2f84-a99971659d935981/`。回帰35件、正式用コンテナのβ試験、正式HTTPSの検索とEdgeの1440px・390pxでスライド4枚と12件への開閉を確認。初回集計は日英とも12件表示。3200／HTTPS βはmain版 `QggdVe2xDF9XYFVMHrd55`。正式確認後のVPS空き3.0 GiB。[表示と集計の仕様](design/HOME_POPULAR_VIDEO_THEMES.md)。
 
 2026年12月10日 「注目のテーマ」に紹介テーマと同じ折りたたみを適用し、初期表示と読み込み枠をPC幅6件・狭幅3件に統一｜3200／HTTPS β build `OGs5t6zbTRWt0zJLTFJFO`。回帰17件と型検査込みbuild、Edgeの1440px・730px・390pxで両欄の開閉と最大12件の並びを確認。βの実データではスマホで3件→4件→3件。正式版は別途反映。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
