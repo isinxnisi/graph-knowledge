@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), service: vi.fn(), themes: vi.fn(), dates: vi.fn() }));
 vi.mock("../lib/server/knowledge-read-runtime", () => ({ knowledgeReadGuard: mocks.guard }));
 vi.mock("../lib/server/knowledge-publication-preview", () => ({ knowledgePublicationPreview: mocks.service }));
-vi.mock("../app/api/knowledge/public/theme-publication-dates", () => ({ themeFirstPublicationDates: mocks.dates }));
+vi.mock("../lib/server/theme-publication-dates", () => ({ themeFirstPublicationDates: mocks.dates }));
 
 import { GET } from "../app/api/knowledge/public/route";
 

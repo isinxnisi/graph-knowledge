@@ -116,3 +116,38 @@
   .home > [data-discovery-reveal] { animation: none; }
   .home .featured, .home .fieldGrid a, .themeFeature { transition: none; }
 }
+
+.showcase { min-width: 0; }
+.showcaseSlides { display: grid; }
+.showcaseSlide { grid-area: 1 / 1; display: grid; min-width: 0; }
+.showcaseSlide[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.home .showcaseTheme {
+  display: grid; grid-template-columns: minmax(96px, .65fr) minmax(0, 1fr); gap: 18px; align-items: center;
+  padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 8px; min-width: 0;
+  background: linear-gradient(125deg, var(--color-accent-soft), var(--color-canvas));
+  color: var(--color-text); text-decoration: none;
+}
+.home .showcaseTheme:hover, .home .showcaseTheme:focus-visible { border-color: var(--color-accent); }
+.showcaseCopy { min-width: 0; }
+.home .showcaseCopy .eyebrow { margin-bottom: 5px; }
+.home .showcaseCopy h3 {
+  overflow-wrap: anywhere; margin: 0 0 6px; font: 400 21px/1.45 var(--font-editorial);
+}
+.showcaseCopy .featureDescription {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.showcaseAction { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--color-accent); font-size: 12px; }
+.showcaseAction svg { width: 14px; height: 14px; }
+.showcaseControls { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 4px; }
+.home .showcaseControls button {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px;
+  padding: 3px 6px; color: var(--color-accent); font-size: 11px; background: var(--color-panel);
+}
+.showcaseControls button[aria-label] svg { width: 14px; height: 14px; transform: rotate(90deg); }
+.showcaseControls button:last-child svg { transform: rotate(-90deg); }
+.showcaseControls > span { color: var(--color-muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+@container (max-width: 520px) {
+  .home .showcaseTheme { gap: 10px; padding: 12px; }
+  .home .showcaseCopy h3 { font-size: 17px; }
+  .home .showcaseControls button { min-width: 40px; min-height: 40px; }
+}

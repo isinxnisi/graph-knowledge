@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {mediaSlot,slidesAt,type MediaSlot} from "../lib/domain/theme-media";
-import {playableVideo,videoAvailability} from "../lib/server/theme-media-youtube";
+import {playableVideo,publicVideoViewCounts,videoAvailability,videoMetadata} from "../lib/server/theme-media-youtube";
 import {projectSlides,removalOnly,scopedActor,themeMediaImages,validatePlacement} from "../lib/server/theme-media";
 import type {KnowledgeThemeRead} from "../lib/domain/knowledge-theme-reader";
 vi.mock("server-only",()=>({}));
@@ -96,4 +96,28 @@ describe("public media",()=>{
    expect(slidesAt([short,unavailable,...rows],top,"en").first).toBe(2);
    expect(slidesAt([short,unavailable,...rows],top,"ja").first).toBe(1);
  });
+});
+
+it("checks the requested video IDs in groups of 50 and reads counts for the public matching edition", async () => {
+  vi.stubEnv("PLUNODE_YOUTUBE_API_KEY", "fixture-key");
+  vi.stubEnv("PLUNODE_YOUTUBE_CHANNEL_JA", "japan");
+  vi.stubEnv("PLUNODE_YOUTUBE_CHANNEL_EN", "english");
+  const videos = Array.from({ length: 51 }, (_, index) => ({
+    videoId: "v" + String(index).padStart(10, "0"), language: "ja" as const,
+  }));
+  const fetcher = vi.fn<typeof fetch>(async input => {
+    const url = new URL(String(input));
+    const ids = url.searchParams.get("id")!.split(",");
+    expect(url.searchParams.get("part")).toContain("statistics");
+    expect(url.searchParams.get("fields")).toContain("statistics(viewCount)");
+    return Response.json({ items: ids.map(id => ({
+      ...movie, id, status: { ...movie.status, privacyStatus: id === videos[1].videoId ? "unlisted" : "public" },
+      statistics: { viewCount: id === videos[0].videoId ? "0" : "123" },
+    })) });
+  });
+  const result = await publicVideoViewCounts(videos, videoMetadata(fetcher, Date.now, true));
+  expect(fetcher.mock.calls.map(([input]) => new URL(String(input)).searchParams.get("id")!.split(",").length)).toEqual([50, 1]);
+  expect(result.get("ja:" + videos[0].videoId)).toBe("0");
+  expect(result.has("ja:" + videos[1].videoId)).toBe(false);
+  expect(result.size).toBe(50);
 });

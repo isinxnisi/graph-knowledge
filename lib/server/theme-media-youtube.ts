@@ -1,7 +1,7 @@
 import type {MediaLanguage,MediaSlot,VideoEdition} from "../domain/theme-media";
 
 type Movie = {id:string;snippet:{channelId:string;title:string;defaultAudioLanguage?:string;defaultLanguage?:string;thumbnails?:{high?:{url:string};medium?:{url:string}}};
-  status:{privacyStatus:string;embeddable:boolean;uploadStatus:string};contentDetails:{duration:string}};
+  status:{privacyStatus:string;embeddable:boolean;uploadStatus:string};contentDetails:{duration:string}; statistics?:{viewCount?:string}};
 export class MediaProblem extends Error {
   constructor(public status:number,public code:string,message:string){super(message);}
 }
@@ -20,7 +20,7 @@ export function playableVideo(row:Movie|undefined,language:MediaLanguage,channel
   return duration>0 ? {videoId:row.id,title:row.snippet.title,duration,privacy,...(approvedThumbnail?{thumbnail}: {})} : null;
 }
 // The site refreshes availability without the studio PC. No viewer cookies or OAuth credentials are used.
-export function videoMetadata(fetcher:typeof fetch=fetch,now:()=>number=Date.now){
+export function videoMetadata(fetcher:typeof fetch=fetch,now:()=>number=Date.now, includeStatistics=false){
   const cache=new Map<string,{expires:number;movie:Movie|null}>();
   const pending=new Map<string,Promise<void>>();
   return async(videos:string[],fresh=false)=>{
@@ -36,8 +36,9 @@ export function videoMetadata(fetcher:typeof fetch=fetch,now:()=>number=Date.now
       if(!request){
         request=(async()=>{
           const url=new URL("https://www.googleapis.com/youtube/v3/videos");
-          url.searchParams.set("part","snippet,status,contentDetails");
-          url.searchParams.set("fields","items(id,snippet(channelId,title,defaultLanguage,defaultAudioLanguage,thumbnails(high/url,medium/url)),status(privacyStatus,embeddable,uploadStatus),contentDetails(duration))");
+          url.searchParams.set("part", "snippet,status,contentDetails" + (includeStatistics ? ",statistics" : ""));
+          const fields = "id,snippet(channelId,title,defaultLanguage,defaultAudioLanguage,thumbnails(high/url,medium/url)),status(privacyStatus,embeddable,uploadStatus),contentDetails(duration)";
+          url.searchParams.set("fields", `items(${fields}${includeStatistics ? ",statistics(viewCount)" : ""})`);
           url.searchParams.set("id",keyForBatch);
           try {
             const response=await fetcher(url,{headers:{"X-Goog-Api-Key":key},signal:AbortSignal.timeout(6000),cache:"no-store"});
@@ -89,4 +90,25 @@ export async function publicVideoStates(videos:{videoId:string;channelId:string;
         "unknown";
     return {...video,state};
   });
+}
+
+const viewCountMetadata = videoMetadata(fetch, Date.now, true);
+export async function publicVideoViewCounts(
+  videos: { language: MediaLanguage; videoId: string }[], read = viewCountMetadata,
+) {
+  const channels = { ja: process.env.PLUNODE_YOUTUBE_CHANNEL_JA, en: process.env.PLUNODE_YOUTUBE_CHANNEL_EN };
+  if ((!channels.ja && !channels.en) || (channels.ja && channels.ja === channels.en)) {
+    throw new MediaProblem(503, "VIDEO_VERIFICATION_UNAVAILABLE", "サイトのYouTube照合設定を確認してください。");
+  }
+  const movies = await read(videos.filter(video => channels[video.language]).map(video => video.videoId), true);
+  const counts = new Map<string, string>();
+  for (const { language, videoId } of videos) {
+    const movie = movies.get(videoId);
+    const viewCount = movie?.statistics?.viewCount;
+    if (movie?.status.privacyStatus === "public" && playableVideo(movie, language, channels[language])
+      && typeof viewCount === "string" && /^\d+$/.test(viewCount) && BigInt(viewCount) <= 9_223_372_036_854_775_807n) {
+      counts.set(language + ":" + videoId, viewCount);
+    }
+  }
+  return counts;
 }

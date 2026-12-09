@@ -1,4 +1,7 @@
 const ja = {
+  showcase: "テーマと関係図のスライドショー", openTheme: "テーマを読む", popularThemes: "YouTubeでよく見られているテーマ",
+  previousSlide: "前のスライド", nextSlide: "次のスライド", pauseShowcase: "一時停止", resumeShowcase: "自動送りを再開",
+  slidePosition: (current: number, total: number) => `${total}枚中${current}枚目`,
   home: "Home", eyebrow: "DISCOVER · PLUNODE", title: "ひとつの興味から、つながりの先へ。",
   introduction: "好きな作品から作者へ、研究者から研究機関へ。Plunodeは人物・作品・組織・出来事のつながりを、根拠の資料とともに辿る知識の地図です。",
   introductionCompact: "好きな作品から作者へ。根拠の資料とともに、人や作品のつながりを辿る知識の地図です。",
@@ -17,6 +20,9 @@ const ja = {
   knowledge: (entities: string, claims: string) => `${entities}の対象 · ${claims}の関係の記録`,
 };
 const en: typeof ja = {
+  showcase: "Themes and graph slideshow", openTheme: "Read the theme", popularThemes: "Themes with popular YouTube videos",
+  previousSlide: "Previous slide", nextSlide: "Next slide", pauseShowcase: "Pause", resumeShowcase: "Resume rotation",
+  slidePosition: (current, total) => `Slide ${current} of ${total}`,
   home: "Home", eyebrow: "DISCOVER · PLUNODE", title: "One curiosity. Many connections.",
   introduction: "From a favourite work to its creators. Plunode is an interactive knowledge graph connecting people, works, organizations and events, with records and sources to explore.",
   introductionCompact: "Explore the people and stories behind your interests, with sources for every connection.",

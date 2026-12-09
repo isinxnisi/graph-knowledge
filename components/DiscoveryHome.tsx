@@ -9,6 +9,7 @@ import { trackPublicEvent } from "../lib/client/public-events";
 import { discoveryHomeLabels } from "../lib/i18n/discovery-home";
 import { searchLabels } from "../lib/i18n/entity-search";
 import Icon from "./Icon";
+import DiscoveryHomeShowcase from "./DiscoveryHomeShowcase";
 import {HomeThemes, useHomeThemes, type OpenTheme} from "./ThemeDiscovery";
 import type { KnowledgeThemeHome } from "../lib/domain/knowledge-theme-reader";
 import { discoverySearchLabels } from "../lib/i18n/discovery-search";
@@ -53,11 +54,12 @@ export default function DiscoveryHome({ data, onSearch, onDiscover, onTheme, onT
       <div className={styles.introMeta}><span>{text.access}</span>{data.counts && <span>{text.knowledge(data.counts.entities.toLocaleString(locale), data.counts.claims.toLocaleString(locale))}</span>}</div>
       <button className={styles.searchLaunch} onClick={onDiscover} aria-haspopup="dialog" data-testid="discovery-search-entry" data-discovery-launch="home"><Icon name="search" /><span>{discoverySearchLabels(locale).homeEntry}</span><Icon name="arrow" /></button>
     </header>
-    {featured && <a className={styles.featured} href={href(featured.entity.id)} onClick={explore} data-testid="discovery-featured">
+    <DiscoveryHomeShowcase pluto={themes.data?.plutoTheme} popular={themes.data?.popular?.[locale === "en" ? "en" : "ja"]} onTheme={onTheme}
+      example={featured && <a className={styles.featured} href={href(featured.entity.id)} onClick={explore} data-testid="discovery-featured">
       <p className={styles.eyebrow}>{text.featured}</p><h3>{featured.entity.name === "PLUTO" ? <><span className={styles.fullCopy}>{text.featureTitle}</span><span className={styles.compactCopy}>{text.featureTitleCompact}</span></> : entityDisplayName(featured.entity,locale)}</h3>
       {featured.entity.name === "PLUTO" && <p className={styles.featureDescription}><span className={styles.fullCopy}>{text.featureDescription}</span><span className={styles.compactCopy}>{text.featureDescriptionCompact}</span></p>}
       <FeatureMap feature={featured} locale={locale} /><span className={styles.start}><Icon name="graph" />{text.explore(entityDisplayName(featured.entity,locale))}<Icon name="arrow" /></span>
-    </a>}
+    </a>} />
     </div>
     {data.unavailable && <p role="status">{text.unavailable}</p>}
     {onTheme && onThemeSearch && <HomeThemes state={themes} onOpen={onTheme} onBrowse={onThemeSearch} part="featured" />}

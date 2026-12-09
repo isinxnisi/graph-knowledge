@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import configured from "../../data/theme-discovery.json";
 import { memberConfig } from "./member/config";
 import { memberRuntime } from "./member/runtime";
+import { readHomePopularThemes } from "./home-popular-themes";
 import { readFeaturedThemes } from "./member/featured-themes";
 import type { KnowledgeThemeHome, KnowledgeThemePage } from "../domain/knowledge-theme-reader";
 import { knowledgePublicationPreview } from "./knowledge-publication-preview";
@@ -21,13 +22,24 @@ async function featuredIds(): Promise<string[]> {
   }
 }
 
+async function popularThemes(catalogue: ReadonlyMap<string, KnowledgeThemePage["themes"][number]>) {
+  try {
+    if (memberConfig()) return await readHomePopularThemes(memberRuntime().pool, catalogue);
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code !== "42P01") console.error("TOP video rankings unavailable");
+  }
+}
+
 type ThemeReader = { themes: (raw?:unknown,withAliases?:boolean) => Promise<KnowledgeThemePage> };
 /** The HTML and the refresh endpoint use the same authorised catalogue. No process cache. */
 export async function knowledgeThemeHome(service?: ThemeReader): Promise<KnowledgeThemeHome> {
   const reader = service ?? await knowledgePublicationPreview();
   const [page, ids] = await Promise.all([reader.themes({},true), featuredIds()]);
   const byId = new Map(page.themes.map(theme => [theme.id, theme]));
+  const popular = await popularThemes(byId);
+  const plutoTheme = configured.plutoThemeIds.map(id => byId.get(id)).find(Boolean);
   return {
+    popular, plutoTheme,
     relatedCatalogue: page.themes.map(({id,revision,title,entityIds,recordIds,focusAliases,initialView,hasTimeline,hasRelations,translations})=>({id,revision,title,description:"",entityIds,recordIds,focusAliases,initialView,hasTimeline,hasRelations,translations:translations?.filter(v=>(v.displayTarget??v.target).field==="title")})),
     featured: ids.flatMap(id => byId.has(id) ? [byId.get(id)!] : []),
     recent: page.themes.slice(0, 12), total: page.themes.length,

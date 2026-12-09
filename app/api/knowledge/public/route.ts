@@ -8,7 +8,7 @@ import { knowledgeDiscoveryScope } from "../../../../lib/server/knowledge-discov
 import { withPublishedThemeMedia } from "../../../../lib/server/published-theme-media";
 
 import { publicationCursorGeneration } from "../../../../lib/server/knowledge-publication";
-import { themeFirstPublicationDates } from "./theme-publication-dates";
+import { themeFirstPublicationDates } from "../../../../lib/server/theme-publication-dates";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };

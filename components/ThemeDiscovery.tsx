@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { readKnowledge } from "../lib/client/use-knowledge-workspace";
 import { knowledgeThemeTypeLabel, type KnowledgeThemeSummary, type KnowledgeThemePage, type KnowledgeThemeHome } from "../lib/domain/knowledge-theme-reader";
+import { discoveryHomeLabels } from "../lib/i18n/discovery-home";
 import { useUiLocale } from "../lib/client/ui-locale";
 import Icon from "./Icon";
 import {classificationIds, classificationSearchKey, type ClassificationTerm, type ThemeClassification} from "../lib/domain/theme-classification";
@@ -22,18 +23,18 @@ export function restoreThemeClassifications(value: Partial<ThemeClassification>)
   };
 }
 export type OpenTheme = (ref: { id: string; revision?: number; focusEntityId?: string }) => void;
-type ThumbnailAppearance = "featured" | "recent" | "search";
+type ThumbnailAppearance = "featured" | "recent" | "search" | "showcase";
 
 function ThemeThumbnail({ image, icon, appearance }: {
   image?: ThemeReadingImage; icon: "event" | "book" | "graph"; appearance: ThumbnailAppearance;
 }) {
   const [failed, setFailed] = useState<string>();
-  const width = appearance === "featured" ? 96 : appearance === "search" ? 66 : 54;
+  const width = appearance === "showcase" ? 224 : appearance === "featured" ? 96 : appearance === "search" ? 66 : 54;
   const src = image && /^\/api\/knowledge\/product-images\/[a-f0-9]{64}$/.test(image.src)
     ? image.src + "?size=small" : image?.src;
   return <span className={css.themeImageFrame} data-cover={Boolean(src && failed !== src)}>
     {image && src && failed !== src ? <Image unoptimized loading="lazy" className={css.themeImage}
-      src={src} width={width} height={width * 2 / 3} alt={appearance === "featured" ? image.alt : ""}
+      src={src} width={width} height={width * 2 / 3} alt={appearance === "featured" || appearance === "showcase" ? image.alt : ""}
       style={{ objectPosition: image.focus }} onError={() => setFailed(src)}/>
       : <Icon name={icon}/>}
   </span>;
@@ -58,6 +59,14 @@ export function ThemeLink({ theme, onOpen, appearance = "row", showDescription =
   if (appearance === "recent") return <a className={`${css.recentLink} ${home.recentThemeLink}`} href={href} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener" : undefined} onClick={choose}>
     <ThemeThumbnail image={presentation.image} icon={icon} appearance="recent"/><span className={home.recentThemeText}><span className={home.recentThemeTitle}>{title}</span><small>{type}</small></span>
   </a>;
+  if (appearance === "showcase") return <a className={home.showcaseTheme} href={href} onClick={choose}>
+    <ThemeThumbnail image={presentation.image} icon={icon} appearance="showcase"/>
+    <div className={home.showcaseCopy}>
+      <p className={home.eyebrow}>{type}</p><h3>{title}</h3>
+      {description && <p className={home.featureDescription}>{presentation.intro?.hook || description}</p>}
+      <span className={home.showcaseAction}>{discoveryHomeLabels(locale).openTheme}<Icon name="arrow" /></span>
+    </div>
+  </a>;
   if (appearance === "featured") return <a className={`${home.themeFeature} ${css.featureLink}`} href={href} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener" : undefined} onClick={choose}>
     <ThemeThumbnail image={presentation.image} icon={icon} appearance="featured"/>
     <span className={css.featureCopy}><small>{type}</small><strong>{title}</strong>
@@ -72,17 +81,17 @@ export function ThemeLink({ theme, onOpen, appearance = "row", showDescription =
     </span><Icon name="chevron"/>
   </a>;
 }
-export function FeaturedThemeRail({ themes, onOpen, openInNewTab = false }: {
-  themes: KnowledgeThemeSummary[]; onOpen: OpenTheme; openInNewTab?: boolean;
+export function FeaturedThemeRail({ themes, onOpen, openInNewTab = false, showAll = false, labelId }: {
+  themes: KnowledgeThemeSummary[]; onOpen: OpenTheme; openInNewTab?: boolean; showAll?: boolean; labelId?: string;
 }) {
   const { locale } = useUiLocale(), en = locale === "en";
   const [expanded,setExpanded] = useState(false);
   const listId = useId();
-  return <div className={css.featuredWrap} data-expanded={expanded || undefined} data-desktop-overflow={themes.length > 6 || undefined}>
-    <div id={listId} className={`${css.featured} ${css.home}`} role="list" aria-label={en ? "Featured themes" : "紹介テーマ"}>
+  return <div className={css.featuredWrap} data-expanded={showAll || expanded || undefined} data-desktop-overflow={themes.length > 6 || undefined}>
+    <div id={listId} className={`${css.featured} ${css.home}`} role="list" aria-labelledby={labelId} aria-label={labelId ? undefined : en ? "Featured themes" : "紹介テーマ"}>
       {themes.map(theme => <div key={theme.id} role="listitem"><ThemeLink theme={theme} onOpen={onOpen} appearance="featured" showDescription openInNewTab={openInNewTab}/></div>)}
     </div>
-    {themes.length>3&&<button className={css.featuredMore} aria-controls={listId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?(en?"Show less":"閉じる"):(en?"Show more":"もっと見る")}<Icon name="chevron"/></button>}
+    {!showAll&&themes.length>3&&<button className={css.featuredMore} aria-controls={listId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?(en?"Show less":"閉じる"):(en?"Show more":"もっと見る")}<Icon name="chevron"/></button>}
   </div>;
 }
 export function useHomeThemes(initialData?: KnowledgeThemeHome | null, enabled = true) {
@@ -116,7 +125,12 @@ export function HomeThemes({ state, onOpen, onBrowse, part = "both" }: {
     return <div className={css.home}><section className={home.fields} aria-labelledby="home-theme-featured"><div className={css.heading}><h3 id="home-theme-featured">{en?"Featured themes":"紹介テーマ"}</h3></div><div className={css.statusLine} role="status"><span>{busy?en?"Loading themes…":"テーマを読み込んでいます…":en?"Themes could not be loaded.":"テーマを読み込めませんでした。"}</span>{failed&&<button disabled={busy} onClick={retry}><Icon name="refresh"/>{en?"Retry":"再試行"}</button>}</div></section></div>;
   }
   if (!data.total) return null;
+  const popular = data.popular?.[en ? "en" : "ja"];
   return <div className={css.home}>
+    {part !== "recent" && !!popular?.length && <section className={home.fields} aria-labelledby="home-theme-popular">
+      <div className={css.heading}><h3 id="home-theme-popular">{discoveryHomeLabels(locale).popularThemes}</h3></div>
+      <FeaturedThemeRail themes={popular} onOpen={onOpen} showAll labelId="home-theme-popular"/>
+    </section>}
     {part !== "recent" && !!data.featured.length && <section className={home.fields} aria-labelledby="home-theme-featured"><div className={css.heading}><h3 id="home-theme-featured">{en ? "Featured themes" : "紹介テーマ"}</h3><button onClick={onBrowse}>{en ? "Explore themes" : "テーマを探す"}<Icon name="arrow" /></button></div><FeaturedThemeRail themes={data.featured} onOpen={onOpen}/></section>}
     {part !== "featured" && <section className={`${home.recent} ${css.recentSection}`} aria-labelledby="home-theme-recent"><div className={css.heading}><h3 id="home-theme-recent">{en ? "New themes" : "新着テーマ"}</h3><button onClick={onBrowse}>{en ? "Browse all" : "一覧を見る"}<Icon name="arrow" /></button></div><ul className={css.recentGrid}>{data.recent.map(theme=><li key={theme.id}><ThemeLink theme={theme} onOpen={onOpen} appearance="recent"/><time dateTime={theme.publishedAt}>{theme.publishedAt?.slice(0,10)}</time></li>)}</ul><p className={home.note}>{en ? "Theme registration dates, not dates of historical events." : "テーマの登録日です。出来事が起きた日付ではありません。"}</p></section>}
   </div>;

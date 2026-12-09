@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { knowledgeReadConfiguration } from "../../../../lib/server/knowledge-read-runtime";
+import { knowledgeReadConfiguration } from "./knowledge-read-runtime";
 
 let pool: Pool | undefined;
 

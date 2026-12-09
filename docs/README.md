@@ -1,3 +1,5 @@
+[TOPのスライドショーとYouTube再生数順](design/HOME_POPULAR_VIDEO_THEMES.md)。候補件数、日次集計、古い動画の巡回。
+
 [テーマのジャンル・タグと検索](design/THEME_CLASSIFICATION.md)。分類台帳、制作・見直し、既存テーマの付与。
 
 [通常の本番公開手順](runbooks/PRODUCTION_RELEASE.md)。Web・Worker・migrationの計画、切替、確認と復旧。
