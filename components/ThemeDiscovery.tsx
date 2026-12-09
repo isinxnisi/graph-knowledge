@@ -81,17 +81,17 @@ export function ThemeLink({ theme, onOpen, appearance = "row", showDescription =
     </span><Icon name="chevron"/>
   </a>;
 }
-export function FeaturedThemeRail({ themes, onOpen, openInNewTab = false, showAll = false, labelId }: {
-  themes: KnowledgeThemeSummary[]; onOpen: OpenTheme; openInNewTab?: boolean; showAll?: boolean; labelId?: string;
+export function FeaturedThemeRail({ themes, onOpen, openInNewTab = false, labelId }: {
+  themes: KnowledgeThemeSummary[]; onOpen: OpenTheme; openInNewTab?: boolean; labelId?: string;
 }) {
   const { locale } = useUiLocale(), en = locale === "en";
   const [expanded,setExpanded] = useState(false);
   const listId = useId();
-  return <div className={css.featuredWrap} data-expanded={showAll || expanded || undefined} data-desktop-overflow={themes.length > 6 || undefined}>
+  return <div className={css.featuredWrap} data-expanded={expanded || undefined} data-desktop-overflow={themes.length > 6 || undefined}>
     <div id={listId} className={`${css.featured} ${css.home}`} role="list" aria-labelledby={labelId} aria-label={labelId ? undefined : en ? "Featured themes" : "紹介テーマ"}>
       {themes.map(theme => <div key={theme.id} role="listitem"><ThemeLink theme={theme} onOpen={onOpen} appearance="featured" showDescription openInNewTab={openInNewTab}/></div>)}
     </div>
-    {!showAll&&themes.length>3&&<button className={css.featuredMore} aria-controls={listId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?(en?"Show less":"閉じる"):(en?"Show more":"もっと見る")}<Icon name="chevron"/></button>}
+    {themes.length>3&&<button className={css.featuredMore} aria-controls={listId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?(en?"Show less":"閉じる"):(en?"Show more":"もっと見る")}<Icon name="chevron"/></button>}
   </div>;
 }
 export function useHomeThemes(initialData?: KnowledgeThemeHome | null, enabled = true) {
@@ -130,12 +130,12 @@ export function HomeThemes({ state, onOpen, onBrowse, part = "both" }: {
       </div>
     </section></div>;
     return <div className={css.home} aria-busy="true" aria-label={en ? "Loading themes" : "テーマを読み込み中"} role="group">
-      {[discoveryHomeLabels(locale).popularThemes, featuredLabel].map((heading, section) =>
+      {[discoveryHomeLabels(locale).popularThemes, featuredLabel].map(heading =>
         <section key={heading} className={home.fields} aria-hidden="true">
           <div className={css.heading}><h3>{heading}</h3></div>
           <div className={css.featuredWrap}>
             <div className={css.featured}>
-              {Array.from({ length: section === 0 ? 3 : 6 }, (_, index) =>
+              {Array.from({ length: 6 }, (_, index) =>
                 <div key={index}><div className={css.skeletonCard}>
                   <span className={css.skeletonImage}/>
                   <span className={css.skeletonCopy}><i/><i/><i/></span>
@@ -150,7 +150,7 @@ export function HomeThemes({ state, onOpen, onBrowse, part = "both" }: {
   return <div className={css.home}>
     {part !== "recent" && !!popular?.length && <section className={home.fields} aria-labelledby="home-theme-popular">
       <div className={css.heading}><h3 id="home-theme-popular">{discoveryHomeLabels(locale).popularThemes}</h3></div>
-      <FeaturedThemeRail themes={popular} onOpen={onOpen} showAll labelId="home-theme-popular"/>
+      <FeaturedThemeRail themes={popular} onOpen={onOpen} labelId="home-theme-popular"/>
     </section>}
     {part !== "recent" && !!data.featured.length && <section className={home.fields} aria-labelledby="home-theme-featured"><div className={css.heading}><h3 id="home-theme-featured">{en ? "Featured themes" : "紹介テーマ"}</h3><button onClick={onBrowse}>{en ? "Explore themes" : "テーマを探す"}<Icon name="arrow" /></button></div><FeaturedThemeRail themes={data.featured} onOpen={onOpen}/></section>}
     {part !== "featured" && <section className={`${home.recent} ${css.recentSection}`} aria-labelledby="home-theme-recent"><div className={css.heading}><h3 id="home-theme-recent">{en ? "New themes" : "新着テーマ"}</h3><button onClick={onBrowse}>{en ? "Browse all" : "一覧を見る"}<Icon name="arrow" /></button></div><ul className={css.recentGrid}>{data.recent.map(theme=><li key={theme.id}><ThemeLink theme={theme} onOpen={onOpen} appearance="recent"/><time dateTime={theme.publishedAt}>{theme.publishedAt?.slice(0,10)}</time></li>)}</ul><p className={home.note}>{en ? "Theme registration dates, not dates of historical events." : "テーマの登録日です。出来事が起きた日付ではありません。"}</p></section>}

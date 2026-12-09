@@ -1,3 +1,5 @@
+2026年12月10日 「注目のテーマ」に紹介テーマと同じ折りたたみを適用し、初期表示と読み込み枠をPC幅6件・狭幅3件に統一｜3200／HTTPS β build `OGs5t6zbTRWt0zJLTFJFO`。回帰17件と型検査込みbuild、Edgeの1440px・730px・390pxで両欄の開閉と最大12件の並びを確認。βの実データではスマホで3件→4件→3件。正式版は別途反映。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
+
 2026年12月9日 TOPの見出しを「注目のテーマ」（英語は「Themes in focus」）に変更し、読み込み中のカード枠とスライドのドット操作・フェードを3200／HTTPS βへ反映｜build `Ob6kJHLAZVs1WvIqxE0av`。回帰17件、Edgeの1440px・390pxで読み込み・再試行・4枚の直接選択と動きを減らす設定を確認。正式版への反映は別途。[TOPの表示と選定](design/HOME_POPULAR_VIDEO_THEMES.md)。
 
 2026年12月9日 TOPの右上をスライドショーに変更し、紹介テーマの上にYouTube再生数順のテーマ欄を追加｜3200／HTTPS β build `H2RhK8yl43rEMyn0Jws3k`。会員060をβへ適用し、YouTubeの初回照合5本・候補1テーマ、公開APIの日1件・英0件を確認。回帰35件、対象lint、型検査込みビルドを確認。正式は従来のbuild `MV9R7yZpvk7Lplu9ysPT4`で稼働中。[日次更新と件数設定](design/HOME_POPULAR_VIDEO_THEMES.md)。

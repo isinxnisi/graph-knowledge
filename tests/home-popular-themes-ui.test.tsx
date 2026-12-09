@@ -53,16 +53,24 @@ it("offers manual controls with reduced motion and keeps an empty ranking out of
   expect(screen.getByRole("link", { name: /PLUTOのテーマ/ })).toBeTruthy();
 });
 
-it("renders all 12 ranking cards, before the editorial cards, in the order supplied by the server", () => {
+it("opens all 12 focus cards in server order using the same independent controls as the editorial cards", () => {
   const ranked = [pluto, ...Array.from({ length: 11 }, (_, index) => theme("theme-" + index, "ランク " + index))];
   const onOpen = vi.fn();
-  const state = { data: { total: 13, popular: { ja: ranked, en: [] }, featured: [fourth], recent: [] },
+  const state = { data: { total: 13, popular: { ja: ranked, en: [] }, featured: ranked.slice(0, 7), recent: [] },
     failed: false, busy: false, retry: vi.fn() };
   const { rerender } = render(<HomeThemes state={state} onOpen={onOpen} onBrowse={vi.fn()} part="featured"/>);
   const rankings = screen.getByRole("region", { name: "注目のテーマ" });
+  const more = within(rankings).getByRole("button", { name: "もっと見る" });
+  const featuredMore = within(screen.getByRole("region", { name: "紹介テーマ" })).getByRole("button", { name: "もっと見る" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(more.getAttribute("aria-controls")).toBe(within(rankings).getByRole("list").id);
+  fireEvent.click(more);
+  expect(within(rankings).getByRole("button", { name: "閉じる" }).getAttribute("aria-expanded")).toBe("true");
+  expect(featuredMore.getAttribute("aria-expanded")).toBe("false");
   expect(within(rankings).getAllByRole("listitem")).toHaveLength(12);
   expect(within(rankings).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(ranked.map(item => "/t/" + item.id));
-  expect(within(rankings).queryByRole("button", { name: "もっと見る" })).toBeNull();
+  fireEvent.click(within(rankings).getByRole("button", { name: "閉じる" }));
+  expect(within(rankings).getByRole("button", { name: "もっと見る" }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByRole("heading").map(heading => heading.textContent)).toEqual(["注目のテーマ", "紹介テーマ"]);
   rerender(<HomeThemes state={{ ...state, data: { ...state.data, popular: { ja: [], en: [] } } }} onOpen={onOpen} onBrowse={vi.fn()} part="featured"/>);
   expect(screen.queryByRole("region", { name: "注目のテーマ" })).toBeNull();
