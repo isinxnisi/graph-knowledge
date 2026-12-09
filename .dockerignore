@@ -5,6 +5,7 @@
 !tsconfig.json
 !next.config.ts
 !proxy.ts
+!instrumentation.ts
 !app/
 !app/**
 !components/
