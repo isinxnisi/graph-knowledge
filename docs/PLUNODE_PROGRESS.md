@@ -1,3 +1,5 @@
+2026年12月9日 制作室の効果音に紙・布・足音・小物の実音を追加｜CC0の2パックから87本、うち紙・鉛筆16本を登録し、全7パック406本。隔離した制作経路でページめくり、紙を裂く音、布のWAVを取得し、映像を保持した改稿を書き出して確認。[操作手順](../prototypes/theme-video/studio/README.md#完成動画を効果音で仕上げる)。
+
 2026年12月9日 制作室の手動作り直しで使える効果音ライブラリを追加｜Cinematic Electronica、Cinematic Transitions、City Sounds、Nature Sounds、Water Sounds の5パック319本を登録。隔離した制作経路と実レンダリング環境でカタログを確認し、選んだWAVを編集素材に取り込み、元版を保持して音を加えたMP4の書き出しを確認。[操作手順](../prototypes/theme-video/studio/README.md#完成動画を効果音で仕上げる)。
 
 2026年12月8日 制作室に完成動画の「音声候補」を追加｜日本語版の映像・字幕を使ってVOICEVOXとAivisSpeechで仮生成し、試写した動画をそのまま日本語版に採用。案件ごとに次回生成の話者・スタイルを選択可能。回帰58件、Edgeの1440px・390px、両エンジンの実合成、映像ストリーム・字幕・採用前後のファイル同一性を確認。[操作手順](../prototypes/theme-video/studio/README.md#完成した日本語動画の声を試す)。

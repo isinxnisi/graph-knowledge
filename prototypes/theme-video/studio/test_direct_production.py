@@ -51,6 +51,12 @@ class DirectProductionTest(unittest.TestCase):
         with ZipFile(archive, "w") as z:
             z.writestr("Pack/One-Shots/Atmos/Serenity One Shot_C.wav", sound)
             z.writestr("Pack/One-Shots/Atmos/Beginning One Shot_E.wav", sound)
+        with ZipFile(library / "Owlish Media Sound Effects.zip", "w") as z:
+            z.writestr("Paper/pageturn1.wav", sound)
+            z.writestr("Scifi/not-foley.wav", sound)
+        with ZipFile(library / "Various Paper Sound Effects.zip", "w") as z:
+            z.writestr("WAV/Paper Ripped - 1.wav", sound)
+            z.writestr("MP3/Paper Ripped - 1.mp3", b"alternate format")
 
         run = self.root / "run"
         run.mkdir()
@@ -63,8 +69,14 @@ class DirectProductionTest(unittest.TestCase):
             matches = json.loads(subprocess.check_output([*tool, "list", "Serenity"], cwd=work, timeout=15))
             self.assertEqual(len(matches), 1)
             self.assertEqual(matches[0]["seconds"], .5)
+            self.assertEqual(matches[0]["license"], author_sfx.LICENSE)
+            items = json.loads(subprocess.check_output([*tool, "list"], cwd=work, timeout=15))
+            self.assertEqual(len(items), 4)
+            paper = [item for item in items if item["category"] == "Paper"]
+            self.assertEqual({item["creator"] for item in paper}, {"OwlishMedia", "Luckius"})
+            self.assertTrue(all(item["license"] == author_sfx.CC0 for item in paper))
             self.assertFalse((work / "project/sound-effects").exists())
-            sample = json.loads(subprocess.check_output([*tool, "get", matches[0]["id"]], cwd=work, timeout=15))
+            sample = json.loads(subprocess.check_output([*tool, "get", "owlish-foley-pageturn1"], cwd=work, timeout=15))
             self.assertEqual((work / sample["file"]).read_bytes(), sound)
             self.assertEqual(list((work / "project/sound-effects").iterdir()), [work / sample["file"]])
             (work / "output/video.mp4").write_bytes(b"video")
@@ -78,7 +90,7 @@ class DirectProductionTest(unittest.TestCase):
             production.produce(material, "SEを追加して演出をブラッシュアップする", "fixture", run, "ja",
                                draft=False, plan=None, parent_folder=None, parent_plan=None, progress=lambda _: None)
         self.assertTrue((run / "ja/video.mp4").is_file())
-        self.assertTrue((run / "author/ja/project/sound-effects/electronica-serenity-one-shot-c.wav").is_file())
+        self.assertTrue((run / "author/ja/project/sound-effects/owlish-foley-pageturn1.wav").is_file())
 
     def test_say_uses_pinned_aivis_style_with_its_own_cache_and_credit(self):
         shutil.copyfile(production.ROOT / "author_say.py", self.root / "say.py")

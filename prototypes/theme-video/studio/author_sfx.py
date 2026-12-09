@@ -26,7 +26,13 @@ PACKS = {
     "99Sounds_City_Sounds.zip": ("city", "City Sounds", "https://99sounds.org/city-sounds/"),
     "99Sounds Nature Sounds.zip": ("nature", "Nature Sounds", "https://99sounds.org/nature-sounds/"),
     "99Sounds_Water_Sounds.zip": ("water", "Water Sounds", "https://99sounds.org/water-sounds/"),
+    "Owlish Media Sound Effects.zip": ("owlish-foley", "OwlishMedia Foley",
+                                       "https://opengameart.org/node/86682"),
+    "Various Paper Sound Effects.zip": ("paper", "Various Paper Sound Effects",
+                                         "https://opengameart.org/content/various-paper-sound-effects"),
 }
+CC0_CREATORS = {"owlish-foley": "OwlishMedia", "paper": "Luckius"}
+CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
 USES = {
     "Atmos": "持続音・一度だけ鳴らす空気感",
     "Atmos Loops": "繰り返せる持続音・背景",
@@ -38,11 +44,17 @@ USES = {
     "Rain": "雨の環境音・背景",
     "Water": "小川・水辺の環境音",
     "Wind": "草や木に当たる風・屋外の環境音",
+    "Paper": "紙をめくる・本や資料を扱う・鉛筆で書く",
+    "Cloth, Rustle": "布や衣服のこすれ・ファスナー",
+    "Footsteps": "足音・床や地面に合わせる動作音",
+    "Impacts": "物の打音・叩く・こする",
+    "Misc Foley": "手元の小物や机まわりを扱う音",
 }
 PACK_USES = {
     "transitions": "場面転換・図解の動き",
     "city": "街・交通・人の気配・屋外や屋内の環境音",
     "water": "流れ・波・しずくなどの水音",
+    "paper": "紙・地図を扱う・紙を裂く・丸める",
 }
 NOTES = {
     "Serenity One Shot_C.wav": "明るめの持続音。説明や図が開く場面に試せる。",
@@ -52,6 +64,15 @@ NOTES = {
     "Starlight One Shot_G.wav": "高域の短いアクセント。小さく使う候補。",
     "Transition 01.wav": "短い動きには元ファイルの0.55〜1.80秒を試せる。",
     "Transition 43.wav": "短い動きには元ファイルの1.36〜2.51秒を試せる。",
+    "pageturn1.wav": "ページをめくる音。記事や古い資料を開く動きの候補。",
+    "pageturn2.wav": "ページをめくる音。pageturn1とは別のテイク。",
+    "paper-sketchbook-page-flips-1.wav": "スケッチブックの紙をめくる音。",
+    "paper-sketchbook-page-flips-2.wav": "スケッチブックの紙をめくる音。別テイク。",
+    "pencil-scratch-1.wav": "鉛筆が紙を引っかく音。記入や描画の動きに合わせられる。",
+    "pencil-scratch-2.wav": "鉛筆が紙を引っかく音。別テイク。",
+    "Paper Ripped - 1.wav": "紙を裂く音。",
+    "Paper Crushed - 1.wav": "紙を丸める音。",
+    "Paper Crushed - 2.wav": "紙を丸める音。別テイク。",
 }
 MAX_WAV = 256 * 1024 * 1024
 
@@ -74,9 +95,13 @@ def _entries(archive, pack):
             slug = re.sub(r"[^a-z0-9]+", "-", slug.lower()).strip("-")
             if len(slug) > 48:
                 slug = slug[:48].rstrip("-") + "-" + hashlib.sha256(item.filename.encode()).hexdigest()[:10]
-            effect = {"id": f"{code}-{slug}", "name": name.stem, "category": name.parent.name,
-                      "use": PACK_USES.get(code) or USES[name.parent.name], "pack": title,
-                      "source": url, "license": LICENSE, "bytes": item.file_size}
+            category = "Paper" if code == "paper" else name.parent.name
+            creator = CC0_CREATORS.get(code)
+            effect = {"id": f"{code}-{slug}", "name": name.stem, "category": category,
+                      "use": PACK_USES.get(code) or USES[category], "pack": title,
+                      "source": url, "license": CC0 if creator else LICENSE, "bytes": item.file_size}
+            if creator:
+                effect["creator"] = creator
             if name.name in NOTES:
                 effect["note"] = NOTES[name.name]
             try:
@@ -197,7 +222,7 @@ def service(workspace, records):
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="制作室のローカル素材ライブラリに99SoundsのZIPを登録します。")
+    parser = argparse.ArgumentParser(description="制作室のローカル素材ライブラリに対応する効果音ZIPを登録します。")
     parser.add_argument("--reference", action="store_true", help="ZIPを元の場所に置いたまま登録します。")
     parser.add_argument("archives", nargs="+", type=Path)
     args = parser.parse_args()

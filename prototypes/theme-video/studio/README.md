@@ -132,7 +132,7 @@ Plunodeの対象環境に会員DBの `051-theme-media.sql` を `member:migrate -
 
 制作用PCの素材ライブラリに登録した音は、動画を作る作者の作業フォルダから `python3 sfx.py list` で検索でき、選んだファイルだけ `python3 sfx.py get <ID>` で編集素材に取り込めます。カタログには素材の分類、原名、出所、利用規約を記載します。利用できる道具として制作環境の手引きに載り、効果音を追加する指示は制作依頼の入力欄で指定できます。
 
-対応する99Soundsのパックは Cinematic Electronica、Cinematic Transitions、City Sounds、Nature Sounds、Water Sounds です。別の制作PCでは、制作室を動かすPythonで `python author_sfx.py <ZIPのパス> ...` を実行します。通常はメディアフォルダ内の `sound-effects/` にZIPをコピーします。容量が大きいパックは `python author_sfx.py --reference <ZIPのパス> ...` で、元の保管先から読めます。[99Sounds利用規約](https://99sounds.org/license/)。
+99Soundsは Cinematic Electronica、Cinematic Transitions、City Sounds、Nature Sounds、Water Sounds に対応します。紙や手元の音は [OwlishMedia Sound Effects Pack](https://opengameart.org/node/86682) と [Various Paper Sound Effects](https://opengameart.org/content/various-paper-sound-effects) を利用できます。どちらもCC0です。登録するファイル名は `Owlish Media Sound Effects.zip` と `Various Paper Sound Effects.zip`（配布名 `sounds_6.zip`）です。別の制作PCでは、制作室を動かすPythonで `python author_sfx.py <ZIPのパス> ...` を実行します。通常はメディアフォルダ内の `sound-effects/` にZIPをコピーします。容量が大きいパックは `python author_sfx.py --reference <ZIPのパス> ...` で、元の保管先から読めます。[99Sounds利用規約](https://99sounds.org/license/)。
 
 ### 完成した日本語動画の声を試す
 
