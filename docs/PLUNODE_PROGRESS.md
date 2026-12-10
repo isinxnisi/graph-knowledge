@@ -1,3 +1,5 @@
+2026年12月10日 ショートの制作方針を調整。最初の一語を0.3〜0.5秒、ロゴ・同じ段の小見出しを720×1280換算で上端80pxの目安にする。ロンドン大スモッグ日本語版の冒頭6秒の試作で、第一声が0.97秒から0.38秒、ロゴの上端が55pxから80pxになったことを確認。提供されたiPhone写真で時刻・戻るボタンとの間隔を照合し、新規・改稿・英語版への指示の受け渡しを確認した。[ショートの制作方針](../prototypes/theme-video/studio/channel_identity.md)。
+
 2026年12月10日 映像制作室の「YouTubeサムネイル」に本編から一枚をデザインする機能を追加。選んだ試行・言語の映像と字幕を使い、初見で伝わる切り口を選んでからPlunodeの絵とコピーを作る。南極条約の日本語第7版で実生成し、Edgeの1440px・390pxで再訪・採用・保存、関連テスト49件を確認。[制作室の操作手順](../prototypes/theme-video/studio/README.md#youtubeサムネイル)。
 
 2026年12月10日 TOPのスライドショーと「注目のテーマ」を正式公開｜正式ソース `6a0d417c`／build `raGdquMIhRwpGqE3cOYIm`。Webと知識3 Workerを切り替え、会員060のみ追加（会員61／知識14件）。会員DBバックアップはVPSの `/opt/graph-knowledge/backups/release-6a0d417c2f84-a99971659d935981/`。回帰35件、正式用コンテナのβ試験、正式HTTPSの検索とEdgeの1440px・390pxでスライド4枚と12件への開閉を確認。初回集計は日英とも12件表示。3200／HTTPS βはmain版 `QggdVe2xDF9XYFVMHrd55`。正式確認後のVPS空き3.0 GiB。[表示と集計の仕様](design/HOME_POPULAR_VIDEO_THEMES.md)。
