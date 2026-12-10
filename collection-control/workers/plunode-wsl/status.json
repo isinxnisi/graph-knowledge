@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-10T21:21:02.653915+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-10T20:26:16.850800+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-10T21:21:02.653915+00:00",
+    "eligibleAt": "2026-12-10T20:26:16.850800+00:00",
     "windowEndAt": "2026-12-10T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-16-adachi-three-20261025",
-    "startedAt": "2026-12-10T20:16:02.653919+00:00",
-    "limitAt": "2026-12-10T21:11:02.653915+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-utc-recovery-09",
-    "endedAt": "2026-12-10T20:04:58.764854+00:00"
+    "requestId": "issue-16-adachi-three-20261025",
+    "endedAt": "2026-12-10T20:16:16.850804+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 57,
+    "waiting-control": 56,
     "blocked": 1,
-    "completed": 4
+    "completed": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -195,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-10T20:16:04.331432+00:00"
+  "checkedAt": "2026-12-10T20:17:12.562663+00:00"
 }
