@@ -26,30 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-10T21:31:19.114811+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-10T20:36:48.186754+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-10T21:31:19.114811+00:00",
+    "eligibleAt": "2026-12-10T20:36:48.186754+00:00",
     "windowEndAt": "2026-12-10T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-60-dot-ichikawa-houseki-20261028",
-    "startedAt": "2026-12-10T20:26:19.114815+00:00",
-    "limitAt": "2026-12-10T21:21:19.114811+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-16-adachi-three-20261025",
-    "endedAt": "2026-12-10T20:16:16.850804+00:00"
+    "requestId": "issue-60-dot-ichikawa-houseki-20261028",
+    "endedAt": "2026-12-10T20:26:48.186758+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "waiting-control": 55,
     "blocked": 1,
     "completed": 5,
-    "running": 1
+    "awaiting-recovery": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-10T20:26:33.278945+00:00"
+  "checkedAt": "2026-12-10T20:27:25.016666+00:00"
 }
