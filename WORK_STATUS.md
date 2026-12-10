@@ -1,8 +1,8 @@
 # Plunode 開発・運用の統合一覧
 
-観測：**2026-11-27T00:46:54+09:00**（JST）。30分周期・AI呼出し0。確認時点の記録です。90分以上古い場合は現在稼働を保証しません。
+観測：**2026-12-11T04:46:59+09:00**（JST）。30分周期・AI呼出し0。確認時点の記録です。90分以上古い場合は現在稼働を保証しません。
 手動の予定・名前は [WORK_SESSIONS.json](WORK_SESSIONS.json) をこのbranchで編集。自動更新はこのMarkdownだけを変更します。
-<!-- work-status:a8d3cb4b3b150341a0365922634bc1e13955c3ff7e75bf76cb0e010b9d11e57d day:2026-11-27 -->
+<!-- work-status:7b3f2dde9b998dc83539312ad18b0dfcf2025179eaade94e3adcbc0c46050b8a day:2026-12-11 -->
 
 ## A. 作業セッション
 
@@ -40,8 +40,8 @@
 
 | 環境・用途 | 接続・配置（設定） | 観測結果 | 利用セッション |
 |---|---|---|---|
-| main worktree<br>ID: main<br>本線ソース・beta実行元<br>Next.js | port: 3200<br>[URL](https://graph-beta.isinxnisi.com/)<br>worktree: main | 3200: 待受あり・実プロセスcwd: main | AI育成ラボ<br>検索・Graph改善<br>統合管理一覧 |
-| ローカル公開KG<br>ID: kg-public<br>既存収集比較snapshot<br>Neo4j | port: 7481, 7694<br>worktree: mainのCompose（本番KGとは別） | 7481: 待受あり・プロセス未同定<br>7694: 待受あり・プロセス未同定 | データ収集・受入 |
+| main worktree<br>ID: main<br>本線ソース・beta実行元<br>Next.js | port: 3200<br>[URL](https://graph-beta.isinxnisi.com/)<br>worktree: main | 3200: 待受なし | AI育成ラボ<br>検索・Graph改善<br>統合管理一覧 |
+| ローカル公開KG<br>ID: kg-public<br>既存収集比較snapshot<br>Neo4j | port: 7481, 7694<br>worktree: mainのCompose（本番KGとは別） | 7481: 待受なし<br>7694: 待受なし | データ収集・受入 |
 | beta会員DB<br>ID: member-beta<br>本番と独立したbeta会員<br>PostgreSQL | port: 55433<br>worktree: mainのCompose | 55433: 待受あり・プロセス未同定 | コミュニティ基盤 |
 | AIラボ隔離<br>ID: lab<br>検証済み初版を保全<br>隔離worktree・公開画面はbeta | worktree: graph-ai-lab / graph-ai-lab-publication | 設定・記録のみ／現在状態未確認 | AI育成ラボ |
 | 収集runtime<br>ID: collection<br>収集・受入・レビュー<br>CollectionWorker（source互換973c7b0＋検証済み差分） | worktree: 専用runtime／mainとは別 | 設定・記録のみ／現在状態未確認 | データ収集・受入 |
@@ -54,9 +54,9 @@
 
 | 環境・用途 | 接続・配置（設定） | 観測結果 | 利用セッション |
 |---|---|---|---|
-| Windows PC<br>ID: windows<br>起動元・Task Scheduler<br>専用通常ユーザーtask | worktree: なし | Windows観測 2026-11-27T00:46:52+09:00 | 統合管理一覧 |
+| Windows PC<br>ID: windows<br>起動元・Task Scheduler<br>専用通常ユーザーtask | worktree: なし | Windows観測 2026-12-11T04:46:56+09:00 | 統合管理一覧 |
 | WSL Ubuntu<br>ID: wsl<br>Python／Git／Worker<br>既存WSL | worktree: 複数（実測表参照） | WSL観測済み（この時点のみ） | データ収集・受入<br>データ公開・配送<br>統合管理一覧 |
-| Docker Desktop／WSL<br>ID: docker<br>既存DB・共有service<br>既存container（停止分は維持） | worktree: Compose設定は既存記録参照 | 取得失敗・未確認 | — |
+| Docker Desktop／WSL<br>ID: docker<br>既存DB・共有service<br>既存container（停止分は維持） | worktree: Compose設定は既存記録参照 | 対象12稼働／4停止 | — |
 | Cloudflare Tunnel<br>ID: tunnel<br>beta公開経路<br>cloudflared（Windows／共有container） | [URL](https://graph-beta.isinxnisi.com/)<br>worktree: なし | Windows cloudflared 1プロセス／公開経路はbetaのHTTP参照 | — |
 
 
@@ -64,27 +64,8 @@
 
 | worktree名 | branch | HEAD | 所在 |
 |---|---|---|---|
-| main | main | 838d69a6 | 存在 |
-| graph-ai-lab | codex/ai-lab-foundation | af31afd5 | 存在 |
-| graph-ai-lab-publication | codex/ai-education-startup-recovery | df08a168 | 存在 |
-| graph-exploration-structure-v1 | codex/exploration-structure-v1 | 2680afe2 | 存在 |
-| graph-film-initial-release | codex/film-initial-release-20261026 | 89ea84b4 | 存在 |
-| graph-issue16-network-budget | codex/issue16-network-budget | d3e377d5 | 存在 |
-| graph-issue33-durable-pause | codex/issue33-durable-pause | 2debaf15 | 存在 |
-| graph-issue33-vps-installation | codex/collection-acceptance-recovery-20261025 | 0936f905 | 存在 |
-| graph-issue41-film-collection | codex/issue41-film-collection | 2f1f6d64 | 存在 |
-| graph-issue43-film-beta | codex/issue43-film-beta | 05200a17 | 存在 |
-| graph-issue5-decision-postprocessing | codex/issue5-decision-postprocessing | 705c28a6 | 存在 |
+| main | main | 2f7c816a | 存在 |
 | graph-issue75-theme-foundation | codex/timeline-ui-locale | 90e24820 | 存在 |
-| graph-knowledge-film-worker-manifest | codex/film-worker-compat-manifest-20261028 | ccab51a6 | 存在 |
-| graph-knowledge-publication-design-review | codex/knowledge-publication-design-review-20261028 | 8380f312 | 存在 |
-| graph-knowledge-publication-pipeline-bundle2 | codex/publication-pipeline-bundle2-20261028 | 99ae8a3c | 存在 |
-| graph-knowledge-publication-rollout-failure-review | codex/publication-rollout-failure-review-20261029 | 07dceef0 | 存在 |
-| graph-knowledge-publication-runtime-update-guidance | codex/publication-runtime-update-guidance-20261029 | f7b5c412 | 存在 |
-| graph-knowledge-worker-film-runtime | codex/worker-film-compat-runtime-20261028 | 089ee519 | 存在 |
-| graph-theme-reading-seo | codex/theme-reading-seo | 559c6ad5 | 存在 |
-| graph-work-status | codex/work-status-initial | 1f96c283 | 存在 |
-| graph-work-status-readability | codex/work-status-readability | 9efbd43c | 存在 |
 | 7.graph-knowledge | codex/issue33-publication-gate | 0819b3f6 | 未到達／prunable記録 |
 | 7.graph-knowledge | codex/issue34-saved-evidence-acceptance | 7df210ff | 未到達／prunable記録 |
 | 7.graph-knowledge | (detached) | d1e3b996 | 未到達／prunable記録 |
@@ -94,29 +75,29 @@
 
 ## C. Worker・自動処理
 
-Windows task観測時刻：2026-11-27T00:46:52+09:00。
+Windows task観測時刻：2026-12-11T04:46:56+09:00。
 
 | 処理／目的 | task観測状態／終了結果 | 周期／次回 | 最終起動（観測時） |
 |---|---|---|---|
-| Afterglow-LoginRecovery / ログオン復帰 | Ready / 0 | Logon / None | 2026-11-26T00:28:25.0000000+09:00 |
+| Afterglow-LoginRecovery / ログオン復帰 | Ready / 0 | Logon / None | 2026-12-03T21:43:31.0000000+09:00 |
 | GraphKnowledge-Autopilot / 自動開発 | Disabled / 0 | PT2H / None | 2026-10-10T10:00:02.0000000+09:00 |
-| Plunode-CollectionWorker / 収集／正式受入（依頼別・同一Worker） | Running / 267009 | PT1M,Logon / 2026-11-27T00:47:30.0000000+09:00 | 2026-11-27T00:46:31.0000000+09:00 |
-| Plunode-Publication-Delivery / 公開候補準備／承認済み配送 | Ready / 1 | Logon,PT5M / 2026-11-27T00:50:22.0000000+09:00 | 2026-11-27T00:45:23.0000000+09:00 |
-| Plunode-WorkStatus / 一覧の観測・差分反映（AIなし） | Running / 267009 | PT30M / 2026-11-27T01:16:46.0000000+09:00 | 2026-11-27T00:46:47.0000000+09:00 |
+| Plunode-CollectionWorker / 収集／正式受入（依頼別・同一Worker） | Running / 2147946720 | PT1M,Logon / 2026-12-11T04:47:30.0000000+09:00 | 2026-12-11T04:46:31.0000000+09:00 |
+| Plunode-Publication-Delivery / 公開候補準備／承認済み配送 | Ready / 1 | Logon,PT5M / 2026-12-11T04:50:22.0000000+09:00 | 2026-12-11T04:45:23.0000000+09:00 |
+| Plunode-WorkStatus / 一覧の観測・差分反映（AIなし） | Running / 267009 | PT30M / 2026-12-11T05:16:46.0000000+09:00 | 2026-12-11T04:46:48.0000000+09:00 |
 
 task結果267009は実行中を意味し、終了成功ではありません。表の次回時刻を過ぎた場合は新しい観測を待ってください。
 
-CollectionWorker記録：online（health観測 2026-11-26T15:46:12+00:00）。実処理 なし、pause なし。
+CollectionWorker記録：online（health観測 2026-12-10T18:34:07+00:00）。実処理 なし、pause なし。
 許可枠：03:00–07:00 JST / 09:00–12:00 JST / 15:00–18:00 JST、既存10分休憩を維持。
 catalog同期：blocked-review-required（固定runtimeとの差異の確認事項。自動修復しません）。
-公開候補準備の既存health：preparation-stopped（記録時刻 2026-11-21T22:20:29+09:00）。
+公開候補準備の既存health：preparation-stopped（記録時刻 2026-12-03T21:44:02+09:00）。
 
 ## D. データ収集・受入・公開
 
 | 区分 | 件数・状態 |
 |---|---|
-| Worker依頼（履歴を含む） | awaiting-recovery: 6依頼<br>blocked: 9依頼<br>completed: 38依頼<br>waiting-control: 9依頼 |
-| 収集・レビューの継続待ち／実行中 | 15依頼<br>実処理: なし |
+| Worker依頼（履歴を含む） | completed: 3依頼<br>retry-wait: 24依頼<br>waiting-control: 21依頼<br>waiting-lock: 14依頼 |
+| 収集・レビューの継続待ち／実行中 | 59依頼<br>実処理: なし |
 | 未受入の保存レビュー候補 | 17 Claim |
 | 保存された保留（旧記録を含む） | 3 Claim<br>40作品（旧準備記録） |
 | 正式受入済み | 87 Claim / 12 receipts |
@@ -134,30 +115,65 @@ catalog同期：blocked-review-required（固定runtimeとの差異の確認事�
 
 | 依頼 | 種別／状態 | 試行 | 元状態の記録時刻 |
 |---|---|---|---|
-| issue-25-manga23-20261019 | issue-prepare / blocked | 1 | 2026-11-26T15:45:02+00:00 |
-| issue-25-manga23-20261019-repair1 | issue-prepare / blocked | 1 | 2026-11-26T15:45:01+00:00 |
-| issue-25-manga23-20261019-repair1-batch-01 | collect-review / waiting-control | 1 | 2026-11-26T15:45:31+00:00 |
-| issue-25-manga23-20261019-repair1-batch-02 | collect-review / blocked | 1 | 2026-11-26T15:45:32+00:00 |
-| issue-25-manga23-20261019-repair1-batch-03 | collect-review / waiting-control | 1 | 2026-11-26T15:45:33+00:00 |
-| issue-25-manga23-20261019-repair1-batch-04 | collect-review / waiting-control | 1 | 2026-11-26T15:45:34+00:00 |
-| issue-25-manga23-20261019-repair1-batch-05 | collect-review / blocked | 1 | 2026-11-26T15:45:35+00:00 |
-| issue-25-manga23-20261019-repair1-batch-06 | collect-review / blocked | 1 | 2026-11-26T15:45:36+00:00 |
-| issue-25-manga23-20261019-repair1-batch-07 | collect-review / blocked | 1 | 2026-11-26T15:45:38+00:00 |
-| issue-25-manga23-20261019-repair1-batch-08 | collect-review / waiting-control | 1 | 2026-11-26T15:45:39+00:00 |
-| issue-25-manga23-20261019-repair1-batch-09 | collect-review / blocked | 1 | 2026-11-26T15:45:40+00:00 |
-| issue-25-manga23-20261019-repair1-batch-10 | collect-review / blocked | 1 | 2026-11-26T15:45:41+00:00 |
-| issue-25-utc-recovery-02 | collect-review / waiting-control | 1 | 2026-11-26T15:45:44+00:00 |
-| issue-25-utc-recovery-06 | collect-review / waiting-control | 1 | 2026-11-26T15:45:49+00:00 |
-| issue-25-utc-recovery-07 | collect-review / waiting-control | 1 | 2026-11-26T15:45:50+00:00 |
-| issue-42-dot-matsumoto-three-20261026 | issue-prepare / blocked | 6 | 2026-11-26T15:45:03+00:00 |
-| issue-47-dot-yukimura-two-20261027 | issue-prepare / awaiting-recovery | 9 | 2026-11-26T15:45:06+00:00 |
-| issue-50-dot-endo-tista-20261027 | issue-prepare / awaiting-recovery | 6 | 2026-11-26T15:45:10+00:00 |
-| issue-60-dot-ichikawa-houseki-20261028 | issue-prepare / awaiting-recovery | 9 | 2026-11-26T15:45:16+00:00 |
-| issue-61-dot-gotouge-kimetsu-20261028 | issue-prepare / awaiting-recovery | 7 | 2026-11-26T15:45:17+00:00 |
-| issue-62-dot-akutami-jujutsu-20261028-batch-01 | collect-review / waiting-control | 1 | 2026-11-26T15:46:06+00:00 |
-| issue-68-dot-fujikoa-two-20261029-batch-01 | collect-review / waiting-control | 1 | 2026-11-26T15:46:11+00:00 |
-| issue-69-dot-ishinomori-three-20261029 | issue-prepare / awaiting-recovery | 7 | 2026-11-26T15:45:26+00:00 |
-| issue-70-dot-fujikof-doraemon-20261029 | issue-prepare / awaiting-recovery | 7 | 2026-11-26T15:45:27+00:00 |
+| issue-25-manga23-20261019 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:42:10+00:00 |
+| issue-25-manga23-20261019-repair1 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:42:02+00:00 |
+| issue-25-manga23-20261019-repair1-batch-01 | collect-review / waiting-control | 1 | 2026-12-10T19:46:05+00:00 |
+| issue-25-manga23-20261019-repair1-batch-02 | collect-review / waiting-control | 1 | 2026-12-10T19:46:12+00:00 |
+| issue-25-manga23-20261019-repair1-batch-03 | collect-review / waiting-control | 1 | 2026-12-10T19:46:19+00:00 |
+| issue-25-manga23-20261019-repair1-batch-04 | collect-review / waiting-control | 1 | 2026-12-10T19:46:25+00:00 |
+| issue-25-manga23-20261019-repair1-batch-05 | collect-review / waiting-control | 1 | 2026-12-10T19:46:31+00:00 |
+| issue-25-manga23-20261019-repair1-batch-06 | collect-review / waiting-control | 1 | 2026-12-10T19:46:37+00:00 |
+| issue-25-manga23-20261019-repair1-batch-07 | collect-review / waiting-control | 1 | 2026-12-10T19:46:43+00:00 |
+| issue-25-manga23-20261019-repair1-batch-08 | collect-review / waiting-control | 1 | 2026-12-10T19:46:50+00:00 |
+| issue-25-manga23-20261019-repair1-batch-09 | collect-review / retry-wait | 1 | 2026-12-10T18:31:30+00:00 |
+| issue-25-manga23-20261019-repair1-batch-10 | collect-review / retry-wait | 1 | 2026-12-10T18:31:37+00:00 |
+| issue-25-utc-recovery-01 | collect-review / retry-wait | 1 | 2026-12-10T18:31:43+00:00 |
+| issue-25-utc-recovery-02 | collect-review / retry-wait | 1 | 2026-12-10T18:31:51+00:00 |
+| issue-25-utc-recovery-03 | collect-review / retry-wait | 1 | 2026-12-10T18:31:57+00:00 |
+| issue-25-utc-recovery-04 | collect-review / retry-wait | 1 | 2026-12-10T18:32:03+00:00 |
+| issue-25-utc-recovery-05 | collect-review / retry-wait | 1 | 2026-12-10T18:32:11+00:00 |
+| issue-25-utc-recovery-06 | collect-review / retry-wait | 1 | 2026-12-10T18:32:17+00:00 |
+| issue-25-utc-recovery-07 | collect-review / retry-wait | 1 | 2026-12-10T18:32:24+00:00 |
+| issue-25-utc-recovery-08 | collect-review / retry-wait | 1 | 2026-12-10T18:32:30+00:00 |
+| issue-25-utc-recovery-09 | collect-review / retry-wait | 1 | 2026-12-10T18:32:36+00:00 |
+| issue-16-adachi-three-20261025 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:41:51+00:00 |
+| issue-5-dot-tezuka-adolf-20261025 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:43:39+00:00 |
+| issue-5-dot-tezuka-adolf-20261025-batch-01 | collect-review / retry-wait | 6 | 2026-12-10T18:33:04+00:00 |
+| issue-42-dot-matsumoto-three-20261026 | issue-prepare / waiting-lock | 6 | 2026-12-10T19:42:20+00:00 |
+| issue-42-matsumoto-recovery-20261026 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:42:34+00:00 |
+| issue-42-matsumoto-recovery-20261026-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:32:41+00:00 |
+| issue-46-dot-aoyama-three-20261027 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:42:50+00:00 |
+| issue-47-dot-yukimura-two-20261027 | issue-prepare / waiting-lock | 9 | 2026-12-10T19:43:10+00:00 |
+| issue-46-dot-aoyama-three-20261027-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:32:47+00:00 |
+| issue-48-dot-toriyama-three-20261027 | issue-prepare / waiting-lock | 2 | 2026-12-10T19:43:19+00:00 |
+| issue-48-dot-toriyama-three-20261027-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:32:53+00:00 |
+| issue-49-dot-hara-souten-20261027 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:43:30+00:00 |
+| issue-49-dot-hara-souten-20261027-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:32:58+00:00 |
+| issue-50-dot-endo-tista-20261027 | issue-prepare / waiting-lock | 6 | 2026-12-10T19:43:48+00:00 |
+| issue-51-dot-araki-rohan-20261027 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:43:56+00:00 |
+| issue-56-dot-urushibara-two-20261028 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:44:05+00:00 |
+| issue-56-dot-urushibara-two-20261028-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:09+00:00 |
+| issue-57-dot-oshima-two-20261028 | issue-prepare / waiting-lock | 1 | 2026-12-10T19:44:13+00:00 |
+| issue-57-dot-oshima-two-20261028-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:15+00:00 |
+| issue-58-dot-takeuchi-two-20261028-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:21+00:00 |
+| issue-59-dot-kubo-two-20261028 | issue-prepare / waiting-control | 2 | 2026-12-10T19:44:36+00:00 |
+| issue-59-dot-kubo-two-20261028-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:28+00:00 |
+| issue-60-dot-ichikawa-houseki-20261028 | issue-prepare / waiting-control | 9 | 2026-12-10T19:44:42+00:00 |
+| issue-61-dot-gotouge-kimetsu-20261028 | issue-prepare / waiting-control | 7 | 2026-12-10T19:44:48+00:00 |
+| issue-62-dot-akutami-jujutsu-20261028 | issue-prepare / waiting-control | 1 | 2026-12-10T19:44:55+00:00 |
+| issue-62-dot-akutami-jujutsu-20261028-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:33+00:00 |
+| issue-64-dot-oda-onepiece-20261029 | issue-prepare / waiting-control | 1 | 2026-12-10T19:45:01+00:00 |
+| issue-65-dot-inoue-three-20261029 | issue-prepare / waiting-control | 1 | 2026-12-10T19:45:08+00:00 |
+| issue-65-dot-inoue-three-20261029-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:39+00:00 |
+| issue-66-dot-togashi-two-20261029 | issue-prepare / waiting-control | 2 | 2026-12-10T19:45:17+00:00 |
+| issue-66-dot-togashi-two-20261029-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:46+00:00 |
+| issue-67-dot-mizuki-two-20261029 | issue-prepare / waiting-control | 1 | 2026-12-10T19:45:24+00:00 |
+| issue-68-dot-fujikoa-two-20261029 | issue-prepare / waiting-control | 2 | 2026-12-10T19:45:33+00:00 |
+| issue-68-dot-fujikoa-two-20261029-batch-01 | collect-review / retry-wait | 1 | 2026-12-10T18:33:52+00:00 |
+| issue-69-dot-ishinomori-three-20261029 | issue-prepare / waiting-control | 7 | 2026-12-10T19:45:40+00:00 |
+| issue-70-dot-fujikof-doraemon-20261029 | issue-prepare / waiting-control | 7 | 2026-12-10T19:45:46+00:00 |
+| issue-71-dot-tezuka-hinotori-com-20261029 | issue-prepare / waiting-control | 1 | 2026-12-10T19:45:54+00:00 |
+| issue-73-dot-murata-onepunch-20261030 | issue-prepare / waiting-control | 1 | 2026-12-10T19:45:59+00:00 |
 
 [既存Worker結果](https://github.com/isinxnisi/graph-knowledge/tree/codex/collection-control/collection-control/results)
 
@@ -171,5 +187,5 @@ catalog同期：blocked-review-required（固定runtimeとの差異の確認事�
 2. **収集・正式受入の判断**：既存Issue・reviewの同定／Role／scope／根拠を確認。不足資料は保留を維持
 
 
-取得失敗：docker, http-beta。失敗した取得元は現在正常と扱いません。
+取得失敗：http-beta, http-local。失敗した取得元は現在正常と扱いません。
 更新方法・制約：[運用手順](https://github.com/isinxnisi/graph-knowledge/blob/main/WORK_STATUS.md)。秘密情報・内部IP・絶対パスは掲載しません。
