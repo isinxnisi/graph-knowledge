@@ -26,170 +26,174 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-11-26T08:44:43.683707+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-10T20:49:24.148959+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-03T18:00:00+00:00",
-    "windowEndAt": "2026-12-03T22:00:00+00:00"
+    "reason": "interval",
+    "eligibleAt": "2026-12-10T20:49:24.148959+00:00",
+    "windowEndAt": "2026-12-10T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-58-dot-takeuchi-two-20261028",
+    "startedAt": "2026-12-10T19:44:24.148982+00:00",
+    "limitAt": "2026-12-10T20:39:24.148959+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-59-dot-kubo-two-20261028-batch-01",
     "endedAt": "2026-11-26T08:34:43.683709+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 52,
-    "completed": 2,
-    "retry-wait": 8
+    "waiting-lock": 14,
+    "retry-wait": 46,
+    "completed": 2
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
       "status": "registered: issue-25-manga23-20261019",
-      "checkedAt": "2026-12-03T11:53:41+00:00"
+      "checkedAt": "2026-12-10T19:41:24+00:00"
     },
     "collection-control/issue-sources/16.json": {
       "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-03T11:53:40+00:00"
+      "checkedAt": "2026-12-10T19:41:23+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
-      "checkedAt": "2026-12-03T11:53:47+00:00"
+      "checkedAt": "2026-12-10T19:41:31+00:00"
     },
     "collection-control/issue-sources/42.json": {
       "status": "registered: issue-42-dot-matsumoto-three-20261026",
-      "checkedAt": "2026-12-03T11:53:42+00:00"
+      "checkedAt": "2026-12-10T19:41:25+00:00"
     },
     "collection-control/issue-sources/46.json": {
       "status": "registered: issue-46-dot-aoyama-three-20261027",
-      "checkedAt": "2026-12-03T11:53:43+00:00"
+      "checkedAt": "2026-12-10T19:41:27+00:00"
     },
     "collection-control/issue-sources/47.json": {
       "status": "registered: issue-47-dot-yukimura-two-20261027",
-      "checkedAt": "2026-12-03T11:53:44+00:00"
+      "checkedAt": "2026-12-10T19:41:28+00:00"
     },
     "collection-control/issue-sources/48.json": {
       "status": "registered: issue-48-dot-toriyama-three-20261027",
-      "checkedAt": "2026-12-03T11:53:45+00:00"
+      "checkedAt": "2026-12-10T19:41:29+00:00"
     },
     "collection-control/issue-sources/49.json": {
       "status": "registered: issue-49-dot-hara-souten-20261027",
-      "checkedAt": "2026-12-03T11:53:46+00:00"
+      "checkedAt": "2026-12-10T19:41:30+00:00"
     },
     "collection-control/issue-sources/50.json": {
       "status": "registered: issue-50-dot-endo-tista-20261027",
-      "checkedAt": "2026-12-03T11:53:48+00:00"
+      "checkedAt": "2026-12-10T19:41:32+00:00"
     },
     "collection-control/issue-sources/51.json": {
       "status": "registered: issue-51-dot-araki-rohan-20261027",
-      "checkedAt": "2026-12-03T11:53:49+00:00"
+      "checkedAt": "2026-12-10T19:41:33+00:00"
     },
     "collection-control/issue-sources/56.json": {
       "status": "registered: issue-56-dot-urushibara-two-20261028",
-      "checkedAt": "2026-12-03T11:53:50+00:00"
+      "checkedAt": "2026-12-10T19:41:34+00:00"
     },
     "collection-control/issue-sources/57.json": {
       "status": "registered: issue-57-dot-oshima-two-20261028",
-      "checkedAt": "2026-12-03T11:53:52+00:00"
+      "checkedAt": "2026-12-10T19:41:35+00:00"
     },
     "collection-control/issue-sources/58.json": {
       "status": "registered: issue-58-dot-takeuchi-two-20261028",
-      "checkedAt": "2026-12-03T11:53:53+00:00"
+      "checkedAt": "2026-12-10T19:41:36+00:00"
     },
     "collection-control/issue-sources/59.json": {
       "status": "registered: issue-59-dot-kubo-two-20261028",
-      "checkedAt": "2026-12-03T11:53:54+00:00"
+      "checkedAt": "2026-12-10T19:41:38+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
-      "checkedAt": "2026-12-03T11:53:55+00:00"
+      "checkedAt": "2026-12-10T19:41:39+00:00"
     },
     "collection-control/issue-sources/61.json": {
       "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
-      "checkedAt": "2026-12-03T11:53:56+00:00"
+      "checkedAt": "2026-12-10T19:41:40+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
-      "checkedAt": "2026-12-03T11:53:57+00:00"
+      "checkedAt": "2026-12-10T19:41:41+00:00"
     },
     "collection-control/issue-sources/64.json": {
       "status": "registered: issue-64-dot-oda-onepiece-20261029",
-      "checkedAt": "2026-12-03T11:53:58+00:00"
+      "checkedAt": "2026-12-10T19:41:42+00:00"
     },
     "collection-control/issue-sources/65.json": {
       "status": "registered: issue-65-dot-inoue-three-20261029",
-      "checkedAt": "2026-12-03T11:53:59+00:00"
+      "checkedAt": "2026-12-10T19:41:43+00:00"
     },
     "collection-control/issue-sources/66.json": {
       "status": "registered: issue-66-dot-togashi-two-20261029",
-      "checkedAt": "2026-12-03T11:54:00+00:00"
+      "checkedAt": "2026-12-10T19:41:44+00:00"
     },
     "collection-control/issue-sources/67.json": {
       "status": "registered: issue-67-dot-mizuki-two-20261029",
-      "checkedAt": "2026-12-03T11:54:01+00:00"
+      "checkedAt": "2026-12-10T19:41:45+00:00"
     },
     "collection-control/issue-sources/68.json": {
       "status": "registered: issue-68-dot-fujikoa-two-20261029",
-      "checkedAt": "2026-12-03T11:54:02+00:00"
+      "checkedAt": "2026-12-10T19:41:46+00:00"
     },
     "collection-control/issue-sources/69.json": {
       "status": "registered: issue-69-dot-ishinomori-three-20261029",
-      "checkedAt": "2026-12-03T11:54:03+00:00"
+      "checkedAt": "2026-12-10T19:41:47+00:00"
     },
     "collection-control/issue-sources/70.json": {
       "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
-      "checkedAt": "2026-12-03T11:54:04+00:00"
+      "checkedAt": "2026-12-10T19:41:48+00:00"
     },
     "collection-control/issue-sources/71.json": {
       "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
-      "checkedAt": "2026-12-03T11:54:05+00:00"
+      "checkedAt": "2026-12-10T19:41:49+00:00"
     },
     "collection-control/issue-sources/73.json": {
       "status": "registered: issue-73-dot-murata-onepunch-20261030",
-      "checkedAt": "2026-12-03T11:54:06+00:00"
+      "checkedAt": "2026-12-10T19:41:50+00:00"
     }
   },
   "publicApply": false,
   "recoveryRequests": {
     "issue-25-utc-recovery-01": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-03",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-02": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-01",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-03": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-04",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-06": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-07",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-07": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-08",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-08": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-09",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-09": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-10",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     }
   },
-  "checkedAt": "2026-12-03T11:59:42.703476+00:00"
+  "checkedAt": "2026-12-10T19:44:25.818778+00:00"
 }
