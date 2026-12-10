@@ -62,13 +62,13 @@
   },
   "requestSha256": "cb434c39ad43fc5b828ba608df40b56f268ab7ac3e0b177d5824ca1886c7e227",
   "kind": "issue-prepare",
-  "phase": "awaiting-recovery",
-  "generation": 8439,
+  "phase": "waiting-lock",
+  "generation": 12178,
   "attempts": 6,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-11-26T01:25:19+00:00",
-  "message": "Technical acquisition incomplete; no semantic hold or acceptance",
+  "updatedAt": "2026-12-10T19:43:48+00:00",
+  "message": "共通ロック使用中。次回に再確認する。",
   "result": {
     "schemaVersion": 1,
     "status": "technical-incomplete",
@@ -116,5 +116,5 @@
     }
   },
   "executionComplete": false,
-  "retryAt": 0
+  "retryAt": 1796930913.4818494
 }
