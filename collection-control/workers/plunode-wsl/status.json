@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T03:20:00+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T02:37:26.613667+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T06:00:00+00:00",
-    "windowEndAt": "2026-12-11T09:00:00+00:00"
+    "eligibleAt": "2026-12-11T02:37:26.613667+00:00",
+    "windowEndAt": "2026-12-11T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-62-dot-akutami-jujutsu-20261028",
-    "startedAt": "2026-12-11T02:27:15.934147+00:00",
-    "limitAt": "2026-12-11T03:10:00+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-46-dot-aoyama-three-20261027",
-    "endedAt": "2026-12-11T02:17:14.098271+00:00"
+    "requestId": "issue-62-dot-akutami-jujutsu-20261028",
+    "endedAt": "2026-12-11T02:27:26.613669+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 5,
-    "waiting-control": 41,
-    "completed": 13,
+    "waiting-control": 40,
+    "completed": 14,
     "awaiting-recovery": 3
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T02:27:17.394160+00:00"
+  "checkedAt": "2026-12-11T02:28:00.232251+00:00"
 }
