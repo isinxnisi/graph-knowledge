@@ -27,11 +27,11 @@
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
   "nextStartAt": "2026-12-11T08:48:28.992311+00:00",
-  "phase": "interval",
+  "phase": "closing-window",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "interval",
+    "reason": "closing-window",
     "eligibleAt": "2026-12-11T18:00:00+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
@@ -192,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T08:38:58.396088+00:00"
+  "checkedAt": "2026-12-11T08:49:10.587487+00:00"
 }
