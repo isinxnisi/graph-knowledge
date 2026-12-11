@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T08:48:28.992311+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-11T19:06:07.028336+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-11T18:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-11T19:06:07.028336+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-42-matsumoto-recovery-20261026",
+    "startedAt": "2026-12-11T18:01:07.028339+00:00",
+    "limitAt": "2026-12-11T18:56:07.028336+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-01",
     "endedAt": "2026-12-11T08:38:28.992312+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T17:52:09.563678+00:00"
+  "checkedAt": "2026-12-11T18:01:08.577449+00:00"
 }
