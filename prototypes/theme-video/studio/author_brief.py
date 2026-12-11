@@ -136,7 +136,8 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
             paragraphs.append(f"今回の日本語の語りは AivisSpeech の {japanese_voice['label']} です。"
                               "say.py ja で合成し、元の編集素材を使うときも、既存の語りは今回の声で録り直してください。"
                               "音声の実測時間を使って編集し、クレジットは say.py が返す表記を使ってください。")
-        paragraphs.append("日本語で届けます。声に出して通る言葉を選び、字幕の漢字や名前には、合成する声の読みを添えられます。")
+        paragraphs.append("日本語で届けます。字幕には元の表記を残し、名前と数字・助数詞は文中での読みを確認してください。"
+                          "時間の「5分」は「ゴフン」、単独の「8」は「ハチ」です。分数や日付などの読み分けは TOOLS.md を参照してください。")
     else:
         if not kind:
             if original:

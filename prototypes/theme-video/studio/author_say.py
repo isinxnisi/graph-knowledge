@@ -3,9 +3,27 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import time
 import uuid
 import wave
+
+
+# This file is also copied into the author's standalone workspace as say.py.
+# Match whole numbers, including full-width digits. Leave identifiers, decimals,
+# counters and fractions to the sentence reading or its explicit override.
+_NUMBER_START = r"(?<![0-9０-９a-zA-Zａ-ｚＡ-Ｚ〇零一二三四五六七八九十百千万億兆])(?<!\d[.,，．])"
+_NUMBER_END = r"$|[\s。、，,.．！？!?」』）)：:やとのがをにはでもか]"
+_EIGHT = re.compile(_NUMBER_START + r"[8８](?![.,，．]\d)(?=" + _NUMBER_END + r")")
+_FIVE_MINUTES = re.compile(
+    _NUMBER_START + r"(?<!割)(?<![5５]分)[5５][ 　]*分"
+    r"(?!の\s*[0-9０-９〇零一二三四五六七八九十百千万億兆])"
+    r"(?=間|前|後|半|ほど|くらい|程度|以上|以内|未満|ごと|ずつ|かか|経|おき|" + _NUMBER_END + r")"
+)
+
+
+def common_japanese_reading(text):
+    return _EIGHT.sub("ハチ", _FIVE_MINUTES.sub("ゴフン", text))
 
 
 def speech_id(lang, reading, japanese_voice=None):
@@ -27,13 +45,14 @@ def main():
     japanese_voice = None
     if args.lang == "ja" and request.is_file():
         japanese_voice = json.loads(request.read_text(encoding="utf-8")).get("japaneseVoice")
-    key = speech_id(args.lang, args.reading, japanese_voice)
+    reading = common_japanese_reading(args.reading) if args.lang == "ja" else args.reading
+    key = speech_id(args.lang, reading, japanese_voice)
     name = ".speech-" + key
     result = work / (name + ".wav")
     if not result.exists():
         (work / (name + ".error")).unlink(missing_ok=True)
         pending = work / (name + "-" + uuid.uuid4().hex + ".tmp")
-        pending.write_text(json.dumps({"lang": args.lang, "reading": args.reading}, ensure_ascii=False), encoding="utf-8")
+        pending.write_text(json.dumps({"lang": args.lang, "reading": reading}, ensure_ascii=False), encoding="utf-8")
         pending.replace(work / (name + ".json"))
     end = time.monotonic() + 240
     while not result.is_file():

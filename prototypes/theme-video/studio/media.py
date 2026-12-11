@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from channel_sound import opening_notes
 from channel_style import BLUE, BOLD, ChannelFrame, FOOT, H, INK, ORANGE, PAPER, SANS, SERIF, STYLE, W
 from speech_reading import apply_readings, protected_breaks, validate_readings
+from author_say import common_japanese_reading
 
 
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -179,7 +180,8 @@ def _save_wav(path_or_stream, pcm):
 
 def _speech(text, lang, voice, engine):
     if lang == "ja":
-        spoken = re.sub(r"HD\s*84[,]?406", "エイチディー、はちまんよんせんよんひゃくろく", text, flags=re.I)
+        spoken = common_japanese_reading(text)
+        spoken = re.sub(r"HD\s*84[,]?406", "エイチディー、はちまんよんせんよんひゃくろく", spoken, flags=re.I)
         spoken = re.sub(r"NIRCam", "ニアカム", spoken, flags=re.I)
     else:
         spoken = re.sub(r"HD\s*84[,]?406", "H D eighty-four four oh six", text, flags=re.I)

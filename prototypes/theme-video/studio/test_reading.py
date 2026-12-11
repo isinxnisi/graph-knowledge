@@ -10,10 +10,21 @@ import wave
 import numpy as np
 
 import media
+from author_say import common_japanese_reading
 from speech_reading import apply_readings, validate_readings
 
 
 class SceneReadingTest(unittest.TestCase):
+    def test_common_number_readings_and_explicit_exceptions(self):
+        self.assertEqual(common_japanese_reading("残り5分。あと５分で、数字は８。8と8。"),
+                         "残りゴフン。あとゴフンで、数字はハチ。ハチとハチ。")
+        for text in ("15分", "５０５分", "1.5分", "5分の1", "５分の一", "5分割", "5分咲き",
+                     "5分5分", "3割5分", "18", "１８", "8日", "8分", "8つ", "8.5", "0.8", "型番A8"):
+            with self.subTest(text=text):
+                self.assertEqual(common_japanese_reading(text), text)
+        manual = apply_readings("勝率は5分。", [{"text": "5分", "kana": "ごぶ"}])
+        self.assertEqual(common_japanese_reading(manual), "勝率はゴブ。")
+
     def test_canonical_map_repeated_surface_and_single_pass(self):
         sentence = "一日と一日、そしてつい。"
         words = validate_readings(sentence, [
