@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T00:31:50.513180+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T01:36:52.972522+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T00:31:50.513180+00:00",
+    "eligibleAt": "2026-12-11T01:36:52.972522+00:00",
     "windowEndAt": "2026-12-11T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-5-dot-tezuka-adolf-20261025-batch-01",
+    "startedAt": "2026-12-11T00:31:52.972527+00:00",
+    "limitAt": "2026-12-11T01:26:52.972522+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-70-dot-fujikof-doraemon-20261029",
     "endedAt": "2026-12-11T00:21:50.513183+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T00:22:21.813778+00:00"
+  "checkedAt": "2026-12-11T00:31:54.731594+00:00"
 }
