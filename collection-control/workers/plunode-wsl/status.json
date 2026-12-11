@@ -26,31 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T21:15:15.603850+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T20:20:40.604974+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T21:15:15.603850+00:00",
+    "eligibleAt": "2026-12-11T20:20:40.604974+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-69-dot-ishinomori-three-20261029",
-    "startedAt": "2026-12-11T20:10:15.603852+00:00",
-    "limitAt": "2026-12-11T21:05:15.603850+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-57-dot-oshima-two-20261028-batch-01",
-    "endedAt": "2026-12-11T19:58:48.391204+00:00"
+    "requestId": "issue-69-dot-ishinomori-three-20261029",
+    "endedAt": "2026-12-11T20:10:40.604976+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
     "waiting-control": 12,
     "completed": 35,
-    "awaiting-recovery": 5,
-    "running": 1
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T20:10:27.136940+00:00"
+  "checkedAt": "2026-12-11T20:11:08.204470+00:00"
 }
