@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T21:04:31.779837+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T22:09:39.731951+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T21:04:31.779837+00:00",
-    "windowEndAt": "2026-12-11T22:00:00+00:00"
+    "eligibleAt": "2026-12-12T00:00:00+00:00",
+    "windowEndAt": "2026-12-12T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-62-dot-akutami-jujutsu-20261028-batch-01",
+    "startedAt": "2026-12-11T21:04:39.731954+00:00",
+    "limitAt": "2026-12-11T21:59:39.731951+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-73-dot-murata-onepunch-20261030",
     "endedAt": "2026-12-11T20:54:31.779840+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T20:54:59.669447+00:00"
+  "checkedAt": "2026-12-11T21:04:41.174535+00:00"
 }
