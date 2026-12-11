@@ -362,6 +362,21 @@ class Ledger:
             with db:
                 yield db
 
+    @contextmanager
+    def claim_db(self):
+        """Let polling workers try again if another writer still owns the lock."""
+        with self.db() as db:
+            try:
+                db.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as error:
+                code = getattr(error, "sqlite_errorcode", None)
+                busy = str(error) == "database is locked" if code is None else (code & 0xff) == sqlite3.SQLITE_BUSY
+                if not busy:
+                    raise
+                yield None
+                return
+            yield db
+
     def repeat(self, db, key, digest):
         row = db.execute("SELECT * FROM requests WHERE key=?", (key,)).fetchone()
         if row and row["digest"] != digest:
@@ -421,8 +436,9 @@ class Ledger:
         return {"id": trial}
 
     def work_voice_trial(self, render=None):
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.claim_db() as db:
+            if db is None:
+                return False
             row = db.execute("""SELECT t.*,r.plan FROM voice_trials t JOIN runs r ON r.id=t.source_run
                                 JOIN cases c ON c.id=t.case_id
                                 WHERE t.status='queued' AND c.trashed_at IS NULL AND c.purge_state IS NULL
@@ -544,8 +560,9 @@ class Ledger:
         return result
 
     def work_ideas(self, generator):
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.claim_db() as db:
+            if db is None:
+                return False
             batch = db.execute("""SELECT * FROM idea_batches WHERE status='queued'
                                   ORDER BY created,rowid LIMIT 1""").fetchone()
             if not batch:
@@ -1419,8 +1436,9 @@ class Ledger:
             self.wake.set()
 
     def process_next(self, generate, render, *, produce=None):
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.claim_db() as db:
+            if db is None:
+                return False
             row = db.execute("""SELECT r.*,c.snapshot,c.brief,a.proposal,a.research,i.idea_id AS selected_idea_id,
                                    f.text AS finish_prompt,s.text AS short_prompt
                             FROM runs r JOIN cases c ON r.case_id=c.id

@@ -103,8 +103,9 @@ class PublicationCaptions:
         return "ready", None
 
     def work_once(self):
-        with self.ledger.db() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.ledger.claim_db() as db:
+            if db is None:
+                return False
             row = db.execute("SELECT case_id,run_id,lang FROM publication_captions WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
             if not row:
                 return False

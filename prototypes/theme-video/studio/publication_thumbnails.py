@@ -255,8 +255,9 @@ class PublicationThumbnails:
         return state
 
     def work_once(self):
-        with self.ledger.db() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.ledger.claim_db() as db:
+            if db is None:
+                return False
             job = db.execute("SELECT * FROM thumbnail_designs WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
             if not job:
                 return False

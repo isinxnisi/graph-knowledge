@@ -3,10 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 from threading import Event
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from editor import MaterialRequired
 from ledger import Ledger
@@ -36,6 +37,25 @@ class LedgerTest(unittest.TestCase):
         (out / "video.mp4").write_bytes(lang.encode())
         (out / "subtitles.srt").write_text(plan["scenes"][0][lang]["narration"], encoding="utf-8")
         (out / "timings.json").write_text(json.dumps([{"id": "s1", "start": 0, "end": 1}]))
+
+    def test_worker_retries_the_same_queued_run_after_writer_contention(self):
+        self.request.update(language="ja")
+        run = self.create()["runId"]
+        generate = Mock(return_value=self.plan)
+        connect = sqlite3.connect
+        with self.desk.db() as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            with patch("ledger.sqlite3.connect", side_effect=lambda path, timeout: connect(path, timeout=0)):
+                self.assertFalse(self.desk.process_next(generate, self.render))
+                self.assertFalse(self.desk.work_voice_trial())
+                self.assertFalse(self.desk.work_ideas(Mock()))
+            self.assertEqual(writer.execute("SELECT status FROM runs WHERE id=?", (run,)).fetchone()[0], "queued")
+            generate.assert_not_called()
+        self.assertTrue(self.desk.process_next(generate, self.render))
+        self.assertFalse(self.desk.process_next(generate, self.render))
+        generate.assert_called_once()
+        with self.desk.db() as db:
+            self.assertEqual(db.execute("SELECT status FROM runs WHERE id=?", (run,)).fetchone()[0], "done")
 
     def test_parallel_workers_claim_distinct_cases_and_pause_and_resume_independently(self):
         self.request.update(language="ja")
