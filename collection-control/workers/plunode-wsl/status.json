@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T18:11:19.415098+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T19:17:15.784293+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T18:11:19.415098+00:00",
+    "eligibleAt": "2026-12-11T19:17:15.784293+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-50-dot-endo-tista-20261027",
+    "startedAt": "2026-12-11T18:12:15.784297+00:00",
+    "limitAt": "2026-12-11T19:07:15.784293+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-matsumoto-recovery-20261026",
     "endedAt": "2026-12-11T18:01:19.415099+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T18:03:56.522023+00:00"
+  "checkedAt": "2026-12-11T18:12:17.313417+00:00"
 }
