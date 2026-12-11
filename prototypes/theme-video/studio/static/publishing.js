@@ -1588,18 +1588,20 @@ function buildPlacementEditor(editor, placement, environment, entries, checkIssu
 }
 async function placementWorks(entries) {
   // An already running production keeps the previous server process until its render finishes.
-  const needsDetail = entries.filter((item) => item.videoId && !placementVideoName(item));
+  const needsDetail = entries.filter((item) => item.videoId && item.caseId &&
+    (!placementVideoName(item) || (item.runId && !item.attempt)));
   const ids = [...new Set(needsDetail.map((item) => item.caseId))];
   const details = new Map(await Promise.all(ids.map(async (id) =>
     [id, await api("/api/cases/" + encodeURIComponent(id)).catch(() => null)])));
   return entries.map((item) => {
     const detail = details.get(item.caseId);
-    if (!detail || placementVideoName(item)) return item;
+    if (!detail || (placementVideoName(item) && item.attempt)) return item;
     const index = detail.runs.findIndex((run) => run.id === item.runId);
     const run = detail.runs[index];
-    return {...item, title: run?.plan?.titles?.[item.lang] || detail.title, themeTitle:detail.themeTitle,
+    return {...item, title: placementVideoName(item) || run?.plan?.titles?.[item.lang] || detail.title, themeTitle:detail.themeTitle,
       themeId:detail.themeId, format:detail.shortSource ? "short" : "landscape",
-      attempt:index < 0 ? null : detail.runs.length - index, thumbnail:run?.editions?.[item.lang]?.contactSheet};
+      attempt:item.attempt || (index < 0 ? null : detail.runs.length - index),
+      thumbnail:item.thumbnail || run?.editions?.[item.lang]?.contactSheet};
   });
 }
 async function loadPlacementCandidates() {
@@ -1736,7 +1738,7 @@ function openThemePlacementBatch(trigger, works) {
     const rows = batchPlacementRows(group, placement, videos.items, draft);
     const current = node("header", null, "youtube-batch-target");
     current.append(node("h3", placement.title), node("p", placementEnvironmentLabel(environment.id) +
-      " ・ 公開第" + placement.revision + "版 ・ テーマ画面の冒頭", "youtube-batch-destination"));
+      " ・ テーマ公開第" + placement.revision + "版 ・ テーマ画面の冒頭", "youtube-batch-destination"));
     reader.replaceChildren(current);
     const form = node("div", null, "placement-batch-rows");
     const controls = [];
@@ -1747,11 +1749,10 @@ function openThemePlacementBatch(trigger, works) {
       line.append(detail);
       for (const edition of row.editions) {
         const field = node("div", null, "placement-batch-language");
-        const title = edition.current.map((item) => placementVideoName(item) || item.videoId).join(" ／ ");
-        const caption = node("small", title ? "掲載中 " + title : edition.choices.length ? "" : "掲載できる動画なし", "subtle");
-        caption.title = title;
+        const only = edition.current.length === 1 ? edition.current[0] : null;
+        const keep = only?.attempt ? "掲載中の試行 " + only.attempt + " を維持" : "掲載中の動画を維持";
         const select = publishSelect(field, languageName[edition.lang], edition.key, [
-          ["", edition.current.length ? "掲載中の動画を維持" : "追加しない"],
+          ["", edition.current.length ? keep : "追加しない"],
           ...edition.choices.map((item) => [item.videoId, [
             item.attempt && "試行 " + item.attempt,
             item.publishAt ? "公開予約" : item.privatePlacement ? "非公開" : youtubeLabels[item.privacy],
@@ -1766,7 +1767,16 @@ function openThemePlacementBatch(trigger, works) {
           preview.replaceChildren();
           update();
         };
-        field.append(caption);
+        for (const item of edition.current) {
+          const caption = node("small", null, "placement-current");
+          caption.append(node("strong", "掲載中 · " + (item.attempt ? "試行 " + item.attempt : "試行番号不明")));
+          const link = externalLink("https://www.youtube.com/watch?v=" + encodeURIComponent(item.videoId),
+            placementVideoName(item) || item.videoId);
+          link.className = "text-link";
+          caption.append(link);
+          field.append(caption);
+        }
+        if (!edition.current.length && !edition.choices.length) field.append(node("small", "掲載できる動画なし", "subtle"));
         controls.push({select, edition});
         line.append(field);
       }

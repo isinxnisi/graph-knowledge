@@ -683,8 +683,9 @@ button.library-thumb { cursor: zoom-in; }
 .placement-batch-language { min-width: 0; }
 .placement-batch-language label { margin: 0; font-size: 12px; }
 .placement-batch-language select { min-width: 0; }
-.placement-batch-language small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.placement-batch-language small:empty { display: none; }
+.placement-batch-language small { display: block; }
+.placement-current { overflow-wrap: anywhere; }
+.placement-current strong { display: block; }
 .placement-batch-actions {
   display: flex;
   flex-wrap: wrap;
