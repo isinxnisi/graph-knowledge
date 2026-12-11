@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T07:34:25.168808+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T08:39:27.216956+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T07:34:25.168808+00:00",
+    "eligibleAt": "2026-12-11T08:39:27.216956+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-04",
+    "startedAt": "2026-12-11T07:34:27.216960+00:00",
+    "limitAt": "2026-12-11T08:29:27.216956+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-64-dot-oda-onepiece-20261029",
     "endedAt": "2026-12-11T07:24:25.168810+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T07:24:56.850300+00:00"
+  "checkedAt": "2026-12-11T07:34:28.758136+00:00"
 }
