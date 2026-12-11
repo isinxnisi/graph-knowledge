@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T07:57:25.849190+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T07:02:35.462047+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T07:57:25.849190+00:00",
+    "eligibleAt": "2026-12-11T07:02:35.462047+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-utc-recovery-04",
-    "startedAt": "2026-12-11T06:52:25.849192+00:00",
-    "limitAt": "2026-12-11T07:47:25.849190+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-47-dot-yukimura-two-20261027",
-    "endedAt": "2026-12-11T06:42:24.082237+00:00"
+    "requestId": "issue-25-utc-recovery-04",
+    "endedAt": "2026-12-11T06:52:35.462049+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 6,
-    "waiting-control": 34,
-    "completed": 18,
+    "waiting-control": 33,
+    "completed": 19,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -173,7 +169,7 @@
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
-      "phase": "waiting-control"
+      "phase": "completed"
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T06:52:27.153562+00:00"
+  "checkedAt": "2026-12-11T06:52:50.152767+00:00"
 }
