@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T21:36:49.982332+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T22:20:00+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T21:36:49.982332+00:00",
-    "windowEndAt": "2026-12-11T22:00:00+00:00"
+    "eligibleAt": "2026-12-12T00:00:00+00:00",
+    "windowEndAt": "2026-12-12T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-07",
+    "startedAt": "2026-12-11T21:38:25.086737+00:00",
+    "limitAt": "2026-12-11T22:10:00+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-65-dot-inoue-three-20261029-batch-01",
     "endedAt": "2026-12-11T21:26:49.982336+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T21:26:51.999004+00:00"
+  "checkedAt": "2026-12-11T21:38:26.472734+00:00"
 }
