@@ -26,8 +26,8 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T03:20:00+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T02:47:34.479198+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
@@ -35,19 +35,15 @@
     "eligibleAt": "2026-12-11T06:00:00+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1-batch-05",
-    "startedAt": "2026-12-11T02:37:29.038213+00:00",
-    "limitAt": "2026-12-11T03:10:00+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-62-dot-akutami-jujutsu-20261028",
-    "endedAt": "2026-12-11T02:27:26.613669+00:00"
+    "requestId": "issue-25-manga23-20261019-repair1-batch-05",
+    "endedAt": "2026-12-11T02:37:34.479202+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 5,
-    "waiting-control": 40,
+    "blocked": 6,
+    "waiting-control": 39,
     "completed": 14,
     "awaiting-recovery": 3
   },
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T02:37:30.565340+00:00"
+  "checkedAt": "2026-12-11T02:38:00.949757+00:00"
 }
