@@ -294,12 +294,7 @@ function drawProductionLibrary() {
     if (adopted.length) {
       titleRow.append(node("span", "採用済み（" + adopted.join("・") + "）", "library-adopted"));
     }
-    const videos = item.activeRuns?.filter(run => !run.scriptFirst);
-    if (videos?.length) {
-      const badge = node("span", videos.some(run => run.status === "running") ? "生成中" : "待機中", "library-generating");
-      badge.title = videos.map(run => run.progress).filter(Boolean).join(" ／ ");
-      titleRow.append(badge);
-    }
+    appendVideoRunBadges(titleRow, videoRuns(item));
     text.append(titleRow, node("small", item.themeTitle + (item.shortSourceTitle ? " · ショート" : " · 横長")));
     work.append(frame, text);
     libraryCell(row, "").append(work);
@@ -511,7 +506,21 @@ const themePublishedDate = new Intl.DateTimeFormat("ja-JP", {
 
 const themeText = (value) => String(value || "").normalize("NFKC").toLocaleLowerCase();
 const themeHasVideo = (item) => Boolean(item.completedLangs?.length);
-const themeGenerating = (item) => item.activeRuns?.some((run) => run.status === "running" && !run.scriptFirst);
+const videoRuns = (item) => (item.activeRuns || []).filter(run => !run.scriptFirst && pending(run));
+
+function appendVideoRunBadges(parent, runs, {summary = false} = {}) {
+  for (const status of ["running", "queued"]) {
+    const matching = runs.filter(run => run.status === status);
+    if (!matching.length) continue;
+    const languages = ["ja", "en"].filter(lang => matching.some(run => run.langs.includes(lang)));
+    const language = languages.length === 2 ? "日英" : productionLanguage[languages[0]];
+    const label = [!summary && language, jobName[status], (summary || matching.length > 1) && matching.length + "件"]
+      .filter(Boolean).join(" ");
+    const badge = node("span", label, status === "queued" ? "library-queued" : "library-generating");
+    badge.title = matching.map(run => run.progress).filter(Boolean).join(" ／ ");
+    parent.append(badge);
+  }
+}
 
 function themeVideoGroups(themes, cases) {
   const groups = new Map(themes.map((theme) => [theme.id, {...theme, current: true, works: []}]));
@@ -538,7 +547,8 @@ function themeVideoWork(item) {
   const text = node("div", null, "library-work-text");
   const name = node("div", null, "library-work-title");
   name.append(title);
-  if (themeGenerating(item)) name.append(node("span", "生成中", "library-generating"));
+  const runs = videoRuns(item);
+  if (runs.length) appendVideoRunBadges(name, runs);
   else if (!themeHasVideo(item)) name.append(node("span", "未完成", "theme-video-muted"));
   const adopted = [item.accepted?.ja && "日", item.accepted?.en && "英"].filter(Boolean);
   if (adopted.length) name.append(node("span", "採用 " + adopted.join("・"), "library-adopted"));
@@ -830,11 +840,13 @@ function drawThemeVideoList() {
     const checks = themeVideoList.checks?.[group.id] || [];
     if (themeVideoList.checks && !themeStageFilterAllows(stageCriteria, checks)) continue;
     const hasVideo = group.works.some(themeHasVideo);
-    const generating = group.works.some(themeGenerating);
+    const runs = group.works.flatMap(videoRuns);
     if ((filter === "unstarted" && group.works.length) || (filter === "none" && hasVideo)
-      || (filter === "ready" && !hasVideo) || (filter === "running" && !generating)) continue;
-    const works = !q || themeText(group.title).includes(q) ? group.works
-      : group.works.filter((item) => themeText(item.title).includes(q));
+      || (filter === "ready" && !hasVideo) || (filter === "running" && !runs.some(run => run.status === "running"))) continue;
+    const candidates = filter === "queued" ? group.works.filter(item => videoRuns(item).some(run => run.status === "queued")) : group.works;
+    if (filter === "queued" && !candidates.length) continue;
+    const works = !q || themeText(group.title).includes(q) ? candidates
+      : candidates.filter((item) => themeText(item.title).includes(q));
     if (q && !themeText(group.title).includes(q) && !works.length) continue;
     count++;
 
@@ -866,8 +878,8 @@ function drawThemeVideoList() {
     }
     if (!group.current && themeVideoList.catalogAvailable) summary.append(node("span", "公開一覧外", "theme-video-muted"));
     if (group.works.length) summary.append(node("span", group.works.length + "件"));
-    if (generating) summary.append(node("span", "生成中", "library-generating"));
-    if (!hasVideo && !generating) summary.append(node("span", group.works.length ? "完成動画なし" : "制作なし", "theme-video-muted"));
+    appendVideoRunBadges(summary, runs, {summary: true});
+    if (!hasVideo && !runs.length) summary.append(node("span", group.works.length ? "完成動画なし" : "制作なし", "theme-video-muted"));
     const date = node("time", null, "theme-video-published");
     if (millis(group.firstPublishedAt)) {
       date.dateTime = group.firstPublishedAt;
