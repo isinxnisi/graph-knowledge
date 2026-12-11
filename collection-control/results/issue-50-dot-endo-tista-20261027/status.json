@@ -62,13 +62,13 @@
   },
   "requestSha256": "cb434c39ad43fc5b828ba608df40b56f268ab7ac3e0b177d5824ca1886c7e227",
   "kind": "issue-prepare",
-  "phase": "awaiting-recovery",
-  "generation": 12232,
+  "phase": "retry-wait",
+  "generation": 12486,
   "attempts": 7,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-11T00:53:03+00:00",
-  "message": "Technical acquisition incomplete; no semantic hold or acceptance",
+  "updatedAt": "2026-12-11T09:42:05+00:00",
+  "message": "GitHub Issue read failed: HTTP 503",
   "result": {
     "schemaVersion": 1,
     "status": "technical-incomplete",
@@ -116,5 +116,5 @@
     }
   },
   "executionComplete": false,
-  "retryAt": 0
+  "retryAt": 1796985727.6673691
 }
