@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T08:29:15.572791+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T07:34:25.168808+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T08:29:15.572791+00:00",
+    "eligibleAt": "2026-12-11T07:34:25.168808+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-64-dot-oda-onepiece-20261029",
-    "startedAt": "2026-12-11T07:24:15.572794+00:00",
-    "limitAt": "2026-12-11T08:19:15.572791+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-49-dot-hara-souten-20261027",
-    "endedAt": "2026-12-11T07:14:12.897467+00:00"
+    "requestId": "issue-64-dot-oda-onepiece-20261029",
+    "endedAt": "2026-12-11T07:24:25.168810+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 6,
-    "waiting-control": 31,
-    "completed": 21,
+    "waiting-control": 30,
+    "completed": 22,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T07:24:16.950218+00:00"
+  "checkedAt": "2026-12-11T07:24:56.850300+00:00"
 }
