@@ -471,8 +471,6 @@ textarea { resize: vertical; }
 #english-batch .inline { flex-wrap: wrap; justify-content: flex-start; }
 #english-batch p, #english-batch-result p { margin: 4px 0; }
 #english-batch label { display: inline-flex; gap: 5px; align-items: center; }
-#english-batch input, .library-work .english-batch-check { width: 16px; min-height: 0; height: 16px; margin: 0; accent-color: var(--teal); }
-.library-work .english-batch-check { flex: 0 0 16px; }
 button.library-thumb { cursor: zoom-in; }
 .library-thumb-play { position: absolute; right: 3px; bottom: 3px; z-index: 1; padding: 0 4px; border-radius: 3px; background: #17292ddd; color: white; font-size: 10px; }
 .library-generating, .library-adopted { flex: none; padding: 0 5px; border-radius: 3px; font-size: 11px; font-weight: 700; white-space: nowrap; }
