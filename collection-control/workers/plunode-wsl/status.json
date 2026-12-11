@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T06:52:24.082235+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T07:57:25.849190+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T06:52:24.082235+00:00",
+    "eligibleAt": "2026-12-11T07:57:25.849190+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-utc-recovery-04",
+    "startedAt": "2026-12-11T06:52:25.849192+00:00",
+    "limitAt": "2026-12-11T07:47:25.849190+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-47-dot-yukimura-two-20261027",
     "endedAt": "2026-12-11T06:42:24.082237+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T06:43:06.181174+00:00"
+  "checkedAt": "2026-12-11T06:52:27.153562+00:00"
 }
