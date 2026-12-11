@@ -26,31 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T19:17:15.784293+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T18:22:45.939377+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T19:17:15.784293+00:00",
+    "eligibleAt": "2026-12-11T18:22:45.939377+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-50-dot-endo-tista-20261027",
-    "startedAt": "2026-12-11T18:12:15.784297+00:00",
-    "limitAt": "2026-12-11T19:07:15.784293+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026",
-    "endedAt": "2026-12-11T18:01:19.415099+00:00"
+    "requestId": "issue-50-dot-endo-tista-20261027",
+    "endedAt": "2026-12-11T18:12:45.939382+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 8,
     "waiting-control": 23,
     "completed": 27,
-    "awaiting-recovery": 3,
-    "running": 1
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T18:12:29.215323+00:00"
+  "checkedAt": "2026-12-11T18:13:48.234220+00:00"
 }
