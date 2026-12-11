@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T18:22:45.939377+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T19:28:17.265848+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T18:22:45.939377+00:00",
+    "eligibleAt": "2026-12-11T19:28:17.265848+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-59-dot-kubo-two-20261028",
+    "startedAt": "2026-12-11T18:23:17.265852+00:00",
+    "limitAt": "2026-12-11T19:18:17.265848+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-50-dot-endo-tista-20261027",
     "endedAt": "2026-12-11T18:12:45.939382+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T18:13:48.234220+00:00"
+  "checkedAt": "2026-12-11T18:23:18.912317+00:00"
 }
