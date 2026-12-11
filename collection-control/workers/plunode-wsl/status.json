@@ -26,31 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T07:47:01.137623+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T06:52:24.082235+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T07:47:01.137623+00:00",
+    "eligibleAt": "2026-12-11T06:52:24.082235+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-47-dot-yukimura-two-20261027",
-    "startedAt": "2026-12-11T06:42:01.137625+00:00",
-    "limitAt": "2026-12-11T07:37:01.137623+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
-    "endedAt": "2026-12-11T06:30:48.344486+00:00"
+    "requestId": "issue-47-dot-yukimura-two-20261027",
+    "endedAt": "2026-12-11T06:42:24.082237+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 6,
     "waiting-control": 34,
     "completed": 18,
-    "running": 1,
-    "awaiting-recovery": 3
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T06:42:11.214590+00:00"
+  "checkedAt": "2026-12-11T06:43:06.181174+00:00"
 }
