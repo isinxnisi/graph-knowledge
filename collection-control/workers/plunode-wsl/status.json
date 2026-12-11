@@ -26,31 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T01:26:22.513514+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T00:31:50.513180+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T01:26:22.513514+00:00",
+    "eligibleAt": "2026-12-11T00:31:50.513180+00:00",
     "windowEndAt": "2026-12-11T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-70-dot-fujikof-doraemon-20261029",
-    "startedAt": "2026-12-11T00:21:22.513517+00:00",
-    "limitAt": "2026-12-11T01:16:22.513514+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-51-dot-araki-rohan-20261027",
-    "endedAt": "2026-12-11T00:11:20.204559+00:00"
+    "requestId": "issue-70-dot-fujikof-doraemon-20261029",
+    "endedAt": "2026-12-11T00:21:50.513183+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "waiting-control": 52,
     "blocked": 2,
     "completed": 6,
-    "awaiting-recovery": 1,
-    "running": 1
+    "awaiting-recovery": 2
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T00:21:35.375620+00:00"
+  "checkedAt": "2026-12-11T00:22:21.813778+00:00"
 }
