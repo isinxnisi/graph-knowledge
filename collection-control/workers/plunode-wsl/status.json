@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T20:21:31.051913+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T19:26:42.941017+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T20:21:31.051913+00:00",
+    "eligibleAt": "2026-12-11T19:26:42.941017+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-66-dot-togashi-two-20261029",
-    "startedAt": "2026-12-11T19:16:31.051917+00:00",
-    "limitAt": "2026-12-11T20:11:31.051913+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-68-dot-fujikoa-two-20261029-batch-01",
-    "endedAt": "2026-12-11T19:05:17.830509+00:00"
+    "requestId": "issue-66-dot-togashi-two-20261029",
+    "endedAt": "2026-12-11T19:16:42.941020+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 8,
-    "waiting-control": 18,
-    "completed": 31,
+    "waiting-control": 17,
+    "completed": 32,
     "awaiting-recovery": 5
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T19:16:32.686322+00:00"
+  "checkedAt": "2026-12-11T19:17:26.947627+00:00"
 }
