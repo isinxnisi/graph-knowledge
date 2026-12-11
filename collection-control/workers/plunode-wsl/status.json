@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T18:43:45.178987+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-11T19:49:18.018235+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T18:43:45.178987+00:00",
+    "eligibleAt": "2026-12-11T19:49:18.018235+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-61-dot-gotouge-kimetsu-20261028",
+    "startedAt": "2026-12-11T18:44:18.018239+00:00",
+    "limitAt": "2026-12-11T19:39:18.018235+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-65-dot-inoue-three-20261029",
     "endedAt": "2026-12-11T18:33:45.178989+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T18:34:20.799413+00:00"
+  "checkedAt": "2026-12-11T18:44:19.389624+00:00"
 }
