@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T08:19:03.437059+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T07:24:12.897465+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T08:19:03.437059+00:00",
+    "eligibleAt": "2026-12-11T07:24:12.897465+00:00",
     "windowEndAt": "2026-12-11T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-49-dot-hara-souten-20261027",
-    "startedAt": "2026-12-11T07:14:03.437062+00:00",
-    "limitAt": "2026-12-11T08:09:03.437059+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-56-dot-urushibara-two-20261028-batch-01",
-    "endedAt": "2026-12-11T07:02:47.094540+00:00"
+    "requestId": "issue-49-dot-hara-souten-20261027",
+    "endedAt": "2026-12-11T07:14:12.897467+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 6,
-    "waiting-control": 32,
-    "completed": 20,
+    "waiting-control": 31,
+    "completed": 21,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T07:14:04.742861+00:00"
+  "checkedAt": "2026-12-11T07:14:51.226388+00:00"
 }
