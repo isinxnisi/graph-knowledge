@@ -98,7 +98,16 @@
           <label>配信・掲載<select id="library-publication"><option value="">すべて</option><option value="unlisted">限定公開</option><option value="public">公開</option><option value="private">非公開</option><option value="pending">送信・処理中</option><option value="published">テーマ掲載あり</option><option value="unpublished">未掲載</option></select></label>
           <label>並び順<select id="library-sort"><option value="created">作成日時が新しい順</option><option value="updated">更新日時が新しい順</option><option value="rating">評価順</option><option value="theme">テーマ名順</option></select></label>
         </form>
-        <div class="library-summary"><p id="library-count" class="library-count" role="status"></p><button id="library-refresh" type="button" class="quiet small">一覧を更新</button></div>
+        <div class="library-summary"><p id="library-count" class="library-count" role="status"></p><div class="inline"><button id="english-batch-toggle" type="button" class="secondary small" aria-expanded="false" aria-controls="english-batch">英語版を一括生成</button><button id="library-refresh" type="button" class="quiet small">一覧を更新</button></div></div>
+        <div id="english-batch" hidden>
+          <p>英語版が未完成・未受付の作品を選べます。元映像は採用済みの日本語版、未採用なら最新の日本語完成版です。</p>
+          <div class="inline">
+            <label><input id="english-batch-all" type="checkbox"> 表示中の対象をすべて選ぶ</label>
+            <label>制作モデル <select id="english-batch-model"><option value="">日本語版と同じモデル・強さ</option></select></label>
+            <button id="english-batch-submit" type="button" disabled>選択した0件の英語動画を生成</button>
+          </div>
+        </div>
+        <div id="english-batch-result" role="status" aria-live="polite" hidden></div>
         <table class="library-table">
           <thead><tr><th scope="col">作品・テーマ</th><th scope="col">モデル・生成時間・トークン</th><th scope="col">評価</th><th scope="col">YouTube</th><th scope="col">テーマ掲載</th><th scope="col" id="library-created-heading">作成日時</th><th scope="col" id="library-updated-heading">更新日時・直近の操作</th></tr></thead>
           <tbody id="library-rows"></tbody>

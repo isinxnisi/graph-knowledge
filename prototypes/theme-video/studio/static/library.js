@@ -2,6 +2,92 @@
 
 const productionLibrary = { cases: [], youtube: [], placements: [], trash: false, scroll: {library: 0, trash: 0} };
 let libraryPreview = null;
+const englishBatch = {open: false, busy: false, selected: new Map(), visible: []};
+
+function englishBatchParent(item) {
+  if (item.completedLangs?.includes("en") || item.activeRuns?.some(run => run.langs.includes("en"))) return null;
+  return item.completedLangs?.includes("ja") && (item.accepted?.ja || item.models?.ja?.runId);
+}
+
+function drawEnglishBatch(visible) {
+  const show = !productionLibrary.trash && englishBatch.open;
+  $("english-batch-toggle").hidden = productionLibrary.trash;
+  $("english-batch-toggle").setAttribute("aria-expanded", String(show));
+  $("english-batch-toggle").disabled = englishBatch.busy;
+  $("english-batch").hidden = !show;
+  englishBatch.visible = show ? visible.filter(englishBatchParent) : [];
+  const parents = new Map(englishBatch.visible.map(item => [item.id, englishBatchParent(item)]));
+  for (const [id, parent] of englishBatch.selected) {
+    if (parents.get(id) !== parent) englishBatch.selected.delete(id);
+  }
+  const count = englishBatch.selected.size, total = parents.size;
+  const all = $("english-batch-all");
+  all.checked = total > 0 && count === total;
+  all.indeterminate = count > 0 && count < total;
+  all.disabled = englishBatch.busy || !total;
+  $("english-batch-model").disabled = englishBatch.busy;
+  $("english-batch-submit").disabled = englishBatch.busy || !count || !state.authorModels.some(m => m.available);
+  $("english-batch-submit").textContent = "選択した" + count + "件の英語動画を生成";
+}
+
+function loadEnglishBatchModels() {
+  const select = $("english-batch-model"), current = select.value;
+  const profiles = state.authorModels.filter(m => m.available);
+  select.replaceChildren(option("", "日本語版と同じモデル・強さ"), ...profiles.map(m => option(m.id, m.label)));
+  if (profiles.some(m => m.id === current)) select.value = current;
+  if (englishBatch.open) drawProductionLibrary();
+}
+
+async function queueEnglishBatch() {
+  if (englishBatch.busy || !englishBatch.selected.size) return;
+  const targets = englishBatch.visible.filter(item => englishBatch.selected.has(item.id))
+    .map(item => ({id: item.id, title: item.title, parent: englishBatch.selected.get(item.id)}));
+  const model = $("english-batch-model").value;
+  const result = $("english-batch-result");
+  englishBatch.busy = true;
+  result.replaceChildren();
+  result.hidden = false;
+  const summary = node("p");
+  result.append(summary);
+  let queued = 0, skipped = 0, failed = 0;
+  drawProductionLibrary();
+  try {
+    for (const target of targets) {
+      summary.textContent = "受付中　" + (queued + skipped + failed) + " / " + targets.length + "件";
+      try {
+        const path = "/api/cases/" + encodeURIComponent(target.id);
+        const detail = await api(path);
+        const master = detail.runs.find(run => run.id === target.parent);
+        const currentParent = detail.accepted?.ja || detail.runs.find(run => run.editions?.ja?.video)?.id;
+        if (detail.trashedAt || currentParent !== target.parent || !master?.editions?.ja?.video ||
+            detail.completedLangs.includes("en") || detail.runs.some(run => pending(run) && run.langs.includes("en"))) {
+          skipped++;
+          result.append(node("p", target.title + "　対象の版または制作状況が変わったためスキップ"));
+        } else {
+          const profile = model || master.model;
+          if (!state.authorModels.some(m => m.available && m.id === profile)) throw new Error("制作モデルを選び直してください。");
+          // Two tabs submitting this source share a key. A previous failed attempt permits a new one.
+          const last = detail.runs.find(run => run.langs.includes("en"));
+          await api(path + "/runs", {parent: master.id, language: "en", model: profile, productionMode: authorMode,
+            scriptFirst: false, requestId: "bulk-en." + master.id + "." + (last?.id || "first")});
+          queued++;
+        }
+        englishBatch.selected.delete(target.id);
+      } catch (error) {
+        failed++;
+        result.append(node("p", target.title + "　" + error.message));
+      }
+    }
+    summary.textContent = "受付 " + queued + "件 ／ スキップ " + skipped + "件 ／ エラー " + failed + "件";
+    if (location.hash === "#library") {
+      try { await openProductionLibrary(false, state.routeVersion); }
+      catch (error) { result.append(node("p", "一覧の更新に失敗しました。 " + error.message)); }
+    }
+  } finally {
+    englishBatch.busy = false;
+    drawProductionLibrary();
+  }
+}
 
 const youtubeLabels = {
   queued: "送信待ち", uploading: "送信中", processing: "処理中", unknown: "結果確認待ち", uncertain: "結果確認待ち",
@@ -192,6 +278,7 @@ function drawProductionLibrary() {
     else heading.removeAttribute("aria-sort");
   }
   $("library-count").textContent = visible.length + "件 / " + cases.length + "件";
+  drawEnglishBatch(visible);
   rows.replaceChildren();
   if (!visible.length) {
     const cell = rows.insertRow().insertCell();
@@ -203,6 +290,20 @@ function drawProductionLibrary() {
   for (const item of visible) {
     const row = rows.insertRow();
     const work = node("div", null, "library-work");
+    const parent = englishBatch.open && !productionLibrary.trash && englishBatchParent(item);
+    if (parent) {
+      const check = node("input", null, "english-batch-check");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", item.title + "の英語版を生成対象にする");
+      check.disabled = englishBatch.busy;
+      check.checked = englishBatch.selected.get(item.id) === parent;
+      check.onchange = () => {
+        if (check.checked) englishBatch.selected.set(item.id, parent);
+        else englishBatch.selected.delete(item.id);
+        drawEnglishBatch(visible);
+      };
+      work.append(check);
+    }
     const frame = libraryThumbnail(item);
     const text = node("div", null, "library-work-text");
     const titleRow = node("div", null, "library-work-title");
@@ -214,10 +315,10 @@ function drawProductionLibrary() {
     if (adopted.length) {
       titleRow.append(node("span", "採用済み（" + adopted.join("・") + "）", "library-adopted"));
     }
-    const generating = item.activeRuns?.filter((run) => run.status === "running" && !run.scriptFirst);
-    if (generating?.length) {
-      const badge = node("span", "生成中", "library-generating");
-      badge.title = generating.map((run) => run.progress).filter(Boolean).join(" ／ ") || "動画を生成しています";
+    const videos = item.activeRuns?.filter(run => !run.scriptFirst);
+    if (videos?.length) {
+      const badge = node("span", videos.some(run => run.status === "running") ? "生成中" : "待機中", "library-generating");
+      badge.title = videos.map(run => run.progress).filter(Boolean).join(" ／ ");
       titleRow.append(badge);
     }
     text.append(titleRow, node("small", item.themeTitle + (item.shortSourceTitle ? " · ショート" : " · 横長")));
@@ -250,6 +351,7 @@ async function openProductionLibrary(trash, version) {
     trash, cases: result.items.filter((item) => !item.reference),
     youtube: delivery.youtube, placements: delivery.placements,
   });
+  if (trash) $("english-batch-result").hidden = true;
   $("library-title").textContent = trash ? "ゴミ箱" : "制作一覧";
   $("library-active").setAttribute("aria-current", trash ? "false" : "page");
   $("library-trash").setAttribute("aria-current", trash ? "page" : "false");
@@ -303,6 +405,19 @@ function drawCaseOrganization(data) {
     : "ゴミ箱にある案件です。";
 }
 document.getElementById("library-filter").addEventListener("input", drawProductionLibrary);
+document.getElementById("english-batch-toggle").onclick = () => {
+  englishBatch.open = !englishBatch.open;
+  $("english-batch-result").hidden = true;
+  drawProductionLibrary();
+};
+document.getElementById("english-batch-all").onchange = event => {
+  englishBatch.selected.clear();
+  if (event.target.checked) {
+    for (const item of englishBatch.visible) englishBatch.selected.set(item.id, englishBatchParent(item));
+  }
+  drawProductionLibrary();
+};
+document.getElementById("english-batch-submit").onclick = queueEnglishBatch;
 document.getElementById("library-filter").addEventListener("submit", (event) => event.preventDefault());
 
 

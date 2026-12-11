@@ -2095,6 +2095,7 @@ async function loadModels() {
     renderModels(err.message);
     notify("モデル設定を取得できませんでした。 " + err.message, true, loadModels);
   } finally {
+    loadEnglishBatchModels();
     if (!$("youtube-schedule-view").hidden) drawYoutubeSchedule(state.routeVersion);
   }
 }
