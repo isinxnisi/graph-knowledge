@@ -26,28 +26,24 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-11T20:53:30.353770+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-11T19:58:35.144050+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-11T20:53:30.353770+00:00",
+    "eligibleAt": "2026-12-11T19:58:35.144050+00:00",
     "windowEndAt": "2026-12-11T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1-batch-09",
-    "startedAt": "2026-12-11T19:48:30.353774+00:00",
-    "limitAt": "2026-12-11T20:43:30.353770+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-67-dot-mizuki-two-20261029",
-    "endedAt": "2026-12-11T19:38:28.702486+00:00"
+    "requestId": "issue-25-manga23-20261019-repair1-batch-09",
+    "endedAt": "2026-12-11T19:48:35.144051+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 8,
-    "waiting-control": 15,
+    "blocked": 9,
+    "waiting-control": 14,
     "completed": 34,
     "awaiting-recovery": 5
   },
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-11T19:48:31.687049+00:00"
+  "checkedAt": "2026-12-11T19:48:56.787609+00:00"
 }
