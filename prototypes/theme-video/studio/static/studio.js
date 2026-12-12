@@ -1144,6 +1144,22 @@ async function openCut(run) {
   }
 }
 
+function previewAfterDiscard(run) {
+  const runs = orderedRuns();
+  const viewed = chosenRun();
+  const lang = run.langs.includes(state.lang) ? state.lang : run.langs[0];
+  const latest = runs.find((item) => item.editions?.[lang]?.video);
+  if (viewed?.editions?.[state.lang]?.video && viewed.id !== run.id && latest?.id !== run.id) {
+    return { run: viewed, lang: state.lang };
+  }
+  const remaining = runs.filter((item) => item.id !== run.id);
+  for (const language of [lang, ...Object.keys(languageName).filter((item) => item !== lang)]) {
+    const previous = remaining.find((item) => item.editions?.[language]?.video);
+    if (previous) return { run: previous, lang: language };
+  }
+  return null;
+}
+
 function runActions(run, inHistory) {
   const actions = node("div", null, "run-actions");
   const scriptReady = run.status === "script_ready";
@@ -1183,10 +1199,15 @@ function runActions(run, inHistory) {
         try {
           const result = await api(detailPath("/discard-run"), { runId: run.id });
           if (state.detail?.id !== id) return;
+          const preview = previewAfterDiscard(run);
+          const hash = caseHash(id) + (preview ? "/" + preview.run.id + "/" + preview.lang : "");
+          history.replaceState(null, "", hash);
           await Promise.all([route(), refreshCases()]);
           if (state.detail?.id !== id) return;
           $("history-panel").open = true;
+          const current = chosenRun();
           notify("試行 " + run.attempt + " を削除しました。" +
+            (current?.editions?.[state.lang]?.video ? languageName[state.lang] + "の試行 " + runNumber(current.id) + " を表示しています。" : "") +
             (result.filesRemoved ? "" : "使用中のファイルは制作室の次回起動時に削除を再試行します。"));
         } catch (err) {
           if (state.detail?.id === id) notify(err.message, true);
