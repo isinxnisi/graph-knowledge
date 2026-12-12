@@ -494,7 +494,8 @@ function runLanguage(run) {
   return productionLanguage[run.langs.length === 1 ? run.langs[0] : "both"];
 }
 function runNumber(runId) {
-  return orderedRuns().reverse().findIndex((r) => r.id === runId) + 1;
+  return currentRuns().find((r) => r.id === runId)?.attempt ||
+    orderedRuns().reverse().findIndex((r) => r.id === runId) + 1;
 }
 function chosenRun(lang = state.lang) {
   return currentRuns().find((r) => r.id === state.selected[lang] && hasEdition(r, lang));
@@ -1169,6 +1170,30 @@ function runActions(run, inHistory) {
       revise.onclick = () => openRerunFrom(run, lang, true);
       actions.append(revise);
     }
+    if (run.attempt > 1) {
+      const discard = node("button", "この試行を削除", "quiet small");
+      discard.type = "button";
+      const reason = state.detail.discardBlockers?.[run.id];
+      discard.disabled = Boolean(reason);
+      if (reason) discard.title = reason;
+      discard.onclick = async () => {
+        const id = state.detail.id;
+        if (!confirm("試行 " + run.attempt + "（" + runLanguage(run) + "）の履歴と、この試行の動画・編集素材を削除しますか？ 元に戻せません。")) return;
+        discard.disabled = true;
+        try {
+          const result = await api(detailPath("/discard-run"), { runId: run.id });
+          if (state.detail?.id !== id) return;
+          await Promise.all([route(), refreshCases()]);
+          if (state.detail?.id !== id) return;
+          $("history-panel").open = true;
+          notify("試行 " + run.attempt + " を削除しました。" +
+            (result.filesRemoved ? "" : "使用中のファイルは制作室の次回起動時に削除を再試行します。"));
+        } catch (err) {
+          if (state.detail?.id === id) notify(err.message, true);
+        } finally { discard.disabled = false; }
+      };
+      actions.append(discard);
+    }
   }
   if (!revisable.length && run.langs.includes("ja") && run.plan?.titles?.ja && run.stopReport && !scriptReady) {
     const reuse = node("button", "この台本をもとに新しい試行", "quiet small");
@@ -1209,7 +1234,7 @@ function drawProgress() {
   const boxes = relevant.map((run) => {
     const bad = run.status === "failed";
     const box = node("div", null, "status-box" + (bad ? " bad" : ""));
-    box.append(node("strong", "試行 " + (ordered.length - ordered.indexOf(run)) + finishLabel(run) + " · " + (jobName[run.status] || run.status) + "　"));
+    box.append(node("strong", "試行 " + runNumber(run.id) + finishLabel(run) + " · " + (jobName[run.status] || run.status) + "　"));
     if (run.stopReport) appendStopReport(box, run);
     else box.append(node("span", run.error || briefProgress(run.progress)));
     box.append(runActions(run, false));
@@ -1304,9 +1329,9 @@ function drawHistory() {
   const active = document.activeElement;
   const editingLead = active?.id?.startsWith("material-leads-") && active;
   $("history-count").textContent = String(ordered.length);
-  const rows = ordered.map((run, i) => {
+  const rows = ordered.map((run) => {
     const row = node("div", null, "run-row");
-    const heading = state.detail.reference ? "比較用の保存版" : "試行 " + (ordered.length - i);
+    const heading = state.detail.reference ? "比較用の保存版" : "試行 " + runNumber(run.id);
     row.append(node("strong", heading + finishLabel(run) + "　" + (jobName[run.status] || run.status)));
     const langs = (run.langs || []).map((l) => languageName[l] || l).join(" / ");
     row.append(node("p", [when(run.created), langs, state.detail.reference ? null : modelLabel(run)].filter(Boolean).join("　·　"), "subtle"));

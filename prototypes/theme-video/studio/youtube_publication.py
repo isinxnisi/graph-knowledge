@@ -229,8 +229,7 @@ class YouTubePublication(ChannelAccounts):
                 json_extract(c.snapshot,'$.shortSource.caseId') AS short_case,
                 json_extract(c.snapshot,'$.shortSource.runId') AS short_run,
                 json_extract(r.plan,'$.japaneseMasterRunId') AS japanese_master_run,
-                (SELECT count(*) FROM runs older WHERE older.case_id=j.case_id AND
-                    (older.created<r.created OR (older.created=r.created AND older.rowid<=r.rowid))) AS attempt
+                (SELECT number FROM run_numbers WHERE id=r.id) AS attempt
                 FROM youtube_jobs j LEFT JOIN cases c ON c.id=j.case_id
                 LEFT JOIN runs r ON r.id=j.run_id AND r.case_id=j.case_id
                 WHERE NOT ? OR (c.id IS NOT NULL AND c.trashed_at IS NULL)

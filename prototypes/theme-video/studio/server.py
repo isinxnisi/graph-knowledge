@@ -406,9 +406,11 @@ class Handler(BaseHTTPRequestHandler):
                 operation = {"japanese-voice": ledger.set_japanese_voice, "voice-trials": ledger.submit_voice_trial,
                              "voice-trials/adopt": ledger.adopt_voice_trial}[action]
                 return self.respond(200, operation(case_id, data))
-            match = re.fullmatch(r"/api/cases/([\w-]+)/(runs|shorts|adopt|rework|resume|pause|alternative)", path)
+            match = re.fullmatch(r"/api/cases/([\w-]+)/(runs|shorts|adopt|rework|resume|pause|alternative|discard-run)", path)
             if match:
                 cid, action = match.groups()
+                if action == "discard-run":
+                    return self.respond(200, ledger.discard_run(cid, required(data, "runId")))
                 if action == "shorts":
                     from editor import list_models
                     return self.respond(201, ledger.submit_short(cid, data, lambda: list_models(author=True)))

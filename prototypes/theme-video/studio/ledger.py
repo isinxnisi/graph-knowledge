@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import case_activity
 import case_library
 import idea_store
+import run_history
 from author_brief import DEFAULT_SHORT_PROMPT
 from author_files import plain_path
 from editor import DIRECTED_FILM, MaterialRequired, _save_json
@@ -313,6 +314,7 @@ class Ledger:
             """)
             db.execute("BEGIN IMMEDIATE")
             case_library.migrate(db)
+            run_history.migrate(db)
             db.execute(case_activity.SCHEMA)
             if "japanese_voice" not in {r["name"] for r in db.execute("PRAGMA table_info(cases)")}:
                 db.execute("ALTER TABLE cases ADD COLUMN japanese_voice TEXT")
@@ -353,6 +355,9 @@ class Ledger:
             # A batch and its ideas commit together, so unfinished generation can be replayed.
             db.execute("UPDATE idea_batches SET status='queued' WHERE status='running'")
             db.execute("UPDATE voice_trials SET status='queued',progress='再開待ち' WHERE status='running'")
+            pending_cleanup = db.execute("SELECT case_id,id FROM run_numbers WHERE cleanup=1").fetchall()
+        for case_id, run_id in pending_cleanup:
+            run_history.cleanup(self, case_id, run_id)
 
     @contextmanager
     def db(self):
@@ -381,7 +386,10 @@ class Ledger:
         row = db.execute("SELECT * FROM requests WHERE key=?", (key,)).fetchone()
         if row and row["digest"] != digest:
             raise ValueError("この実行番号は別の内容で使用済みです。")
-        return json.loads(row["result"]) if row else None
+        result = json.loads(row["result"]) if row else None
+        if result and result.get("runId") and not db.execute("SELECT 1 FROM runs WHERE id=?", (result["runId"],)).fetchone():
+            raise ValueError("このリクエストで作成した試行は削除済みです。")
+        return result
 
     def production_prompts(self, kind, data=None):
         table = {"finish": "finish_prompts", "short": "short_prompts"}[kind]
@@ -606,6 +614,8 @@ class Ledger:
             with self.db() as db:
                 row = db.execute("""SELECT r.plan,c.snapshot FROM runs r JOIN cases c ON c.id=r.case_id
                                     WHERE r.id=? AND c.id=?""", (run, case_id)).fetchone()
+            if not row:
+                raise KeyError(run)
             snapshot, plan = json.loads(row["snapshot"]), json.loads(row["plan"])
             if snapshot.get("shortSource"):
                 raise ValueError("元の横長作品を選んでください。")
@@ -702,7 +712,10 @@ class Ledger:
             if case_id:
                 case_library.require_active(db, case_id)
             if from_video and snapshot["shortSource"]["caseId"] != REFERENCE:
-                case_library.require_active(db, snapshot["shortSource"]["caseId"])
+                source = snapshot["shortSource"]
+                case_library.require_active(db, source["caseId"])
+                if not db.execute("SELECT 1 FROM runs WHERE case_id=? AND id=?", (source["caseId"], source["runId"])).fetchone():
+                    raise ValueError("ショートの元にする試行が削除されています。")
             existing = self.repeat(db, key, digest)
             if existing:
                 case_library.require_active(db, existing["id"])
@@ -1005,10 +1018,11 @@ class Ledger:
             if not row or row["purge_state"] == "purged":
                 raise KeyError(case_id)
             purge_impact = case_library.impact(self, db, case_id) if row["trashed_at"] else None
-            runs = db.execute("""SELECT r.*,a.source_run,a.proposal,
+            blocked = run_history.blockers(db, case_id)
+            runs = db.execute("""SELECT r.*,n.number,a.source_run,a.proposal,
                                  json_extract(r.plan,'$.model.usage') recorded_usage,
                                  json_extract(p.plan,'$.model.usage') parent_usage FROM runs r
-                                 LEFT JOIN runs p ON p.id=r.parent
+                                 JOIN run_numbers n ON n.id=r.id LEFT JOIN runs p ON p.id=r.parent
                                  LEFT JOIN run_alternatives a ON r.editorial_origin=a.run_id
                                  WHERE r.case_id=? ORDER BY r.created DESC,r.rowid DESC""", (case_id,)).fetchall()
             trials = db.execute("""SELECT id,source_run,japanese_voice,status,created,progress,error,promoted,
@@ -1065,7 +1079,8 @@ class Ledger:
             if proposal:
                 proposal["startedRunId"] = started.get((run["id"], proposal["fingerprint"]))
             chosen = json.loads(run["proposal"]) if run["proposal"] else None
-            item = dict(id=run["id"], parent=run["parent"], status=status, model=run["model"],
+            item = dict(id=run["id"], attempt=run["number"],
+                        parent=run["parent"], status=status, model=run["model"],
                         productionMode=run["production_mode"],
                         reason=run["reason"], progress=run["progress"], created=run["created"],
                         langs=langs, error=run["error"], editions=editions,
@@ -1120,7 +1135,7 @@ class Ledger:
         return dict(id=case_id, title=title, shortSource=snap.get("shortSource"), themeTitle=snap["title"], brief=row["brief"], themeId=snap["themeId"],
                     revision=snap["revision"], ideaId=row["idea_id"], ideaCaseNumber=row["number"], ideaCaseCount=row["total"],
                     themeUrl=theme_url(snap["themeId"], snap["revision"]), created=row["created"], updated=row["updated"], reference=False,
-                    editionRevision=True, manualFinishAvailable=True,
+                    editionRevision=True, manualFinishAvailable=True, discardBlockers=blocked,
                     japaneseVoice=json.loads(row["japanese_voice"]) if row["japanese_voice"] else None,
                     voiceTrials=[dict(id=t["id"], sourceRunId=t["source_run"], status=t["status"], created=t["created"],
                                       progress=t["progress"], error=t["error"], promoted=t["promoted"], fittedCues=t["fitted_cues"],
@@ -1239,6 +1254,9 @@ class Ledger:
     def update_case_library(self, case_id, data):
         with self.library_file_lock:
             return case_library.update(self, case_id, data, clock())
+
+    def discard_run(self, case_id, run):
+        return run_history.discard(self, case_id, run, clock())
 
     def _preview_edition(self, case_id):
         if case_id == REFERENCE:

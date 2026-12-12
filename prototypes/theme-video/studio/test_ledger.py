@@ -32,6 +32,48 @@ class LedgerTest(unittest.TestCase):
     def create(self):
         return self.desk.submit("/api/cases", self.request, self.snapshot, self.models)
 
+    def test_discard_revision_removes_only_its_edition_and_preserves_trial_numbers(self):
+        first = self.create()
+        case, original = first["id"], first["runId"]
+        def revision(key, parent=original):
+            return self.desk.submit("runs", dict(requestId=key, model="test", parent=parent, language="ja",
+                                    reason="絵を修正", productionMode="directed-film-v1"),
+                                    self.snapshot, self.models, case)["runId"]
+        self.desk.process_next(lambda *_args, **_kwargs: self.plan, self.render)
+        second = revision("2")
+        with self.assertRaisesRegex(ValueError, "待機中"):
+            self.desk.discard_run(case, second)
+        self.desk.process_next(lambda *_args, **_kwargs: self.plan, self.render)
+        third = revision("3")
+        self.desk.review(case, {"lang":"ja", "runId":second, "reason":"確認"}, "adopted")
+        with self.assertRaisesRegex(ValueError, "採用中"):
+            self.desk.discard_run(case, second)
+        self.desk.review(case, {"lang":"ja", "runId":original, "reason":"元の版に戻す"}, "adopted")
+        folder = self.data / "cases" / case
+        self.assertTrue((folder / second / "ja/video.mp4").exists())
+        with self.desk.db() as db:
+            db.execute("CREATE TABLE youtube_jobs (case_id TEXT, run_id TEXT)")
+            db.execute("INSERT INTO youtube_jobs VALUES(?,?)", (case, second))
+        with self.assertRaisesRegex(ValueError, "YouTube"):
+            self.desk.discard_run(case, second)
+        with self.desk.db() as db:
+            db.execute("DELETE FROM youtube_jobs")
+            db.execute("UPDATE runs SET parent=? WHERE id=?", (second, third))
+        with self.assertRaisesRegex(ValueError, "元になっています"):
+            self.desk.discard_run(case, second)
+        with self.desk.db() as db:
+            db.execute("UPDATE runs SET parent=? WHERE id=?", (original, third))
+        with patch("run_history.shutil.rmtree", side_effect=PermissionError("使用中")):
+            self.assertFalse(self.desk.discard_run(case, second)["filesRemoved"])
+        self.desk = Ledger(self.data)
+        self.assertFalse((folder / second).exists())
+        self.assertTrue((folder / original / "ja/video.mp4").is_file())
+        self.assertTrue(self.desk.discard_run(case, second)["filesRemoved"])
+        fourth = revision("4")
+        detail = self.desk.case(case)
+        self.assertEqual(detail["accepted"]["ja"], original)
+        self.assertEqual({r["id"]: r["attempt"] for r in detail["runs"]}, {original:1, third:3, fourth:4})
+
     def render(self, plan, lang, out, progress):
         progress("書き出し")
         (out / "video.mp4").write_bytes(lang.encode())

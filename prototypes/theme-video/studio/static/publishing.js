@@ -982,7 +982,7 @@ function openYoutubeBatch(trigger, works, thumbnailsOnly) {
     entry.runId = run.id;
     const edition = run.editions[entry.lang];
     const choice = publishSelect(header, "試行版", "batchRun", available.map((item) => [item.id,
-      "試行 " + (runs.length - runs.indexOf(item)) + (item.id === accepted ? "・採用" : "") +
+      "試行 " + (item.attempt || runs.length - runs.indexOf(item)) + (item.id === accepted ? "・採用" : "") +
       "　" + (item.plan?.titles?.[entry.lang] || entry.work.title)]), run.id);
     choice.onchange = () => {
       if (blockSwitch()) { choice.value = run.id; return; }
@@ -1044,7 +1044,7 @@ function openYoutubeBatch(trigger, works, thumbnailsOnly) {
     entry.jobId = job.id;
     const labelForJob = (item) => {
       const index = runs.findIndex((run) => run.id === item.runId);
-      return [index >= 0 && "試行 " + (runs.length - index), item.metadata?.title || item.title,
+      return [index >= 0 && "試行 " + (runs[index].attempt || runs.length - index), item.metadata?.title || item.title,
         item.videoId || jobLabel(item)].filter(Boolean).join(" ・ ");
     };
     const jobChoice = publishSelect(header, "対象動画", "batchJob", jobs.map((item) => [item.id, labelForJob(item)]), job.id);
@@ -1600,7 +1600,7 @@ async function placementWorks(entries) {
     const run = detail.runs[index];
     return {...item, title: placementVideoName(item) || run?.plan?.titles?.[item.lang] || detail.title, themeTitle:detail.themeTitle,
       themeId:detail.themeId, format:detail.shortSource ? "short" : "landscape",
-      attempt:item.attempt || (index < 0 ? null : detail.runs.length - index),
+      attempt:item.attempt || run?.attempt || (index < 0 ? null : detail.runs.length - index),
       thumbnail:item.thumbnail || run?.editions?.[item.lang]?.contactSheet};
   });
 }

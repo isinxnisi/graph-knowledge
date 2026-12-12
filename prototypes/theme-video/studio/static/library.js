@@ -92,6 +92,7 @@ const operationLabels = {
   created: "案件を作成",
   generation_requested: "動画生成を受付",
   edition_ready: "動画が完成",
+  run_discarded: "試行を削除",
   script_requested: "台本生成を受付",
   script_saved: "台本を保存",
   adopted: "試写版を採用",

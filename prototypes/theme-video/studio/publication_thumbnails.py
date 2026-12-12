@@ -318,6 +318,8 @@ class PublicationThumbnails:
             with self.ledger.db() as db:
                 db.execute("BEGIN IMMEDIATE")
                 require_active(db, case)
+                if not db.execute("SELECT 1 FROM runs WHERE case_id=? AND id=?", (case, run)).fetchone():
+                    raise KeyError(run)
                 db.execute("""INSERT INTO thumbnail_designs VALUES (?,?,?,?,?,'queued',NULL)
                               ON CONFLICT(case_id,run_id,lang) DO UPDATE SET note=excluded.note,
                               signature=excluded.signature,status='queued',error=NULL WHERE status IN ('ready','failed')""",

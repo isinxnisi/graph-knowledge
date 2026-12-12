@@ -57,9 +57,8 @@ def require_active(db, case_id, *, allow_trashed=False):
 
 def blockers(db, case_id, *, permanent):
     reasons = []
-    run = db.execute("""SELECT r.status,(SELECT count(*) FROM runs p WHERE p.case_id=r.case_id
-                            AND (p.created,p.rowid)<=(r.created,r.rowid)) number
-                        FROM runs r WHERE r.case_id=? AND r.status IN ('queued','running')
+    run = db.execute("""SELECT r.status,n.number FROM runs r JOIN run_numbers n ON n.id=r.id
+                        WHERE r.case_id=? AND r.status IN ('queued','running')
                         ORDER BY r.created,r.rowid LIMIT 1""", (case_id,)).fetchone()
     if run:
         state_label = "生成中" if run["status"] == "running" else "待機中"
