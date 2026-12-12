@@ -31,6 +31,20 @@ class AuthorBriefTest(unittest.TestCase):
     def read(self, name):
         return json.loads((self.workspace / "inputs" / name).read_bytes())
 
+    def test_creative_question_in_initial_briefs_and_optional_sharing_in_tools(self):
+        for extra, lang, initial in [
+            ({}, "ja", True),
+            ({"shortSource": {"title": "一枚の切符"}}, "ja", True),
+            ({"editionWork": {"kind": "revision"}}, "ja", False),
+            ({"editionWork": {"kind": "adaptation"}}, "en", False),
+        ]:
+            with self.subTest(extra=extra, language=lang):
+                path = write_brief(self.workspace, {**self.snapshot, **extra}, "", language=lang)
+                brief = path.read_text(encoding="utf-8")
+                self.assertEqual("思わず笑ってしまう細部" in brief, initial)
+                self.assertNotIn("shared-sfx", brief)
+                self.assertIn("output/shared-sfx/", (self.workspace / "TOOLS.md").read_text(encoding="utf-8"))
+
     def test_theme_evidence_and_optional_reference_films_travel_with_the_request(self):
         brief = write_brief(self.workspace, self.snapshot, "")
         self.assertNotIn("原文", brief.read_text(encoding="utf-8"))

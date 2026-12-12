@@ -120,6 +120,9 @@ def write_brief(folder, snapshot, brief, *, language="ja", previous_japanese=Non
                           + "\ninputs/request.json の仮題、導入、素材候補は企画時の案です。")
     elif not kind:
         paragraphs.append("今回は公開テーマから自由に切り口を選べます。")
+    if not kind and (language == "ja" or original):
+        paragraphs.append("この題材のどこかに、思わず笑ってしまう細部や、音がひとつ聞こえるだけで急に実感が湧く瞬間はありますか。"
+                          "あれば、観客がそれに気づける見せ方を考えてください。")
     if original and kind and "shortPrompt" in snapshot:
         paragraphs.append("## ショートの制作指示\n" + snapshot["shortPrompt"])
     if not original:

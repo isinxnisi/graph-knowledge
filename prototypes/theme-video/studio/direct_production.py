@@ -203,7 +203,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
             original_material=None):
     from author_brief import write_brief
     from author_source import source_service
-    from author_sfx import prepare as prepare_sound_effects, service as sound_effect_service
+    from author_sfx import collect_originals, prepare as prepare_sound_effects, service as sound_effect_service
     from direct_runtime import author_prompt, channel_context, run_author
 
     if lang not in ("ja", "en"):
@@ -357,6 +357,7 @@ def produce(snapshot, brief, model_selection, run_folder, lang, *, draft, plan, 
                 _save_json(stage / "timings.json", timings)
                 for name in ("timings.json", "subtitles.srt", "contact-sheet.png", "video.mp4"):
                     (stage / name).replace(edition / name)
+            collect_originals(work)
     except (ValueError, FileNotFoundError) as exc:
         issue = f"納品物 {exc.filename and Path(exc.filename).name or ''} がありません。" if isinstance(exc, FileNotFoundError) else str(exc)
         _save_json(saved, {**mark, "authorFinished": False, "problem": issue[:1000]})

@@ -24,7 +24,7 @@ def plain_path(root, path, *, directory=False):
     return path
 
 
-def read_text(root, path, limit):
+def read_bytes(root, path, limit):
     file = plain_path(root, path)
     expected = file.lstat()
     with file.open("rb") as contents:
@@ -34,7 +34,11 @@ def read_text(root, path, limit):
         data = contents.read(limit + 1)
     if len(data) > limit:
         raise ValueError(f"{path.name} が読み込める大きさを超えています。")
-    return data.decode("utf-8-sig")
+    return data
+
+
+def read_text(root, path, limit):
+    return read_bytes(root, path, limit).decode("utf-8-sig")
 
 
 def copy_project(root, project, target):

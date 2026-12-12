@@ -79,6 +79,10 @@ class DirectProductionTest(unittest.TestCase):
             sample = json.loads(subprocess.check_output([*tool, "get", "owlish-foley-pageturn1"], cwd=work, timeout=15))
             self.assertEqual((work / sample["file"]).read_bytes(), sound)
             self.assertEqual(list((work / "project/sound-effects").iterdir()), [work / sample["file"]])
+            shared = work / "output/shared-sfx"
+            shared.mkdir()
+            (shared / "切符を切る音.wav").write_bytes(sound)
+            (shared / "空のファイル.wav").write_bytes(b"")
             (work / "output/video.mp4").write_bytes(b"video")
             (work / "output/subtitles.srt").write_text("", encoding="utf-8")
             (work / "output/final-scene-start.txt").write_text("0", encoding="utf-8")
@@ -91,6 +95,20 @@ class DirectProductionTest(unittest.TestCase):
                                draft=False, plan=None, parent_folder=None, parent_plan=None, progress=lambda _: None)
         self.assertTrue((run / "ja/video.mp4").is_file())
         self.assertTrue((run / "author/ja/project/sound-effects/owlish-foley-pageturn1.wav").is_file())
+        self.assertEqual(len(list((library / "originals").glob("*.zip"))), 1)
+        next_film = self.root / "next-film"
+        (next_film / "inputs").mkdir(parents=True)
+        with patch.object(author_sfx, "library_home", return_value=library):
+            author_sfx.collect_originals(run / "author/ja")
+            records = author_sfx.prepare(next_film)
+        originals = [key for key in records if key.startswith("original-")]
+        self.assertEqual(len(originals), 1)
+        tool = [sys.executable, "-X", "utf8", "sfx.py"]
+        matches = json.loads(subprocess.check_output([*tool, "list", "切符"], cwd=next_film))
+        self.assertEqual([item["id"] for item in matches], originals)
+        with author_sfx.service(next_film, records):
+            saved = json.loads(subprocess.check_output([*tool, "get", originals[0]], cwd=next_film, timeout=15))
+        self.assertEqual((next_film / saved["file"]).read_bytes(), sound)
 
     def test_say_uses_pinned_aivis_style_with_its_own_cache_and_credit(self):
         shutil.copyfile(production.ROOT / "author_say.py", self.root / "say.py")

@@ -1,6 +1,7 @@
 """Make locally installed sound effects available in an isolated film workspace."""
 from contextlib import contextmanager
 import hashlib
+import io
 import json
 import logging
 from pathlib import Path, PurePosixPath
@@ -13,7 +14,7 @@ import wave
 from zipfile import BadZipFile, ZipFile
 
 from author_brief import _json, _store
-from author_files import read_text
+from author_files import plain_path, read_bytes, read_text
 from setup_media import media_home
 
 HERE = Path(__file__).resolve().parent
@@ -79,6 +80,40 @@ MAX_WAV = 256 * 1024 * 1024
 
 def library_home():
     return media_home() / "sound-effects"
+
+
+def collect_originals(workspace):
+    """Publish only WAVs the author explicitly included in the finished delivery."""
+    folder = workspace / "output/shared-sfx"
+    try:
+        plain_path(workspace, folder, directory=True)
+        candidates = list(folder.glob("*.wav"))
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as error:
+        logging.getLogger(__name__).warning("共有用の効果音フォルダを読み込めません: %s", error)
+        return
+    for path in candidates:
+        try:
+            data = read_bytes(workspace, path, 16 * 1024 * 1024)
+            with wave.open(io.BytesIO(data)) as wav:
+                frames = wav.getnframes()
+                frame_size = wav.getsampwidth() * wav.getnchannels()
+                if (not frames or not wav.getframerate() or frames * frame_size > len(data)
+                        or len(wav.readframes(frames)) != frames * frame_size):
+                    raise ValueError("PCMの音データを確認してください。")
+            root = library_home() / "originals"
+            root.mkdir(parents=True, exist_ok=True)
+            archive = root / (hashlib.sha256(data).hexdigest() + ".zip")
+            if archive.exists():
+                continue
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                staged = Path(tmp) / "sound.zip"
+                with ZipFile(staged, "w") as z:
+                    z.writestr(path.name, data)
+                staged.replace(archive)
+        except (EOFError, OSError, RuntimeError, ValueError, wave.Error) as error:
+            logging.getLogger(__name__).warning("効果音 %s を共有できません: %s", path.name, error)
 
 
 def _entries(archive, pack):
@@ -158,6 +193,16 @@ def prepare(workspace, root=None):
                 logging.getLogger(__name__).warning("重複する効果音IDを除きました: %s", effect["id"])
                 continue
             records[effect["id"]] = (effect, path, member)
+    for archive in (root / "originals").glob("*.zip"):
+        try:
+            with ZipFile(archive) as z:
+                member, = z.infolist()
+                name = PurePosixPath(member.filename).stem
+                effect = {"id": "original-" + archive.stem, "name": name, "pack": "制作室の自作音",
+                          "source": "Plunode 制作室", "bytes": member.file_size}
+                records[effect["id"]] = (effect, archive, member)
+        except (BadZipFile, OSError, ValueError) as error:
+            logging.getLogger(__name__).warning("共有効果音 %s を読み込めません: %s", archive.name, error)
     if records:
         _json(workspace / "inputs/sfx-catalog.json", {"items": [records[key][0] for key in sorted(records)]})
         _store(workspace / "sfx.py", (HERE / "author_sfx_client.py").read_bytes())
