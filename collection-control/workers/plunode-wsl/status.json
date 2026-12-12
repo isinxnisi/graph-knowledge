@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-12T00:22:30.317365+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-12T01:27:31.781384+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-12T00:22:30.317365+00:00",
+    "eligibleAt": "2026-12-12T01:27:31.781384+00:00",
     "windowEndAt": "2026-12-12T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-utc-recovery-03",
+    "startedAt": "2026-12-12T00:22:31.781388+00:00",
+    "limitAt": "2026-12-12T01:17:31.781384+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-10",
     "endedAt": "2026-12-12T00:12:30.317367+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-12T00:12:50.447989+00:00"
+  "checkedAt": "2026-12-12T00:22:33.097630+00:00"
 }
