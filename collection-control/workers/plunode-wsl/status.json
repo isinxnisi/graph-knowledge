@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-13T18:26:48.787276+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-13T20:13:34.768866+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-13T18:26:48.787276+00:00",
+    "eligibleAt": "2026-12-13T20:13:34.768866+00:00",
     "windowEndAt": "2026-12-13T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-47-dot-yukimura-two-20261027",
+    "startedAt": "2026-12-13T19:08:34.768877+00:00",
+    "limitAt": "2026-12-13T20:03:34.768866+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-57-dot-oshima-two-20261028-batch-01",
     "endedAt": "2026-12-13T18:16:48.787282+00:00"
@@ -53,8 +57,9 @@
       "checkedAt": "2026-12-13T15:30:42+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-13T15:30:40+00:00"
+      "status": "held",
+      "reason": "<3>WSL (986611 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\n<3>WSL (986863 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\nfatal: unable to get password from user\n",
+      "checkedAt": "2026-12-13T19:00:58+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -192,5 +197,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-13T18:17:51.137771+00:00"
+  "checkedAt": "2026-12-13T19:08:43.854104+00:00"
 }
