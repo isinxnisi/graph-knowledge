@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-13 23:26:28 JST。
+確認: 2026-12-13 23:42:51 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -27,8 +27,9 @@ Issue確認結果:
     "checkedAt": "2026-12-10T19:41:24+00:00"
   },
   "collection-control/issue-sources/16.json": {
-    "status": "registered: issue-16-adachi-three-20261025",
-    "checkedAt": "2026-12-10T19:41:23+00:00"
+    "status": "held",
+    "reason": "<3>WSL (855089 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\n<3>WSL (855092 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\nfatal: unable to get password from user\n",
+    "checkedAt": "2026-12-13T14:35:12+00:00"
   },
   "collection-control/issue-sources/5.json": {
     "status": "registered: issue-5-dot-tezuka-adolf-20261025",

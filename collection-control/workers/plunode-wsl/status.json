@@ -54,8 +54,9 @@
       "checkedAt": "2026-12-10T19:41:24+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-10T19:41:23+00:00"
+      "status": "held",
+      "reason": "<3>WSL (855089 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\n<3>WSL (855092 - ) ERROR: UtilAcceptVsock:273: accept4 failed 110\nfatal: unable to get password from user\n",
+      "checkedAt": "2026-12-13T14:35:12+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-13T14:26:28.376659+00:00"
+  "checkedAt": "2026-12-13T14:42:51.372067+00:00"
 }
