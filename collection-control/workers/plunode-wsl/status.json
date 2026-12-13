@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-13T20:48:05.295053+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-13T19:54:05.161645+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-13T20:48:05.295053+00:00",
+    "eligibleAt": "2026-12-13T19:54:05.161645+00:00",
     "windowEndAt": "2026-12-13T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-67-dot-mizuki-two-20261029",
-    "startedAt": "2026-12-13T19:43:05.295059+00:00",
-    "limitAt": "2026-12-13T20:38:05.295053+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-64-dot-oda-onepiece-20261029",
-    "endedAt": "2026-12-13T19:30:42.533089+00:00"
+    "requestId": "issue-67-dot-mizuki-two-20261029",
+    "endedAt": "2026-12-13T19:44:05.161653+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 42,
-    "awaiting-recovery": 6,
-    "waiting-control": 1
+    "completed": 43,
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-13T19:43:23.774480+00:00"
+  "checkedAt": "2026-12-13T19:46:40.588787+00:00"
 }
