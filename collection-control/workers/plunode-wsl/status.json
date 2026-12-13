@@ -45,8 +45,7 @@
     "blocked": 13,
     "completed": 40,
     "awaiting-recovery": 6,
-    "waiting-control": 2,
-    "retry-wait": 1
+    "waiting-control": 3
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -193,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-13T12:52:05.838444+00:00"
+  "checkedAt": "2026-12-13T13:09:34.062009+00:00"
 }
