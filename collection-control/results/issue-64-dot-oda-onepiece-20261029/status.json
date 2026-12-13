@@ -62,12 +62,12 @@
   },
   "requestSha256": "9b06b7f5b23b33a481ec57de63ebfb2d320add7ab1f0577fddd5ae5377cafba4",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 11451,
+  "phase": "retry-wait",
+  "generation": 12874,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-11T07:24:13+00:00",
+  "updatedAt": "2026-12-13T12:26:05+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -104,5 +104,6 @@
     "generatedArtifacts": {}
   },
   "executionComplete": true,
-  "retryAt": 1796927494.801142
+  "retryAt": 1797164976.7878287,
+  "message": "Command '['git', '-c', 'http.version=HTTP/2', '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20', '-c', 'credential.helper=!\"/mnt/c/Program Files/Git/mingw64/libexec/git-core/git-credential-manager.exe\"', '-c', 'credential.interactive=never', '--git-dir=/home/isinxnisi/.local/share/plunode-collection-worker-phase-b-20261020/control.git', 'credential', 'fill']' timed out after 90 seconds"
 }
