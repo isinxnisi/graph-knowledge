@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-14T20:12:26.288531+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-14T19:17:53.818625+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-14T20:12:26.288531+00:00",
+    "eligibleAt": "2026-12-14T19:17:53.818625+00:00",
     "windowEndAt": "2026-12-14T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-69-dot-ishinomori-three-20261029",
-    "startedAt": "2026-12-14T19:07:26.288533+00:00",
-    "limitAt": "2026-12-14T20:02:26.288531+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-70-dot-fujikof-doraemon-20261029",
-    "endedAt": "2026-12-14T18:36:12.698035+00:00"
+    "requestId": "issue-69-dot-ishinomori-three-20261029",
+    "endedAt": "2026-12-14T19:07:53.818628+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
     "completed": 43,
-    "awaiting-recovery": 5,
-    "running": 1
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-14T19:07:39.420015+00:00"
+  "checkedAt": "2026-12-14T19:08:29.129200+00:00"
 }
