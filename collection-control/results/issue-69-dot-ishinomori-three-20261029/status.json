@@ -70,13 +70,13 @@
   },
   "requestSha256": "a3f50dae8f31b200fc63d218d4c206ad20ade9fce955125a5af066d52220b20f",
   "kind": "issue-prepare",
-  "phase": "waiting-control",
-  "generation": 13103,
+  "phase": "retry-wait",
+  "generation": 13132,
   "attempts": 8,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-14T12:29:14+00:00",
-  "message": "Execution gate: outside-window",
+  "updatedAt": "2026-12-14T18:05:10+00:00",
+  "message": "Command '['git', '-c', 'http.version=HTTP/2', '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20', '-c', 'credential.helper=!\"/mnt/c/Program Files/Git/mingw64/libexec/git-core/git-credential-manager.exe\"', '-c', 'credential.interactive=never', '--git-dir=/home/isinxnisi/.local/share/plunode-collection-worker-phase-b-20261020/control.git', 'push', 'origin', 'ab5ca362283a8775c99febd74b092a1e731ecc8d:refs/heads/codex/collection-control']' timed out after 90 seconds",
   "result": {
     "schemaVersion": 1,
     "status": "technical-incomplete",
@@ -124,5 +124,5 @@
     }
   },
   "executionComplete": false,
-  "retryAt": 1797251145.372388
+  "retryAt": 1797275204.905879
 }
