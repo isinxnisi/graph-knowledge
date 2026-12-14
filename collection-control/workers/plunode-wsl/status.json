@@ -26,30 +26,27 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-14T19:06:43.871759+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-14T18:13:37.442081+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-14T19:06:43.871759+00:00",
+    "eligibleAt": "2026-12-14T18:13:37.442081+00:00",
     "windowEndAt": "2026-12-14T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-16-adachi-three-20261025",
-    "startedAt": "2026-12-14T18:01:43.871766+00:00",
-    "limitAt": "2026-12-14T18:56:43.871759+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-67-dot-mizuki-two-20261029",
-    "endedAt": "2026-12-13T19:44:05.161653+00:00"
+    "requestId": "issue-16-adachi-three-20261025",
+    "endedAt": "2026-12-14T18:03:37.442088+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "completed": 41,
-    "waiting-control": 5,
-    "awaiting-recovery": 4
+    "completed": 42,
+    "waiting-control": 3,
+    "awaiting-recovery": 4,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +193,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-14T18:01:54.498215+00:00"
+  "checkedAt": "2026-12-14T18:11:02.835677+00:00"
 }
