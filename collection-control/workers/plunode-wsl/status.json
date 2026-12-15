@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-15T18:11:10.832321+00:00",
-  "phase": "ready",
+  "nextStartAt": "2026-12-15T19:18:07.864986+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
+    "ready": false,
+    "reason": "interval",
+    "eligibleAt": "2026-12-15T19:18:07.864986+00:00",
     "windowEndAt": "2026-12-15T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-59-dot-kubo-two-20261028",
+    "startedAt": "2026-12-15T18:13:07.864990+00:00",
+    "limitAt": "2026-12-15T19:08:07.864986+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-16-adachi-three-20261025",
     "endedAt": "2026-12-15T18:01:10.832325+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-15T18:11:40.637254+00:00"
+  "checkedAt": "2026-12-15T18:13:09.217796+00:00"
 }
