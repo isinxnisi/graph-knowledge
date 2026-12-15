@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-15 14:02:08 JST。
+確認: 2026-12-15 14:03:47 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -23,14 +23,12 @@ Issue確認結果:
 ```json
 {
   "collection-control/issue-sources/25.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-15T05:00:37+00:00"
+    "status": "registered: issue-25-manga23-20261019",
+    "checkedAt": "2026-12-15T05:02:34+00:00"
   },
   "collection-control/issue-sources/16.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-15T05:00:35+00:00"
+    "status": "registered: issue-16-adachi-three-20261025",
+    "checkedAt": "2026-12-15T05:02:33+00:00"
   },
   "collection-control/issue-sources/5.json": {
     "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -41,9 +39,8 @@ Issue確認結果:
     "checkedAt": "2026-12-10T19:41:25+00:00"
   },
   "collection-control/issue-sources/46.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-15T05:00:43+00:00"
+    "status": "registered: issue-46-dot-aoyama-three-20261027",
+    "checkedAt": "2026-12-15T05:02:35+00:00"
   },
   "collection-control/issue-sources/47.json": {
     "status": "registered: issue-47-dot-yukimura-two-20261027",
