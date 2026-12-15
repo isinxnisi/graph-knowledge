@@ -105,9 +105,8 @@
       "checkedAt": "2026-12-10T19:41:38+00:00"
     },
     "collection-control/issue-sources/60.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-15T14:20:55+00:00"
+      "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
+      "checkedAt": "2026-12-15T14:23:51+00:00"
     },
     "collection-control/issue-sources/61.json": {
       "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
@@ -193,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-15T14:22:40.892854+00:00"
+  "checkedAt": "2026-12-15T14:25:04.990666+00:00"
 }
