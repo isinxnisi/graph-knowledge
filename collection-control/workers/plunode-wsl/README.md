@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-16 17:33:27 JST。
+確認: 2026-12-16 17:35:43 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -23,77 +23,64 @@ Issue確認結果:
 ```json
 {
   "collection-control/issue-sources/25.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:39+00:00"
+    "status": "registered: issue-25-manga23-20261019",
+    "checkedAt": "2026-12-16T08:34:34+00:00"
   },
   "collection-control/issue-sources/16.json": {
     "status": "registered: issue-16-adachi-three-20261025",
     "checkedAt": "2026-12-15T05:02:33+00:00"
   },
   "collection-control/issue-sources/5.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:56+00:00"
+    "status": "registered: issue-5-dot-tezuka-adolf-20261025",
+    "checkedAt": "2026-12-16T08:34:39+00:00"
   },
   "collection-control/issue-sources/42.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:41+00:00"
+    "status": "registered: issue-42-dot-matsumoto-three-20261026",
+    "checkedAt": "2026-12-16T08:34:35+00:00"
   },
   "collection-control/issue-sources/46.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:45+00:00"
+    "status": "registered: issue-46-dot-aoyama-three-20261027",
+    "checkedAt": "2026-12-16T08:34:36+00:00"
   },
   "collection-control/issue-sources/47.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:47+00:00"
+    "status": "registered: issue-47-dot-yukimura-two-20261027",
+    "checkedAt": "2026-12-16T08:34:37+00:00"
   },
   "collection-control/issue-sources/48.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:50+00:00"
+    "status": "registered: issue-48-dot-toriyama-three-20261027",
+    "checkedAt": "2026-12-16T08:34:37+00:00"
   },
   "collection-control/issue-sources/49.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:53+00:00"
+    "status": "registered: issue-49-dot-hara-souten-20261027",
+    "checkedAt": "2026-12-16T08:34:38+00:00"
   },
   "collection-control/issue-sources/50.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:31:58+00:00"
+    "status": "registered: issue-50-dot-endo-tista-20261027",
+    "checkedAt": "2026-12-16T08:34:40+00:00"
   },
   "collection-control/issue-sources/51.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:32:01+00:00"
+    "status": "registered: issue-51-dot-araki-rohan-20261027",
+    "checkedAt": "2026-12-16T08:34:40+00:00"
   },
   "collection-control/issue-sources/56.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:32:04+00:00"
+    "status": "registered: issue-56-dot-urushibara-two-20261028",
+    "checkedAt": "2026-12-16T08:34:41+00:00"
   },
   "collection-control/issue-sources/57.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:32:06+00:00"
+    "status": "registered: issue-57-dot-oshima-two-20261028",
+    "checkedAt": "2026-12-16T08:34:42+00:00"
   },
   "collection-control/issue-sources/58.json": {
     "status": "registered: issue-58-dot-takeuchi-two-20261028",
     "checkedAt": "2026-12-10T19:41:36+00:00"
   },
   "collection-control/issue-sources/59.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:32:12+00:00"
+    "status": "registered: issue-59-dot-kubo-two-20261028",
+    "checkedAt": "2026-12-16T08:34:44+00:00"
   },
   "collection-control/issue-sources/60.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-16T08:32:15+00:00"
+    "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
+    "checkedAt": "2026-12-16T08:34:44+00:00"
   },
   "collection-control/issue-sources/61.json": {
     "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
