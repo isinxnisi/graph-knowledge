@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-15T18:35:35.879806+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-16T19:05:14.060633+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-16T18:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-16T19:05:14.060633+00:00",
     "windowEndAt": "2026-12-16T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1",
+    "startedAt": "2026-12-16T18:00:14.060637+00:00",
+    "limitAt": "2026-12-16T18:55:14.060633+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-60-dot-ichikawa-houseki-20261028",
     "endedAt": "2026-12-15T18:25:35.879808+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-16T17:53:00.031476+00:00"
+  "checkedAt": "2026-12-16T18:00:16.606668+00:00"
 }
