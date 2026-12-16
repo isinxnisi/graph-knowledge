@@ -124,8 +124,9 @@
       "checkedAt": "2026-12-10T19:41:43+00:00"
     },
     "collection-control/issue-sources/66.json": {
-      "status": "registered: issue-66-dot-togashi-two-20261029",
-      "checkedAt": "2026-12-10T19:41:44+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-16T10:57:20+00:00"
     },
     "collection-control/issue-sources/67.json": {
       "status": "registered: issue-67-dot-mizuki-two-20261029",
@@ -191,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-16T10:54:03.662441+00:00"
+  "checkedAt": "2026-12-16T10:59:19.195414+00:00"
 }
