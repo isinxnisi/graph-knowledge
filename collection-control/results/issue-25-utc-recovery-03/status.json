@@ -96,12 +96,12 @@
   },
   "requestSha256": "67aa46a50204029b93086cb11c41b6251061d0fa3fc2ed6f131aaadc0e078a56",
   "kind": "collect-review",
-  "phase": "completed",
-  "generation": 23267,
+  "phase": "retry-wait",
+  "generation": 25738,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "ed89e5a6ff0cf7d8b485330be790a234a064eacd",
-  "updatedAt": "2026-12-12T00:22:29+00:00",
+  "updatedAt": "2026-12-16T15:30:07+00:00",
   "result": {
     "jobId": "issue-25-utc-recovery-r0003-4e7b3edf51e9545b",
     "collectionUnchanged": false,
@@ -127,5 +127,6 @@
   "decisionDrafts": [
     "datasets/collection-decision-drafts/issue-25-utc-recovery-03/ccb73e2f413433913cd3338750b53428ed346165db8363a62dba44f004f0a9f0/issue-25-utc-recovery-03-normal-draft.json"
   ],
-  "retryAt": 1796927637.7752361
+  "retryAt": 1797435220.7404985,
+  "message": "Command '['git', '-c', 'http.version=HTTP/2', '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20', '-c', 'credential.helper=!\"/mnt/c/Program Files/Git/mingw64/libexec/git-core/git-credential-manager.exe\"', '-c', 'credential.interactive=never', '--git-dir=/home/isinxnisi/.local/share/plunode-collection-worker-phase-b-20261020/control.git', 'credential', 'fill']' timed out after 90 seconds"
 }
