@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T21:08:57.996872+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-17T20:14:30.410278+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T21:08:57.996872+00:00",
+    "eligibleAt": "2026-12-17T20:14:30.410278+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-56-dot-urushibara-two-20261028",
-    "startedAt": "2026-12-17T20:03:57.996880+00:00",
-    "limitAt": "2026-12-17T20:58:57.996872+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1-batch-06",
-    "endedAt": "2026-12-17T19:52:00.444924+00:00"
+    "requestId": "issue-56-dot-urushibara-two-20261028",
+    "endedAt": "2026-12-17T20:04:30.410284+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 11,
-    "waiting-control": 26,
-    "completed": 23,
+    "waiting-control": 25,
+    "completed": 24,
     "awaiting-recovery": 2
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T20:04:03.964435+00:00"
+  "checkedAt": "2026-12-17T20:05:41.237864+00:00"
 }
