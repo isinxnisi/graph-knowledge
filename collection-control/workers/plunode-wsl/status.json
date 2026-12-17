@@ -43,8 +43,8 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
-    "waiting-control": 14,
-    "completed": 29,
+    "waiting-control": 16,
+    "completed": 27,
     "retry-wait": 6,
     "awaiting-recovery": 3
   },
@@ -90,14 +90,12 @@
       "checkedAt": "2026-12-16T08:34:40+00:00"
     },
     "collection-control/issue-sources/56.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T13:17:04+00:00"
+      "status": "registered: issue-56-dot-urushibara-two-20261028",
+      "checkedAt": "2026-12-17T13:29:52+00:00"
     },
     "collection-control/issue-sources/57.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T13:17:24+00:00"
+      "status": "registered: issue-57-dot-oshima-two-20261028",
+      "checkedAt": "2026-12-17T13:29:54+00:00"
     },
     "collection-control/issue-sources/58.json": {
       "status": "registered: issue-58-dot-takeuchi-two-20261028",
@@ -136,14 +134,12 @@
       "checkedAt": "2026-12-10T19:41:45+00:00"
     },
     "collection-control/issue-sources/68.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T13:18:08+00:00"
+      "status": "registered: issue-68-dot-fujikoa-two-20261029",
+      "checkedAt": "2026-12-17T13:30:19+00:00"
     },
     "collection-control/issue-sources/69.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-17T13:18:42+00:00"
+      "status": "registered: issue-69-dot-ishinomori-three-20261029",
+      "checkedAt": "2026-12-17T13:30:20+00:00"
     },
     "collection-control/issue-sources/70.json": {
       "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
@@ -170,7 +166,7 @@
     },
     "issue-25-utc-recovery-03": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-04",
-      "phase": "completed"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
@@ -197,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T13:29:11.523256+00:00"
+  "checkedAt": "2026-12-17T13:35:38.209290+00:00"
 }
