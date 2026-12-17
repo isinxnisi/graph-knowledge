@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T19:51:45.652970+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-17T20:56:52.234185+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T19:51:45.652970+00:00",
+    "eligibleAt": "2026-12-17T20:56:52.234185+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-06",
+    "startedAt": "2026-12-17T19:51:52.234192+00:00",
+    "limitAt": "2026-12-17T20:46:52.234185+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-51-dot-araki-rohan-20261027",
     "endedAt": "2026-12-17T19:41:45.652977+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T19:42:45.435640+00:00"
+  "checkedAt": "2026-12-17T19:51:54.671921+00:00"
 }
