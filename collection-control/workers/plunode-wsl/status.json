@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T18:22:31.020943+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-17T19:27:34.218967+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T18:22:31.020943+00:00",
+    "eligibleAt": "2026-12-17T19:27:34.218967+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-5-dot-tezuka-adolf-20261025-batch-01",
+    "startedAt": "2026-12-17T18:22:34.218974+00:00",
+    "limitAt": "2026-12-17T19:17:34.218967+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1",
     "endedAt": "2026-12-17T18:12:31.020948+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T18:14:00.081263+00:00"
+  "checkedAt": "2026-12-17T18:22:36.783551+00:00"
 }
