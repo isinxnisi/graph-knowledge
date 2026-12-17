@@ -42,10 +42,10 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 9,
-    "waiting-control": 26,
-    "completed": 22,
-    "retry-wait": 3,
+    "blocked": 8,
+    "waiting-control": 30,
+    "retry-wait": 4,
+    "completed": 18,
     "awaiting-recovery": 2
   },
   "issueIntake": {
@@ -130,12 +130,14 @@
       "checkedAt": "2026-12-17T12:22:23+00:00"
     },
     "collection-control/issue-sources/67.json": {
-      "status": "registered: issue-67-dot-mizuki-two-20261029",
-      "checkedAt": "2026-12-10T19:41:45+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-17T14:22:46+00:00"
     },
     "collection-control/issue-sources/68.json": {
-      "status": "registered: issue-68-dot-fujikoa-two-20261029",
-      "checkedAt": "2026-12-17T13:30:19+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-17T14:23:15+00:00"
     },
     "collection-control/issue-sources/69.json": {
       "status": "registered: issue-69-dot-ishinomori-three-20261029",
@@ -166,7 +168,7 @@
     },
     "issue-25-utc-recovery-03": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-04",
-      "phase": "retry-wait"
+      "phase": "waiting-control"
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
@@ -193,5 +195,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T14:09:52.856625+00:00"
+  "checkedAt": "2026-12-17T14:31:09.784178+00:00"
 }
