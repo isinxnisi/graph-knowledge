@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T20:24:49.206608+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-17T21:29:55.642408+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T20:24:49.206608+00:00",
+    "eligibleAt": "2026-12-17T21:29:55.642408+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-61-dot-gotouge-kimetsu-20261028",
+    "startedAt": "2026-12-17T20:24:55.642413+00:00",
+    "limitAt": "2026-12-17T21:19:55.642408+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-10",
     "endedAt": "2026-12-17T20:14:49.206612+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T20:15:38.790282+00:00"
+  "checkedAt": "2026-12-17T20:24:57.891674+00:00"
 }
