@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 11,
-    "waiting-control": 9,
+    "waiting-control": 10,
     "completed": 35,
     "awaiting-recovery": 5,
-    "retry-wait": 2
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -126,8 +126,9 @@
       "checkedAt": "2026-12-10T19:41:43+00:00"
     },
     "collection-control/issue-sources/66.json": {
-      "status": "registered: issue-66-dot-togashi-two-20261029",
-      "checkedAt": "2026-12-16T10:59:52+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-17T12:20:03+00:00"
     },
     "collection-control/issue-sources/67.json": {
       "status": "registered: issue-67-dot-mizuki-two-20261029",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-17T12:17:22.350416+00:00"
+  "checkedAt": "2026-12-17T12:21:23.240280+00:00"
 }
