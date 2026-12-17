@@ -110,9 +110,8 @@
       "checkedAt": "2026-12-16T08:34:44+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T11:51:12+00:00"
+      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
+      "checkedAt": "2026-12-17T11:54:04+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
@@ -194,5 +193,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-17T11:52:44.756802+00:00"
+  "checkedAt": "2026-12-17T11:55:12.226469+00:00"
 }
