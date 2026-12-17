@@ -43,45 +43,39 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "waiting-control": 25,
+    "waiting-control": 26,
     "completed": 22,
-    "retry-wait": 4,
+    "retry-wait": 3,
     "awaiting-recovery": 2
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:01:34+00:00"
+      "status": "registered: issue-25-manga23-20261019",
+      "checkedAt": "2026-12-17T14:06:41+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:01:24+00:00"
+      "status": "registered: issue-16-adachi-three-20261025",
+      "checkedAt": "2026-12-17T14:06:40+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
       "checkedAt": "2026-12-16T08:34:39+00:00"
     },
     "collection-control/issue-sources/42.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:01:45+00:00"
+      "status": "registered: issue-42-dot-matsumoto-three-20261026",
+      "checkedAt": "2026-12-17T14:06:42+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:01:56+00:00"
+      "status": "registered: issue-46-dot-aoyama-three-20261027",
+      "checkedAt": "2026-12-17T14:06:44+00:00"
     },
     "collection-control/issue-sources/47.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:02:07+00:00"
+      "status": "registered: issue-47-dot-yukimura-two-20261027",
+      "checkedAt": "2026-12-17T14:06:45+00:00"
     },
     "collection-control/issue-sources/48.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-17T14:02:17+00:00"
+      "status": "registered: issue-48-dot-toriyama-three-20261027",
+      "checkedAt": "2026-12-17T14:06:46+00:00"
     },
     "collection-control/issue-sources/49.json": {
       "status": "registered: issue-49-dot-hara-souten-20261027",
@@ -172,7 +166,7 @@
     },
     "issue-25-utc-recovery-03": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-04",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
@@ -180,7 +174,7 @@
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
-      "phase": "retry-wait"
+      "phase": "waiting-control"
     },
     "issue-25-utc-recovery-06": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-07",
@@ -199,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T14:06:21.152307+00:00"
+  "checkedAt": "2026-12-17T14:09:52.856625+00:00"
 }
