@@ -26,28 +26,24 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T19:48:17.770390+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-17T18:53:38.268852+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T19:48:17.770390+00:00",
+    "eligibleAt": "2026-12-17T18:53:38.268852+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1-batch-05",
-    "startedAt": "2026-12-17T18:43:17.770396+00:00",
-    "limitAt": "2026-12-17T19:38:17.770390+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-57-dot-oshima-two-20261028",
-    "endedAt": "2026-12-17T18:33:12.638706+00:00"
+    "requestId": "issue-25-manga23-20261019-repair1-batch-05",
+    "endedAt": "2026-12-17T18:43:38.268855+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 8,
-    "waiting-control": 33,
+    "blocked": 9,
+    "waiting-control": 32,
     "completed": 19,
     "awaiting-recovery": 2
   },
@@ -196,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T18:43:21.490652+00:00"
+  "checkedAt": "2026-12-17T18:44:23.372509+00:00"
 }
