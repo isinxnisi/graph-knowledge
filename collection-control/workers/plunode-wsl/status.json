@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T18:53:38.268852+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-17T20:01:11.517331+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T18:53:38.268852+00:00",
+    "eligibleAt": "2026-12-17T20:01:11.517331+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-46-dot-aoyama-three-20261027",
+    "startedAt": "2026-12-17T18:56:11.517338+00:00",
+    "limitAt": "2026-12-17T19:51:11.517331+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-05",
     "endedAt": "2026-12-17T18:43:38.268855+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T18:44:23.372509+00:00"
+  "checkedAt": "2026-12-17T18:56:21.646775+00:00"
 }
