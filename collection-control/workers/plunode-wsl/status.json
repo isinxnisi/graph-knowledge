@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T19:06:13.390870+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-17T18:11:35.598106+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-17T19:06:13.390870+00:00",
+    "eligibleAt": "2026-12-17T18:11:35.598106+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-16-adachi-three-20261025",
-    "startedAt": "2026-12-17T18:01:13.390875+00:00",
-    "limitAt": "2026-12-17T18:56:13.390870+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-47-dot-yukimura-two-20261027",
-    "endedAt": "2026-12-16T20:40:34.618759+00:00"
+    "requestId": "issue-16-adachi-three-20261025",
+    "endedAt": "2026-12-17T18:01:35.598109+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 7,
-    "waiting-control": 31,
-    "retry-wait": 6,
-    "completed": 16,
+    "waiting-control": 36,
+    "completed": 17,
     "awaiting-recovery": 2
   },
   "issueIntake": {
@@ -197,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T18:01:15.251740+00:00"
+  "checkedAt": "2026-12-17T18:07:26.067879+00:00"
 }
