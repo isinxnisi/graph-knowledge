@@ -26,26 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-16T20:50:34.618755+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-17T19:06:13.390870+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-17T18:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-17T19:06:13.390870+00:00",
     "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-16-adachi-three-20261025",
+    "startedAt": "2026-12-17T18:01:13.390875+00:00",
+    "limitAt": "2026-12-17T18:56:13.390870+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-47-dot-yukimura-two-20261027",
     "endedAt": "2026-12-16T20:40:34.618759+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 8,
-    "waiting-control": 33,
-    "completed": 17,
-    "retry-wait": 2,
+    "blocked": 7,
+    "waiting-control": 31,
+    "retry-wait": 6,
+    "completed": 16,
     "awaiting-recovery": 2
   },
   "issueIntake": {
@@ -86,9 +90,8 @@
       "checkedAt": "2026-12-16T08:34:40+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-17T15:14:19+00:00"
+      "status": "registered: issue-51-dot-araki-rohan-20261027",
+      "checkedAt": "2026-12-17T15:20:12+00:00"
     },
     "collection-control/issue-sources/56.json": {
       "status": "registered: issue-56-dot-urushibara-two-20261028",
@@ -96,7 +99,7 @@
     },
     "collection-control/issue-sources/57.json": {
       "status": "registered: issue-57-dot-oshima-two-20261028",
-      "checkedAt": "2026-12-17T13:29:54+00:00"
+      "checkedAt": "2026-12-17T15:55:33+00:00"
     },
     "collection-control/issue-sources/58.json": {
       "status": "registered: issue-58-dot-takeuchi-two-20261028",
@@ -171,7 +174,7 @@
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
-      "phase": "retry-wait"
+      "phase": "waiting-control"
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
@@ -194,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T15:19:11.093465+00:00"
+  "checkedAt": "2026-12-17T18:01:15.251740+00:00"
 }
