@@ -43,9 +43,9 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "retry-wait": 7,
-    "waiting-control": 21,
+    "waiting-control": 24,
     "completed": 23,
+    "retry-wait": 4,
     "awaiting-recovery": 2
   },
   "issueIntake": {
@@ -54,8 +54,9 @@
       "checkedAt": "2026-12-16T08:34:34+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-15T05:02:33+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-17T13:54:52+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -70,8 +71,9 @@
       "checkedAt": "2026-12-16T08:34:36+00:00"
     },
     "collection-control/issue-sources/47.json": {
-      "status": "registered: issue-47-dot-yukimura-two-20261027",
-      "checkedAt": "2026-12-17T11:06:40+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-17T13:55:06+00:00"
     },
     "collection-control/issue-sources/48.json": {
       "status": "registered: issue-48-dot-toriyama-three-20261027",
@@ -182,7 +184,7 @@
     },
     "issue-25-utc-recovery-07": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-08",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-08": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-09",
@@ -193,5 +195,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T13:53:33.114688+00:00"
+  "checkedAt": "2026-12-17T13:59:33.279920+00:00"
 }
