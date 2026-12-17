@@ -44,8 +44,9 @@
   "requestsByPhase": {
     "blocked": 11,
     "waiting-control": 2,
-    "completed": 43,
-    "awaiting-recovery": 6
+    "completed": 42,
+    "awaiting-recovery": 6,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -109,8 +110,9 @@
       "checkedAt": "2026-12-16T08:34:44+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
-      "checkedAt": "2026-12-10T19:41:40+00:00"
+      "status": "held",
+      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
+      "checkedAt": "2026-12-17T11:27:17+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
@@ -192,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-17T11:25:56.510621+00:00"
+  "checkedAt": "2026-12-17T11:29:10.083217+00:00"
 }
