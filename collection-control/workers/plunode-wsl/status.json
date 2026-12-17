@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T22:15:43.224703+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-17T21:20:59.405012+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T00:00:00+00:00",
-    "windowEndAt": "2026-12-18T03:00:00+00:00"
+    "eligibleAt": "2026-12-17T21:20:59.405012+00:00",
+    "windowEndAt": "2026-12-17T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-65-dot-inoue-three-20261029",
-    "startedAt": "2026-12-17T21:10:43.224709+00:00",
-    "limitAt": "2026-12-17T22:05:43.224703+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-59-dot-kubo-two-20261028",
-    "endedAt": "2026-12-17T21:00:36.804137+00:00"
+    "requestId": "issue-65-dot-inoue-three-20261029",
+    "endedAt": "2026-12-17T21:10:59.405016+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 20,
-    "completed": 27,
+    "waiting-control": 19,
+    "completed": 28,
     "awaiting-recovery": 3
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T21:10:44.983923+00:00"
+  "checkedAt": "2026-12-17T21:12:12.329175+00:00"
 }
