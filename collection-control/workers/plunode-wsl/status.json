@@ -62,8 +62,9 @@
       "checkedAt": "2026-12-16T08:34:39+00:00"
     },
     "collection-control/issue-sources/42.json": {
-      "status": "registered: issue-42-dot-matsumoto-three-20261026",
-      "checkedAt": "2026-12-16T08:34:35+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-17T12:27:48+00:00"
     },
     "collection-control/issue-sources/46.json": {
       "status": "registered: issue-46-dot-aoyama-three-20261027",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-17T12:26:29.164338+00:00"
+  "checkedAt": "2026-12-17T12:29:31.449661+00:00"
 }
