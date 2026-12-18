@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-17T21:45:48.542930+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-18T01:05:32.599662+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-18T00:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-18T01:05:32.599662+00:00",
     "windowEndAt": "2026-12-18T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-64-dot-oda-onepiece-20261029",
+    "startedAt": "2026-12-18T00:00:32.599667+00:00",
+    "limitAt": "2026-12-18T00:55:32.599662+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-66-dot-togashi-two-20261029",
     "endedAt": "2026-12-17T21:35:48.542935+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-17T23:58:35.693591+00:00"
+  "checkedAt": "2026-12-18T00:00:34.581319+00:00"
 }
