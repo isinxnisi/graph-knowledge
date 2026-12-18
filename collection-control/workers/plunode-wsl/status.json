@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T01:28:02.202242+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-18T02:33:05.692529+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T01:28:02.202242+00:00",
+    "eligibleAt": "2026-12-18T02:33:05.692529+00:00",
     "windowEndAt": "2026-12-18T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
+    "startedAt": "2026-12-18T01:28:05.692532+00:00",
+    "limitAt": "2026-12-18T02:23:05.692529+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-utc-recovery-07",
     "endedAt": "2026-12-18T01:18:02.202245+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-18T01:18:18.944551+00:00"
+  "checkedAt": "2026-12-18T01:28:07.387596+00:00"
 }
