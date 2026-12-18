@@ -26,25 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T19:05:30.650610+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-18T20:10:47.175612+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T19:05:30.650610+00:00",
+    "eligibleAt": "2026-12-18T20:10:47.175612+00:00",
     "windowEndAt": "2026-12-18T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-73-dot-murata-onepunch-20261030",
+    "startedAt": "2026-12-18T19:05:47.175617+00:00",
+    "limitAt": "2026-12-18T20:00:47.175612+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
     "endedAt": "2026-12-18T18:55:30.650613+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 12,
+    "blocked": 11,
+    "retry-wait": 2,
     "waiting-control": 2,
-    "completed": 42,
+    "completed": 41,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -137,20 +142,24 @@
       "checkedAt": "2026-12-18T09:43:52+00:00"
     },
     "collection-control/issue-sources/69.json": {
-      "status": "registered: issue-69-dot-ishinomori-three-20261029",
-      "checkedAt": "2026-12-18T09:43:53+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-18T19:04:55+00:00"
     },
     "collection-control/issue-sources/70.json": {
-      "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
-      "checkedAt": "2026-12-18T09:43:54+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-18T19:04:58+00:00"
     },
     "collection-control/issue-sources/71.json": {
-      "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
-      "checkedAt": "2026-12-18T09:43:55+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-18T19:05:01+00:00"
     },
     "collection-control/issue-sources/73.json": {
-      "status": "registered: issue-73-dot-murata-onepunch-20261030",
-      "checkedAt": "2026-12-18T09:43:56+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-18T19:05:03+00:00"
     }
   },
   "publicApply": false,
@@ -192,5 +201,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T18:56:00.641529+00:00"
+  "checkedAt": "2026-12-18T19:05:48.803668+00:00"
 }
