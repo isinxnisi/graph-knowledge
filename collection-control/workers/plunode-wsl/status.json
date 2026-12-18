@@ -26,30 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T07:05:58.100952+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-18T06:11:12.406364+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T07:05:58.100952+00:00",
+    "eligibleAt": "2026-12-18T06:11:12.406364+00:00",
     "windowEndAt": "2026-12-18T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-46-dot-aoyama-three-20261027-batch-01",
-    "startedAt": "2026-12-18T06:00:58.100955+00:00",
-    "limitAt": "2026-12-18T06:55:58.100952+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
-    "endedAt": "2026-12-18T02:39:06.741262+00:00"
+    "requestId": "issue-46-dot-aoyama-three-20261027-batch-01",
+    "endedAt": "2026-12-18T06:01:12.406366+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 39,
+    "completed": 40,
     "awaiting-recovery": 6,
-    "waiting-control": 4
+    "waiting-control": 3
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T06:01:00.810673+00:00"
+  "checkedAt": "2026-12-18T06:01:38.443962+00:00"
 }
