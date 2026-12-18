@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T01:49:55.257688+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-18T02:54:57.113304+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T01:49:55.257688+00:00",
-    "windowEndAt": "2026-12-18T03:00:00+00:00"
+    "eligibleAt": "2026-12-18T06:00:00+00:00",
+    "windowEndAt": "2026-12-18T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-48-dot-toriyama-three-20261027-batch-01",
+    "startedAt": "2026-12-18T01:49:57.113314+00:00",
+    "limitAt": "2026-12-18T02:44:57.113304+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-utc-recovery-03",
     "endedAt": "2026-12-18T01:39:55.257691+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-18T01:40:16.082277+00:00"
+  "checkedAt": "2026-12-18T01:49:58.824316+00:00"
 }
