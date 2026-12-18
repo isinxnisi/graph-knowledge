@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T21:52:06.664805+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-18T20:57:18.649426+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T00:00:00+00:00",
-    "windowEndAt": "2026-12-19T03:00:00+00:00"
+    "eligibleAt": "2026-12-18T20:57:18.649426+00:00",
+    "windowEndAt": "2026-12-18T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-48-dot-toriyama-three-20261027",
-    "startedAt": "2026-12-18T20:47:06.664812+00:00",
-    "limitAt": "2026-12-18T21:42:06.664805+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-47-dot-yukimura-two-20261027",
-    "endedAt": "2026-12-18T20:35:32.102074+00:00"
+    "requestId": "issue-48-dot-toriyama-three-20261027",
+    "endedAt": "2026-12-18T20:47:18.649431+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 40,
-    "waiting-control": 3,
+    "completed": 41,
+    "waiting-control": 2,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T20:47:08.339228+00:00"
+  "checkedAt": "2026-12-18T20:48:09.006788+00:00"
 }
