@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-19 04:06:38 JST。
+確認: 2026-12-19 04:09:39 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -111,24 +111,20 @@ Issue確認結果:
     "checkedAt": "2026-12-18T09:43:52+00:00"
   },
   "collection-control/issue-sources/69.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-18T19:04:55+00:00"
+    "status": "registered: issue-69-dot-ishinomori-three-20261029",
+    "checkedAt": "2026-12-18T19:07:54+00:00"
   },
   "collection-control/issue-sources/70.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-18T19:04:58+00:00"
+    "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
+    "checkedAt": "2026-12-18T19:07:55+00:00"
   },
   "collection-control/issue-sources/71.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-18T19:05:01+00:00"
+    "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
+    "checkedAt": "2026-12-18T19:07:55+00:00"
   },
   "collection-control/issue-sources/73.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-18T19:05:03+00:00"
+    "status": "registered: issue-73-dot-murata-onepunch-20261030",
+    "checkedAt": "2026-12-18T19:07:56+00:00"
   }
 }
 ```
