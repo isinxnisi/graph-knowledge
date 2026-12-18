@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T02:49:06.741260+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-18T07:05:58.100952+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-18T06:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-18T07:05:58.100952+00:00",
     "windowEndAt": "2026-12-18T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-46-dot-aoyama-three-20261027-batch-01",
+    "startedAt": "2026-12-18T06:00:58.100955+00:00",
+    "limitAt": "2026-12-18T06:55:58.100952+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
     "endedAt": "2026-12-18T02:39:06.741262+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T05:45:07.087705+00:00"
+  "checkedAt": "2026-12-18T06:01:00.810673+00:00"
 }
