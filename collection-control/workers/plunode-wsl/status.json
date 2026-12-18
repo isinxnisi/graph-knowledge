@@ -26,28 +26,24 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T19:05:58.396543+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-18T18:11:03.966755+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T19:05:58.396543+00:00",
+    "eligibleAt": "2026-12-18T18:11:03.966755+00:00",
     "windowEndAt": "2026-12-18T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1",
-    "startedAt": "2026-12-18T18:00:58.396547+00:00",
-    "limitAt": "2026-12-18T18:55:58.396543+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-58-dot-takeuchi-two-20261028-batch-01",
-    "endedAt": "2026-12-18T06:35:29.803818+00:00"
+    "requestId": "issue-25-manga23-20261019-repair1",
+    "endedAt": "2026-12-18T18:01:03.966757+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 10,
-    "waiting-control": 8,
+    "blocked": 11,
+    "waiting-control": 7,
     "completed": 41,
     "awaiting-recovery": 3
   },
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T18:01:00.084343+00:00"
+  "checkedAt": "2026-12-18T18:02:25.528503+00:00"
 }
