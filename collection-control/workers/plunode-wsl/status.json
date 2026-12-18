@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T21:16:02.193527+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-18T20:21:12.957836+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-18T21:16:02.193527+00:00",
+    "eligibleAt": "2026-12-18T20:21:12.957836+00:00",
     "windowEndAt": "2026-12-18T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026",
-    "startedAt": "2026-12-18T20:11:02.193530+00:00",
-    "limitAt": "2026-12-18T21:06:02.193527+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-64-dot-oda-onepiece-20261029",
-    "endedAt": "2026-12-18T19:59:23.441349+00:00"
+    "requestId": "issue-42-matsumoto-recovery-20261026",
+    "endedAt": "2026-12-18T20:11:12.957837+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 38,
-    "waiting-control": 6,
+    "completed": 39,
+    "waiting-control": 5,
     "awaiting-recovery": 5
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T20:11:03.700399+00:00"
+  "checkedAt": "2026-12-18T20:12:07.879623+00:00"
 }
