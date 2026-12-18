@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-18T19:47:58.533498+00:00",
-  "phase": "ready",
+  "nextStartAt": "2026-12-18T20:54:05.208800+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
+    "ready": false,
+    "reason": "interval",
+    "eligibleAt": "2026-12-18T20:54:05.208800+00:00",
     "windowEndAt": "2026-12-18T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1",
+    "startedAt": "2026-12-18T19:49:05.208802+00:00",
+    "limitAt": "2026-12-18T20:44:05.208800+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
     "endedAt": "2026-12-18T19:37:58.533499+00:00"
@@ -193,5 +197,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-18T19:47:59.775331+00:00"
+  "checkedAt": "2026-12-18T19:49:06.779180+00:00"
 }
