@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T19:26:24.238714+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-19T18:31:46.233789+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T19:26:24.238714+00:00",
+    "eligibleAt": "2026-12-19T18:31:46.233789+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
-    "startedAt": "2026-12-19T18:21:24.238720+00:00",
-    "limitAt": "2026-12-19T19:16:24.238714+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
-    "endedAt": "2026-12-19T18:11:12.704093+00:00"
+    "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
+    "endedAt": "2026-12-19T18:21:46.233791+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 36,
+    "waiting-control": 35,
     "blocked": 4,
-    "completed": 17,
+    "completed": 18,
     "retry-wait": 1,
     "awaiting-recovery": 4
   },
@@ -199,5 +195,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T18:21:26.318974+00:00"
+  "checkedAt": "2026-12-19T18:21:48.175804+00:00"
 }
