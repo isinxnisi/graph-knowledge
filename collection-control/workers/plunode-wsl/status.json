@@ -42,11 +42,11 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 8,
+    "blocked": 7,
     "waiting-control": 12,
+    "retry-wait": 3,
     "completed": 36,
-    "awaiting-recovery": 4,
-    "retry-wait": 2
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -110,8 +110,9 @@
       "checkedAt": "2026-12-17T15:14:37+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
-      "checkedAt": "2026-12-18T09:43:46+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-19T05:24:22+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T05:23:22.252272+00:00"
+  "checkedAt": "2026-12-19T05:27:30.991883+00:00"
 }
