@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-19 20:55:30 JST。
+確認: 2026-12-19 20:58:10 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -103,18 +103,16 @@ Issue確認結果:
     "checkedAt": "2026-12-19T06:42:52+00:00"
   },
   "collection-control/issue-sources/67.json": {
-    "status": "held",
-    "reason": "<urlopen error [Errno 104] Connection reset by peer>",
-    "checkedAt": "2026-12-19T11:53:09+00:00"
+    "status": "registered: issue-67-dot-mizuki-two-20261029",
+    "checkedAt": "2026-12-19T11:56:55+00:00"
   },
   "collection-control/issue-sources/68.json": {
     "status": "registered: issue-68-dot-fujikoa-two-20261029",
     "checkedAt": "2026-12-19T06:19:58+00:00"
   },
   "collection-control/issue-sources/69.json": {
-    "status": "held",
-    "reason": "Remote end closed connection without response",
-    "checkedAt": "2026-12-19T11:53:22+00:00"
+    "status": "registered: issue-69-dot-ishinomori-three-20261029",
+    "checkedAt": "2026-12-19T11:56:57+00:00"
   },
   "collection-control/issue-sources/70.json": {
     "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
@@ -125,9 +123,8 @@ Issue確認結果:
     "checkedAt": "2026-12-19T05:51:40+00:00"
   },
   "collection-control/issue-sources/73.json": {
-    "status": "held",
-    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-    "checkedAt": "2026-12-19T11:53:38+00:00"
+    "status": "registered: issue-73-dot-murata-onepunch-20261030",
+    "checkedAt": "2026-12-19T11:57:00+00:00"
   }
 }
 ```
