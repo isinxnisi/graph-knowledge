@@ -42,11 +42,11 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 12,
-    "retry-wait": 3,
-    "completed": 40,
-    "waiting-control": 1,
-    "awaiting-recovery": 6
+    "blocked": 10,
+    "retry-wait": 4,
+    "waiting-control": 4,
+    "completed": 39,
+    "awaiting-recovery": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -142,19 +142,16 @@
       "checkedAt": "2026-12-18T19:07:54+00:00"
     },
     "collection-control/issue-sources/70.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T04:24:28+00:00"
+      "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
+      "checkedAt": "2026-12-19T04:27:56+00:00"
     },
     "collection-control/issue-sources/71.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T04:24:38+00:00"
+      "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
+      "checkedAt": "2026-12-19T04:27:57+00:00"
     },
     "collection-control/issue-sources/73.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T04:24:49+00:00"
+      "status": "registered: issue-73-dot-murata-onepunch-20261030",
+      "checkedAt": "2026-12-19T04:27:58+00:00"
     }
   },
   "publicApply": false,
@@ -196,5 +193,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T04:27:01.721390+00:00"
+  "checkedAt": "2026-12-19T04:31:03.583400+00:00"
 }
