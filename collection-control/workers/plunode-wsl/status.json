@@ -44,7 +44,8 @@
   "requestsByPhase": {
     "waiting-control": 33,
     "blocked": 4,
-    "completed": 21,
+    "completed": 17,
+    "retry-wait": 4,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -101,12 +102,14 @@
       "checkedAt": "2026-12-19T06:32:53+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "registered: issue-59-dot-kubo-two-20261028",
-      "checkedAt": "2026-12-19T13:02:56+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-19T13:46:21+00:00"
     },
     "collection-control/issue-sources/60.json": {
-      "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
-      "checkedAt": "2026-12-19T05:55:51+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-19T13:46:52+00:00"
     },
     "collection-control/issue-sources/61.json": {
       "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
@@ -121,8 +124,9 @@
       "checkedAt": "2026-12-19T11:22:53+00:00"
     },
     "collection-control/issue-sources/65.json": {
-      "status": "registered: issue-65-dot-inoue-three-20261029",
-      "checkedAt": "2026-12-19T06:35:51+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T13:48:09+00:00"
     },
     "collection-control/issue-sources/66.json": {
       "status": "registered: issue-66-dot-togashi-two-20261029",
@@ -189,8 +193,8 @@
     },
     "issue-25-utc-recovery-09": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-10",
-      "phase": "completed"
+      "phase": "retry-wait"
     }
   },
-  "checkedAt": "2026-12-19T13:33:54.852323+00:00"
+  "checkedAt": "2026-12-19T13:55:22.831159+00:00"
 }
