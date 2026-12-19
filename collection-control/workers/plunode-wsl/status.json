@@ -26,8 +26,8 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T09:20:00+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-19T08:50:28.026396+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
@@ -35,20 +35,16 @@
     "eligibleAt": "2026-12-19T18:00:00+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-65-dot-inoue-three-20261029",
-    "startedAt": "2026-12-19T08:40:16.576780+00:00",
-    "limitAt": "2026-12-19T09:10:00+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-utc-recovery-08",
-    "endedAt": "2026-12-19T08:28:48.920046+00:00"
+    "requestId": "issue-65-dot-inoue-three-20261029",
+    "endedAt": "2026-12-19T08:40:28.026398+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
-    "waiting-control": 8,
-    "completed": 39,
+    "waiting-control": 7,
+    "completed": 40,
     "awaiting-recovery": 5
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T08:40:18.114389+00:00"
+  "checkedAt": "2026-12-19T08:41:02.933641+00:00"
 }
