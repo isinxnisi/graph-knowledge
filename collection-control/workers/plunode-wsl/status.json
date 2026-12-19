@@ -42,7 +42,8 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 38,
+    "waiting-control": 36,
+    "retry-wait": 2,
     "blocked": 4,
     "completed": 16,
     "awaiting-recovery": 4
@@ -192,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T16:51:02.806808+00:00"
+  "checkedAt": "2026-12-19T17:07:05.582620+00:00"
 }
