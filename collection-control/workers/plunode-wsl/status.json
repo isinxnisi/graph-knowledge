@@ -44,7 +44,7 @@
   "requestsByPhase": {
     "blocked": 13,
     "completed": 41,
-    "retry-wait": 2,
+    "waiting-control": 2,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -141,9 +141,8 @@
       "checkedAt": "2026-12-18T19:07:54+00:00"
     },
     "collection-control/issue-sources/70.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-19T04:17:14+00:00"
+      "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
+      "checkedAt": "2026-12-19T04:21:01+00:00"
     },
     "collection-control/issue-sources/71.json": {
       "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
@@ -193,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T04:19:33.479278+00:00"
+  "checkedAt": "2026-12-19T04:22:35.102018+00:00"
 }
