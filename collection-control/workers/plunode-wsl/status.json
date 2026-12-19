@@ -44,7 +44,8 @@
   "requestsByPhase": {
     "waiting-control": 32,
     "blocked": 4,
-    "completed": 22,
+    "completed": 21,
+    "retry-wait": 1,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -145,8 +146,9 @@
       "checkedAt": "2026-12-19T04:27:56+00:00"
     },
     "collection-control/issue-sources/71.json": {
-      "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
-      "checkedAt": "2026-12-19T12:39:18+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T13:18:56+00:00"
     },
     "collection-control/issue-sources/73.json": {
       "status": "registered: issue-73-dot-murata-onepunch-20261030",
@@ -192,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T13:17:15.400392+00:00"
+  "checkedAt": "2026-12-19T13:23:16.095865+00:00"
 }
