@@ -26,28 +26,24 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T21:21:59.434417+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-19T20:27:06.278545+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T21:21:59.434417+00:00",
+    "eligibleAt": "2026-12-19T20:27:06.278545+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-42-dot-matsumoto-three-20261026",
-    "startedAt": "2026-12-19T20:16:59.434420+00:00",
-    "limitAt": "2026-12-19T21:11:59.434417+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-68-dot-fujikoa-two-20261029-batch-01",
-    "endedAt": "2026-12-19T20:05:53.175504+00:00"
+    "requestId": "issue-42-dot-matsumoto-three-20261026",
+    "endedAt": "2026-12-19T20:17:06.278547+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 8,
-    "waiting-control": 28,
+    "blocked": 9,
+    "waiting-control": 27,
     "completed": 22,
     "awaiting-recovery": 4
   },
@@ -196,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T20:17:00.707741+00:00"
+  "checkedAt": "2026-12-19T20:17:55.866021+00:00"
 }
