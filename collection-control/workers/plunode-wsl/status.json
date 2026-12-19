@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 7,
-    "waiting-control": 20,
-    "retry-wait": 5,
+    "waiting-control": 24,
     "completed": 25,
-    "awaiting-recovery": 5
+    "retry-wait": 2,
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -54,8 +54,9 @@
       "checkedAt": "2026-12-19T10:44:38+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-19T05:48:00+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T10:52:48+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T10:51:29.227952+00:00"
+  "checkedAt": "2026-12-19T10:55:30.830079+00:00"
 }
