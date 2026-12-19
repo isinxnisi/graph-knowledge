@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T06:32:19.294986+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T07:38:28.774753+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T06:32:19.294986+00:00",
+    "eligibleAt": "2026-12-19T07:38:28.774753+00:00",
     "windowEndAt": "2026-12-19T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019",
+    "startedAt": "2026-12-19T06:33:28.774758+00:00",
+    "limitAt": "2026-12-19T07:28:28.774753+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1",
     "endedAt": "2026-12-19T06:22:19.294989+00:00"
@@ -98,9 +102,8 @@
       "checkedAt": "2026-12-19T05:55:48+00:00"
     },
     "collection-control/issue-sources/58.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T06:29:58+00:00"
+      "status": "registered: issue-58-dot-takeuchi-two-20261028",
+      "checkedAt": "2026-12-19T06:32:53+00:00"
     },
     "collection-control/issue-sources/59.json": {
       "status": "registered: issue-59-dot-kubo-two-20261028",
@@ -123,8 +126,9 @@
       "checkedAt": "2026-12-18T09:43:48+00:00"
     },
     "collection-control/issue-sources/65.json": {
-      "status": "registered: issue-65-dot-inoue-three-20261029",
-      "checkedAt": "2026-12-18T09:43:49+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T06:33:10+00:00"
     },
     "collection-control/issue-sources/66.json": {
       "status": "registered: issue-66-dot-togashi-two-20261029",
@@ -194,5 +198,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T06:32:06.089116+00:00"
+  "checkedAt": "2026-12-19T06:33:30.643137+00:00"
 }
