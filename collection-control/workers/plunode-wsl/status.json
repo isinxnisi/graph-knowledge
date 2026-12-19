@@ -42,10 +42,10 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 18,
+    "waiting-control": 17,
     "blocked": 6,
     "completed": 32,
-    "retry-wait": 2,
+    "retry-wait": 3,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -98,8 +98,9 @@
       "checkedAt": "2026-12-19T05:55:48+00:00"
     },
     "collection-control/issue-sources/58.json": {
-      "status": "registered: issue-58-dot-takeuchi-two-20261028",
-      "checkedAt": "2026-12-19T05:55:49+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T06:29:58+00:00"
     },
     "collection-control/issue-sources/59.json": {
       "status": "registered: issue-59-dot-kubo-two-20261028",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T06:23:27.156924+00:00"
+  "checkedAt": "2026-12-19T06:32:06.089116+00:00"
 }
