@@ -134,8 +134,9 @@
       "checkedAt": "2026-12-19T04:43:21+00:00"
     },
     "collection-control/issue-sources/68.json": {
-      "status": "registered: issue-68-dot-fujikoa-two-20261029",
-      "checkedAt": "2026-12-18T09:43:52+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-19T06:17:13+00:00"
     },
     "collection-control/issue-sources/69.json": {
       "status": "registered: issue-69-dot-ishinomori-three-20261029",
@@ -193,5 +194,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T06:12:24.990290+00:00"
+  "checkedAt": "2026-12-19T06:18:30.347962+00:00"
 }
