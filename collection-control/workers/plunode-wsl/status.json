@@ -50,9 +50,8 @@
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T18:37:46+00:00"
+      "status": "registered: issue-25-manga23-20261019",
+      "checkedAt": "2026-12-19T18:40:35+00:00"
     },
     "collection-control/issue-sources/16.json": {
       "status": "registered: issue-16-adachi-three-20261025",
@@ -194,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T18:40:16.148058+00:00"
+  "checkedAt": "2026-12-19T18:41:54.332119+00:00"
 }
