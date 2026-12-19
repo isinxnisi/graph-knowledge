@@ -92,12 +92,12 @@
   },
   "requestSha256": "485d298e7753f789d88bd9b89912d594586bb9d811dc9e1c3704515d368da200",
   "kind": "collect-review",
-  "phase": "retry-wait",
-  "generation": 27559,
+  "phase": "waiting-control",
+  "generation": 27560,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "916cc77d3aeab22650e309b694661cac07a72a47",
-  "updatedAt": "2026-12-19T05:26:05+00:00",
-  "message": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+  "updatedAt": "2026-12-19T05:30:07+00:00",
+  "message": "Execution gate: outside-window",
   "retryAt": 1797658096.6608012
 }
