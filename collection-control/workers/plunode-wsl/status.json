@@ -42,10 +42,9 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 32,
+    "waiting-control": 33,
     "blocked": 4,
     "completed": 21,
-    "retry-wait": 1,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -54,8 +53,9 @@
       "checkedAt": "2026-12-19T10:44:38+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-19T10:56:35+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-19T13:25:05+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -146,9 +146,8 @@
       "checkedAt": "2026-12-19T04:27:56+00:00"
     },
     "collection-control/issue-sources/71.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T13:18:56+00:00"
+      "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
+      "checkedAt": "2026-12-19T13:26:02+00:00"
     },
     "collection-control/issue-sources/73.json": {
       "status": "registered: issue-73-dot-murata-onepunch-20261030",
@@ -194,5 +193,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T13:23:16.095865+00:00"
+  "checkedAt": "2026-12-19T13:30:21.117635+00:00"
 }
