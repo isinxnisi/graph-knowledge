@@ -62,12 +62,12 @@
   },
   "requestSha256": "eb477d506c841cab54e59cd71a517fa9dda4e94776f24ae107cc0beb9cc3e43f",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 11590,
+  "phase": "retry-wait",
+  "generation": 16257,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-11T02:27:13+00:00",
+  "updatedAt": "2026-12-19T05:52:13+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -185,5 +185,6 @@
     }
   },
   "executionComplete": true,
-  "retryAt": 1796927488.238504
+  "retryAt": 1797659673.4681973,
+  "message": "<urlopen error [Errno 104] Connection reset by peer>"
 }
