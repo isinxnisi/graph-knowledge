@@ -26,26 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T18:10:26.302792+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T19:16:00.210650+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T18:10:26.302792+00:00",
+    "eligibleAt": "2026-12-19T19:16:00.210650+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
+    "startedAt": "2026-12-19T18:11:00.210655+00:00",
+    "limitAt": "2026-12-19T19:06:00.210650+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-66-dot-togashi-two-20261029",
     "endedAt": "2026-12-19T18:00:26.302797+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 36,
+    "waiting-control": 35,
     "blocked": 4,
     "completed": 17,
-    "retry-wait": 1,
+    "retry-wait": 2,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -190,8 +194,8 @@
     },
     "issue-25-utc-recovery-09": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-10",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     }
   },
-  "checkedAt": "2026-12-19T18:08:10.938564+00:00"
+  "checkedAt": "2026-12-19T18:11:01.733237+00:00"
 }
