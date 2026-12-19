@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 01:39:47 JST。
+確認: 2026-12-20 01:46:55 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -111,8 +111,9 @@ Issue確認結果:
     "checkedAt": "2026-12-19T06:19:58+00:00"
   },
   "collection-control/issue-sources/69.json": {
-    "status": "registered: issue-69-dot-ishinomori-three-20261029",
-    "checkedAt": "2026-12-19T11:56:57+00:00"
+    "status": "held",
+    "reason": "<urlopen error [Errno -5] No address associated with hostname>",
+    "checkedAt": "2026-12-19T16:42:53+00:00"
   },
   "collection-control/issue-sources/70.json": {
     "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
