@@ -26,26 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T18:21:12.704089+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T19:26:24.238714+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T18:21:12.704089+00:00",
+    "eligibleAt": "2026-12-19T19:26:24.238714+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
+    "startedAt": "2026-12-19T18:21:24.238720+00:00",
+    "limitAt": "2026-12-19T19:16:24.238714+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
     "endedAt": "2026-12-19T18:11:12.704093+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 34,
+    "waiting-control": 36,
     "blocked": 4,
     "completed": 17,
-    "retry-wait": 3,
+    "retry-wait": 1,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -54,12 +58,14 @@
       "checkedAt": "2026-12-19T18:04:36+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-19T14:34:46+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-19T18:16:55+00:00"
     },
     "collection-control/issue-sources/5.json": {
-      "status": "registered: issue-5-dot-tezuka-adolf-20261025",
-      "checkedAt": "2026-12-19T15:47:21+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T18:17:22+00:00"
     },
     "collection-control/issue-sources/42.json": {
       "status": "registered: issue-42-dot-matsumoto-three-20261026",
@@ -142,9 +148,8 @@
       "checkedAt": "2026-12-19T16:48:47+00:00"
     },
     "collection-control/issue-sources/70.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-19T18:13:10+00:00"
+      "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
+      "checkedAt": "2026-12-19T18:17:58+00:00"
     },
     "collection-control/issue-sources/71.json": {
       "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
@@ -194,5 +199,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T18:16:07.062029+00:00"
+  "checkedAt": "2026-12-19T18:21:26.318974+00:00"
 }
