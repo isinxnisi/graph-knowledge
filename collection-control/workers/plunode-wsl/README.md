@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 00:11:44 JST。
+確認: 2026-12-20 00:45:31 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -32,8 +32,8 @@ Issue確認結果:
   },
   "collection-control/issue-sources/5.json": {
     "status": "held",
-    "reason": "The read operation timed out",
-    "checkedAt": "2026-12-19T15:02:18+00:00"
+    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+    "checkedAt": "2026-12-19T15:33:50+00:00"
   },
   "collection-control/issue-sources/42.json": {
     "status": "registered: issue-42-dot-matsumoto-three-20261026",
@@ -52,17 +52,17 @@ Issue確認結果:
     "checkedAt": "2026-12-19T10:09:42+00:00"
   },
   "collection-control/issue-sources/49.json": {
-    "status": "held",
-    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-    "checkedAt": "2026-12-19T15:01:31+00:00"
+    "status": "registered: issue-49-dot-hara-souten-20261027",
+    "checkedAt": "2026-12-19T15:14:52+00:00"
   },
   "collection-control/issue-sources/50.json": {
     "status": "registered: issue-50-dot-endo-tista-20261027",
     "checkedAt": "2026-12-19T13:02:43+00:00"
   },
   "collection-control/issue-sources/51.json": {
-    "status": "registered: issue-51-dot-araki-rohan-20261027",
-    "checkedAt": "2026-12-19T13:02:46+00:00"
+    "status": "held",
+    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+    "checkedAt": "2026-12-19T15:34:12+00:00"
   },
   "collection-control/issue-sources/56.json": {
     "status": "registered: issue-56-dot-urushibara-two-20261028",
@@ -106,7 +106,7 @@ Issue確認結果:
   },
   "collection-control/issue-sources/67.json": {
     "status": "registered: issue-67-dot-mizuki-two-20261029",
-    "checkedAt": "2026-12-19T11:56:55+00:00"
+    "checkedAt": "2026-12-19T15:35:55+00:00"
   },
   "collection-control/issue-sources/68.json": {
     "status": "registered: issue-68-dot-fujikoa-two-20261029",
@@ -125,9 +125,8 @@ Issue確認結果:
     "checkedAt": "2026-12-19T13:26:02+00:00"
   },
   "collection-control/issue-sources/73.json": {
-    "status": "held",
-    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-    "checkedAt": "2026-12-19T15:05:25+00:00"
+    "status": "registered: issue-73-dot-murata-onepunch-20261030",
+    "checkedAt": "2026-12-19T15:16:50+00:00"
   }
 }
 ```
