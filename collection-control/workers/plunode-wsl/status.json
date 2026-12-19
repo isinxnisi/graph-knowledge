@@ -65,8 +65,9 @@
       "checkedAt": "2026-12-19T10:09:39+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "registered: issue-46-dot-aoyama-three-20261027",
-      "checkedAt": "2026-12-19T10:44:41+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T17:53:03+00:00"
     },
     "collection-control/issue-sources/47.json": {
       "status": "registered: issue-47-dot-yukimura-two-20261027",
@@ -192,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T17:49:21.599127+00:00"
+  "checkedAt": "2026-12-19T17:56:50.251862+00:00"
 }
