@@ -62,12 +62,12 @@
   },
   "requestSha256": "0ed08bb8ae9c087005eea5e86a48e44646eb7fad735db377406fda4a52e4600c",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 18893,
+  "phase": "retry-wait",
+  "generation": 19292,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-18T21:11:03+00:00",
+  "updatedAt": "2026-12-19T13:19:36+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -184,5 +184,6 @@
     }
   },
   "executionComplete": true,
-  "retryAt": 1797621043.5635061
+  "retryAt": 1797686527.4021406,
+  "message": "The read operation timed out"
 }
