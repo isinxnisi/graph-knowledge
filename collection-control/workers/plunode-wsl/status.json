@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T20:27:06.278545+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T21:32:10.534549+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T20:27:06.278545+00:00",
+    "eligibleAt": "2026-12-19T21:32:10.534549+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-62-dot-akutami-jujutsu-20261028",
+    "startedAt": "2026-12-19T20:27:10.534552+00:00",
+    "limitAt": "2026-12-19T21:22:10.534549+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-dot-matsumoto-three-20261026",
     "endedAt": "2026-12-19T20:17:06.278547+00:00"
@@ -192,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T20:17:55.866021+00:00"
+  "checkedAt": "2026-12-19T20:27:11.932424+00:00"
 }
