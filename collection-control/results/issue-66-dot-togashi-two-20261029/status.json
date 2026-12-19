@@ -66,12 +66,12 @@
   },
   "requestSha256": "a46046dfe3361fef153be39bd16da8257bed4ea223d8bf17353bd42177cca608",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 15049,
+  "phase": "retry-wait",
+  "generation": 16049,
   "attempts": 2,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-17T21:34:58+00:00",
+  "updatedAt": "2026-12-19T10:36:25+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -194,5 +194,6 @@
     }
   },
   "executionComplete": true,
-  "retryAt": 1797514129.9107976
+  "retryAt": 1797676835.9371567,
+  "message": "<urlopen error [Errno -3] Temporary failure in name resolution>"
 }
