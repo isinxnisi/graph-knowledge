@@ -58,8 +58,9 @@
       "checkedAt": "2026-12-19T14:34:46+00:00"
     },
     "collection-control/issue-sources/5.json": {
-      "status": "registered: issue-5-dot-tezuka-adolf-20261025",
-      "checkedAt": "2026-12-19T12:37:42+00:00"
+      "status": "held",
+      "reason": "The read operation timed out",
+      "checkedAt": "2026-12-19T15:02:18+00:00"
     },
     "collection-control/issue-sources/42.json": {
       "status": "registered: issue-42-dot-matsumoto-three-20261026",
@@ -78,8 +79,9 @@
       "checkedAt": "2026-12-19T10:09:42+00:00"
     },
     "collection-control/issue-sources/49.json": {
-      "status": "registered: issue-49-dot-hara-souten-20261027",
-      "checkedAt": "2026-12-19T05:55:40+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T15:01:31+00:00"
     },
     "collection-control/issue-sources/50.json": {
       "status": "registered: issue-50-dot-endo-tista-20261027",
@@ -150,8 +152,9 @@
       "checkedAt": "2026-12-19T13:26:02+00:00"
     },
     "collection-control/issue-sources/73.json": {
-      "status": "registered: issue-73-dot-murata-onepunch-20261030",
-      "checkedAt": "2026-12-19T12:39:22+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T15:05:25+00:00"
     }
   },
   "publicApply": false,
@@ -193,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T14:49:36.676011+00:00"
+  "checkedAt": "2026-12-19T15:11:44.568745+00:00"
 }

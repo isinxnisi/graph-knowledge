@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-19 23:49:36 JST。
+確認: 2026-12-20 00:11:44 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -31,8 +31,9 @@ Issue確認結果:
     "checkedAt": "2026-12-19T14:34:46+00:00"
   },
   "collection-control/issue-sources/5.json": {
-    "status": "registered: issue-5-dot-tezuka-adolf-20261025",
-    "checkedAt": "2026-12-19T12:37:42+00:00"
+    "status": "held",
+    "reason": "The read operation timed out",
+    "checkedAt": "2026-12-19T15:02:18+00:00"
   },
   "collection-control/issue-sources/42.json": {
     "status": "registered: issue-42-dot-matsumoto-three-20261026",
@@ -51,8 +52,9 @@ Issue確認結果:
     "checkedAt": "2026-12-19T10:09:42+00:00"
   },
   "collection-control/issue-sources/49.json": {
-    "status": "registered: issue-49-dot-hara-souten-20261027",
-    "checkedAt": "2026-12-19T05:55:40+00:00"
+    "status": "held",
+    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+    "checkedAt": "2026-12-19T15:01:31+00:00"
   },
   "collection-control/issue-sources/50.json": {
     "status": "registered: issue-50-dot-endo-tista-20261027",
@@ -123,8 +125,9 @@ Issue確認結果:
     "checkedAt": "2026-12-19T13:26:02+00:00"
   },
   "collection-control/issue-sources/73.json": {
-    "status": "registered: issue-73-dot-murata-onepunch-20261030",
-    "checkedAt": "2026-12-19T12:39:22+00:00"
+    "status": "held",
+    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+    "checkedAt": "2026-12-19T15:05:25+00:00"
   }
 }
 ```
