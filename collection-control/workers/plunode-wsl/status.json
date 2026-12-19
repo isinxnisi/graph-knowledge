@@ -94,9 +94,8 @@
       "checkedAt": "2026-12-19T10:35:44+00:00"
     },
     "collection-control/issue-sources/57.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-19T12:38:14+00:00"
+      "status": "registered: issue-57-dot-oshima-two-20261028",
+      "checkedAt": "2026-12-19T12:48:00+00:00"
     },
     "collection-control/issue-sources/58.json": {
       "status": "registered: issue-58-dot-takeuchi-two-20261028",
@@ -194,5 +193,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T12:45:54.252402+00:00"
+  "checkedAt": "2026-12-19T12:54:42.379041+00:00"
 }
