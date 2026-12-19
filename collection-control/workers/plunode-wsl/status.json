@@ -26,26 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T18:31:46.233789+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T19:36:49.318504+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T18:31:46.233789+00:00",
+    "eligibleAt": "2026-12-19T19:36:49.318504+00:00",
     "windowEndAt": "2026-12-19T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-42-matsumoto-recovery-20261026",
+    "startedAt": "2026-12-19T18:31:49.318509+00:00",
+    "limitAt": "2026-12-19T19:26:49.318504+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-66-dot-togashi-two-20261029-batch-01",
     "endedAt": "2026-12-19T18:21:46.233791+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 33,
+    "waiting-control": 31,
     "blocked": 4,
     "completed": 18,
-    "retry-wait": 3,
+    "retry-wait": 5,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -106,9 +110,8 @@
       "checkedAt": "2026-12-19T14:29:23+00:00"
     },
     "collection-control/issue-sources/60.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-19T18:23:25+00:00"
+      "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
+      "checkedAt": "2026-12-19T18:27:01+00:00"
     },
     "collection-control/issue-sources/61.json": {
       "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
@@ -194,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T18:26:05.025773+00:00"
+  "checkedAt": "2026-12-19T18:31:51.429538+00:00"
 }
