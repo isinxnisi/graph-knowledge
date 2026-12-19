@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "waiting-control": 10,
-    "completed": 37,
-    "awaiting-recovery": 5,
-    "retry-wait": 1
+    "waiting-control": 9,
+    "completed": 36,
+    "retry-wait": 3,
+    "awaiting-recovery": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -66,23 +66,21 @@
       "checkedAt": "2026-12-18T09:43:35+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "registered: issue-46-dot-aoyama-three-20261027",
-      "checkedAt": "2026-12-18T09:43:36+00:00"
-    },
-    "collection-control/issue-sources/47.json": {
       "status": "held",
       "reason": "<urlopen error [Errno 104] Connection reset by peer>",
-      "checkedAt": "2026-12-19T04:48:27+00:00"
+      "checkedAt": "2026-12-19T04:53:54+00:00"
+    },
+    "collection-control/issue-sources/47.json": {
+      "status": "registered: issue-47-dot-yukimura-two-20261027",
+      "checkedAt": "2026-12-19T04:53:56+00:00"
     },
     "collection-control/issue-sources/48.json": {
-      "status": "held",
-      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
-      "checkedAt": "2026-12-19T04:48:57+00:00"
+      "status": "registered: issue-48-dot-toriyama-three-20261027",
+      "checkedAt": "2026-12-19T04:53:58+00:00"
     },
     "collection-control/issue-sources/49.json": {
-      "status": "held",
-      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
-      "checkedAt": "2026-12-19T04:49:27+00:00"
+      "status": "registered: issue-49-dot-hara-souten-20261027",
+      "checkedAt": "2026-12-19T04:54:02+00:00"
     },
     "collection-control/issue-sources/50.json": {
       "status": "held",
@@ -90,25 +88,28 @@
       "checkedAt": "2026-12-19T04:49:44+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "registered: issue-51-dot-araki-rohan-20261027",
-      "checkedAt": "2026-12-19T04:50:00+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T04:54:39+00:00"
     },
     "collection-control/issue-sources/56.json": {
-      "status": "held",
-      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
-      "checkedAt": "2026-12-19T04:50:22+00:00"
+      "status": "registered: issue-56-dot-urushibara-two-20261028",
+      "checkedAt": "2026-12-19T04:54:48+00:00"
     },
     "collection-control/issue-sources/57.json": {
-      "status": "registered: issue-57-dot-oshima-two-20261028",
-      "checkedAt": "2026-12-19T04:43:07+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T04:54:58+00:00"
     },
     "collection-control/issue-sources/58.json": {
-      "status": "registered: issue-58-dot-takeuchi-two-20261028",
-      "checkedAt": "2026-12-19T04:43:09+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-19T04:55:09+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "registered: issue-59-dot-kubo-two-20261028",
-      "checkedAt": "2026-12-19T04:43:10+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-19T04:55:34+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
@@ -191,12 +192,12 @@
     },
     "issue-25-utc-recovery-08": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-09",
-      "phase": "completed"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-09": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-10",
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T04:52:49.595246+00:00"
+  "checkedAt": "2026-12-19T05:00:40.453661+00:00"
 }
