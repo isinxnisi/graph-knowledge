@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 02:36:54 JST。
+確認: 2026-12-20 02:40:22 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -91,14 +91,12 @@ Issue確認結果:
     "checkedAt": "2026-12-19T06:42:49+00:00"
   },
   "collection-control/issue-sources/64.json": {
-    "status": "held",
-    "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
-    "checkedAt": "2026-12-19T17:18:57+00:00"
+    "status": "registered: issue-64-dot-oda-onepiece-20261029",
+    "checkedAt": "2026-12-19T17:38:04+00:00"
   },
   "collection-control/issue-sources/65.json": {
-    "status": "held",
-    "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-    "checkedAt": "2026-12-19T17:19:14+00:00"
+    "status": "registered: issue-65-dot-inoue-three-20261029",
+    "checkedAt": "2026-12-19T17:38:06+00:00"
   },
   "collection-control/issue-sources/66.json": {
     "status": "registered: issue-66-dot-togashi-two-20261029",
@@ -145,4 +143,4 @@ Issue確認結果:
 - [issue-25-utc-recovery-06](../../results/issue-25-utc-recovery-06/README.md): waiting-control（旧 issue-25-manga23-20261019-repair1-batch-07）
 - [issue-25-utc-recovery-07](../../results/issue-25-utc-recovery-07/README.md): waiting-control（旧 issue-25-manga23-20261019-repair1-batch-08）
 - [issue-25-utc-recovery-08](../../results/issue-25-utc-recovery-08/README.md): waiting-control（旧 issue-25-manga23-20261019-repair1-batch-09）
-- [issue-25-utc-recovery-09](../../results/issue-25-utc-recovery-09/README.md): waiting-control（旧 issue-25-manga23-20261019-repair1-batch-10）
+- [issue-25-utc-recovery-09](../../results/issue-25-utc-recovery-09/README.md): retry-wait（旧 issue-25-manga23-20261019-repair1-batch-10）
