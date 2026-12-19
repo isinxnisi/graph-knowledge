@@ -4,7 +4,8 @@ issue-25-manga23-20261019-repair1-batch-02：**retry-wait**
 
 公開apply・restore・本番配置は行わない。承認者名は本人認証の証明ではない。
 
-Remote end closed connection without response
+fatal: unable to access 'https://github.com/isinxnisi/graph-knowledge.git/': OpenSSL SSL_connect: Connection reset by peer in connection to github.com:443 
+
 
 ```json
 {
