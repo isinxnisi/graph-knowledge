@@ -42,10 +42,9 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 37,
+    "waiting-control": 38,
     "blocked": 4,
     "completed": 16,
-    "retry-wait": 1,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -58,9 +57,8 @@
       "checkedAt": "2026-12-19T14:34:46+00:00"
     },
     "collection-control/issue-sources/5.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T15:33:50+00:00"
+      "status": "registered: issue-5-dot-tezuka-adolf-20261025",
+      "checkedAt": "2026-12-19T15:47:21+00:00"
     },
     "collection-control/issue-sources/42.json": {
       "status": "registered: issue-42-dot-matsumoto-three-20261026",
@@ -87,9 +85,8 @@
       "checkedAt": "2026-12-19T13:02:43+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-19T15:34:12+00:00"
+      "status": "registered: issue-51-dot-araki-rohan-20261027",
+      "checkedAt": "2026-12-19T15:47:24+00:00"
     },
     "collection-control/issue-sources/56.json": {
       "status": "registered: issue-56-dot-urushibara-two-20261028",
@@ -195,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-19T15:45:31.765761+00:00"
+  "checkedAt": "2026-12-19T15:50:51.803804+00:00"
 }
