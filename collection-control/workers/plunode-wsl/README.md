@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-19 19:37:51 JST。
+確認: 2026-12-19 19:46:15 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -24,7 +24,7 @@ Issue確認結果:
 {
   "collection-control/issue-sources/25.json": {
     "status": "registered: issue-25-manga23-20261019",
-    "checkedAt": "2026-12-19T06:42:35+00:00"
+    "checkedAt": "2026-12-19T10:44:38+00:00"
   },
   "collection-control/issue-sources/16.json": {
     "status": "registered: issue-16-adachi-three-20261025",
@@ -40,7 +40,7 @@ Issue確認結果:
   },
   "collection-control/issue-sources/46.json": {
     "status": "registered: issue-46-dot-aoyama-three-20261027",
-    "checkedAt": "2026-12-19T10:09:40+00:00"
+    "checkedAt": "2026-12-19T10:44:41+00:00"
   },
   "collection-control/issue-sources/47.json": {
     "status": "registered: issue-47-dot-yukimura-two-20261027",
