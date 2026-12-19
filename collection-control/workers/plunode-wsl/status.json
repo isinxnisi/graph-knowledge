@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-19T07:34:49.946112+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-19T08:41:02.095256+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-19T07:34:49.946112+00:00",
+    "eligibleAt": "2026-12-19T08:41:02.095256+00:00",
     "windowEndAt": "2026-12-19T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-42-dot-matsumoto-three-20261026",
+    "startedAt": "2026-12-19T07:36:02.095260+00:00",
+    "limitAt": "2026-12-19T08:31:02.095256+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-utc-recovery-07",
     "endedAt": "2026-12-19T07:24:49.946114+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-19T07:25:03.246013+00:00"
+  "checkedAt": "2026-12-19T07:36:03.757140+00:00"
 }
