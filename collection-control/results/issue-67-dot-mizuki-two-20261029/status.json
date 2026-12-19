@@ -66,12 +66,12 @@
   },
   "requestSha256": "09841b22ac721194912d583a44c0306dd236eaeea8168e31e9515da26e9690b0",
   "kind": "issue-prepare",
-  "phase": "waiting-control",
-  "generation": 16116,
+  "phase": "retry-wait",
+  "generation": 16121,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-19T18:00:26+00:00",
+  "updatedAt": "2026-12-19T18:24:26+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -113,6 +113,6 @@
     "generatedArtifacts": {}
   },
   "executionComplete": true,
-  "retryAt": 1797675335.117002,
-  "message": "Execution gate: interval"
+  "retryAt": 1797704801.3311355,
+  "message": "<urlopen error [Errno 104] Connection reset by peer>"
 }
