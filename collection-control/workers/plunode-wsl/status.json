@@ -26,41 +26,37 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T09:20:00+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T08:47:22.947915+00:00",
+  "phase": "closing-window",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "interval",
+    "reason": "closing-window",
     "eligibleAt": "2026-12-20T18:00:00+00:00",
     "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-57-dot-oshima-two-20261028",
-    "startedAt": "2026-12-20T08:36:58.506907+00:00",
-    "limitAt": "2026-12-20T09:10:00+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-67-dot-mizuki-two-20261029",
-    "endedAt": "2026-12-20T08:24:28.900490+00:00"
+    "requestId": "issue-57-dot-oshima-two-20261028",
+    "endedAt": "2026-12-20T08:37:22.947917+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 10,
-    "waiting-control": 16,
+    "blocked": 8,
+    "waiting-control": 19,
+    "retry-wait": 3,
     "completed": 28,
-    "awaiting-recovery": 4,
-    "retry-wait": 4
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
-      "status": "registered: issue-25-manga23-20261019",
-      "checkedAt": "2026-12-20T08:30:12+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-20T08:41:54+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T08:30:06+00:00"
+      "status": "registered: issue-16-adachi-three-20261025",
+      "checkedAt": "2026-12-20T08:41:40+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -71,9 +67,8 @@
       "checkedAt": "2026-12-20T02:06:36+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T08:30:43+00:00"
+      "status": "registered: issue-46-dot-aoyama-three-20261027",
+      "checkedAt": "2026-12-20T08:42:02+00:00"
     },
     "collection-control/issue-sources/47.json": {
       "status": "registered: issue-47-dot-yukimura-two-20261027",
@@ -88,19 +83,16 @@
       "checkedAt": "2026-12-19T19:03:39+00:00"
     },
     "collection-control/issue-sources/50.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T08:31:31+00:00"
+      "status": "registered: issue-50-dot-endo-tista-20261027",
+      "checkedAt": "2026-12-20T08:42:20+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T08:31:46+00:00"
+      "status": "registered: issue-51-dot-araki-rohan-20261027",
+      "checkedAt": "2026-12-20T08:42:22+00:00"
     },
     "collection-control/issue-sources/56.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T08:32:10+00:00"
+      "status": "registered: issue-56-dot-urushibara-two-20261028",
+      "checkedAt": "2026-12-20T08:42:25+00:00"
     },
     "collection-control/issue-sources/57.json": {
       "status": "registered: issue-57-dot-oshima-two-20261028",
@@ -202,5 +194,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T08:37:00.669115+00:00"
+  "checkedAt": "2026-12-20T08:52:01.045408+00:00"
 }
