@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 16,
+    "waiting-control": 18,
     "completed": 27,
-    "retry-wait": 3,
-    "awaiting-recovery": 4
+    "awaiting-recovery": 4,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -86,9 +86,8 @@
       "checkedAt": "2026-12-19T13:02:43+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
-      "checkedAt": "2026-12-20T00:54:53+00:00"
+      "status": "registered: issue-51-dot-araki-rohan-20261027",
+      "checkedAt": "2026-12-20T00:58:45+00:00"
     },
     "collection-control/issue-sources/56.json": {
       "status": "registered: issue-56-dot-urushibara-two-20261028",
@@ -194,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:57:42.147332+00:00"
+  "checkedAt": "2026-12-20T01:00:24.047503+00:00"
 }
