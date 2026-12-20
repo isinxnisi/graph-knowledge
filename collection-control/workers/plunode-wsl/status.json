@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T22:20:00+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T21:33:55.878890+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-21T00:00:00+00:00",
-    "windowEndAt": "2026-12-21T03:00:00+00:00"
+    "eligibleAt": "2026-12-20T21:33:55.878890+00:00",
+    "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-utc-recovery-04",
-    "startedAt": "2026-12-20T21:23:43.775888+00:00",
-    "limitAt": "2026-12-20T22:10:00+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-utc-recovery-03",
-    "endedAt": "2026-12-20T21:13:09.082537+00:00"
+    "requestId": "issue-25-utc-recovery-04",
+    "endedAt": "2026-12-20T21:23:55.878892+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 37,
-    "waiting-control": 6,
+    "completed": 38,
+    "waiting-control": 5,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -173,7 +169,7 @@
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
-      "phase": "waiting-control"
+      "phase": "completed"
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-20T21:23:45.396910+00:00"
+  "checkedAt": "2026-12-20T21:24:13.569618+00:00"
 }
