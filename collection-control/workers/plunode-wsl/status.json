@@ -26,31 +26,27 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T01:51:44.507437+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T00:56:58.740195+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T01:51:44.507437+00:00",
+    "eligibleAt": "2026-12-20T00:56:58.740195+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-68-dot-fujikoa-two-20261029",
-    "startedAt": "2026-12-20T00:46:44.507442+00:00",
-    "limitAt": "2026-12-20T01:41:44.507437+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-65-dot-inoue-three-20261029",
-    "endedAt": "2026-12-20T00:35:44.174953+00:00"
+    "requestId": "issue-68-dot-fujikoa-two-20261029",
+    "endedAt": "2026-12-20T00:46:58.740199+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 11,
     "waiting-control": 15,
-    "retry-wait": 2,
-    "completed": 30,
-    "awaiting-recovery": 4
+    "completed": 31,
+    "awaiting-recovery": 4,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:46:46.874589+00:00"
+  "checkedAt": "2026-12-20T00:47:52.567429+00:00"
 }
