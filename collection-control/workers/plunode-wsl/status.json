@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T19:25:51.129423+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T18:31:07.175266+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T19:25:51.129423+00:00",
+    "eligibleAt": "2026-12-20T18:31:07.175266+00:00",
     "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
-    "startedAt": "2026-12-20T18:20:51.129427+00:00",
-    "limitAt": "2026-12-20T19:15:51.129423+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-68-dot-fujikoa-two-20261029",
-    "endedAt": "2026-12-20T18:10:47.886767+00:00"
+    "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
+    "endedAt": "2026-12-20T18:21:07.175271+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 7,
-    "waiting-control": 23,
-    "completed": 28,
+    "waiting-control": 22,
+    "completed": 29,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-20T18:20:53.695503+00:00"
+  "checkedAt": "2026-12-20T18:21:20.331077+00:00"
 }
