@@ -87,12 +87,12 @@
   },
   "requestSha256": "c851adc5de0740c85e343baf8eb0672dce54f79f9647c1fae16ad244eef9fad2",
   "kind": "collect-review",
-  "phase": "blocked",
-  "generation": 26068,
+  "phase": "waiting-control",
+  "generation": 28080,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "916cc77d3aeab22650e309b694661cac07a72a47",
-  "updatedAt": "2026-12-16T18:11:56+00:00",
-  "message": "Installed code differs from source commit; reviewed worker upgrade required",
-  "retryAt": 1797436411.1018343
+  "updatedAt": "2026-12-20T08:48:42+00:00",
+  "message": "Execution gate: closing-window",
+  "retryAt": 1797756050.7232544
 }
