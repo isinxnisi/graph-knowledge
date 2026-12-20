@@ -26,31 +26,27 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T07:27:13.131478+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T06:32:31.040924+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T07:27:13.131478+00:00",
+    "eligibleAt": "2026-12-20T06:32:31.040924+00:00",
     "windowEndAt": "2026-12-20T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
-    "startedAt": "2026-12-20T06:22:13.131483+00:00",
-    "limitAt": "2026-12-20T07:17:13.131478+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-56-dot-urushibara-two-20261028",
-    "endedAt": "2026-12-20T06:11:52.592697+00:00"
+    "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
+    "endedAt": "2026-12-20T06:22:31.040926+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
     "waiting-control": 22,
-    "completed": 24,
-    "retry-wait": 2,
-    "awaiting-recovery": 4
+    "completed": 25,
+    "awaiting-recovery": 4,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -178,7 +174,7 @@
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
-      "phase": "retry-wait"
+      "phase": "waiting-control"
     },
     "issue-25-utc-recovery-06": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-07",
@@ -197,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T06:22:15.550846+00:00"
+  "checkedAt": "2026-12-20T06:23:55.920526+00:00"
 }
