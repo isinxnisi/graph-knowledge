@@ -26,31 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T02:58:40.006531+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T02:04:16.987042+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T06:00:00+00:00",
-    "windowEndAt": "2026-12-20T09:00:00+00:00"
+    "eligibleAt": "2026-12-20T02:04:16.987042+00:00",
+    "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-69-dot-ishinomori-three-20261029",
-    "startedAt": "2026-12-20T01:53:40.006536+00:00",
-    "limitAt": "2026-12-20T02:48:40.006531+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-58-dot-takeuchi-two-20261028",
-    "endedAt": "2026-12-20T01:42:11.613478+00:00"
+    "requestId": "issue-69-dot-ishinomori-three-20261029",
+    "endedAt": "2026-12-20T01:54:16.987045+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
     "waiting-control": 17,
     "completed": 31,
-    "awaiting-recovery": 4,
-    "running": 1
+    "awaiting-recovery": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -197,5 +192,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T01:53:59.052643+00:00"
+  "checkedAt": "2026-12-20T01:55:02.032863+00:00"
 }
