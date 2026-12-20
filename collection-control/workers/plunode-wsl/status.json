@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T18:10:16.792991+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T19:15:34.275729+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T18:10:16.792991+00:00",
+    "eligibleAt": "2026-12-20T19:15:34.275729+00:00",
     "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-68-dot-fujikoa-two-20261029",
+    "startedAt": "2026-12-20T18:10:34.275733+00:00",
+    "limitAt": "2026-12-20T19:05:34.275729+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-utc-recovery-09",
     "endedAt": "2026-12-20T18:00:16.792996+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-20T18:01:15.477830+00:00"
+  "checkedAt": "2026-12-20T18:10:36.209303+00:00"
 }
