@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T00:10:14.768785+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T01:16:47.419518+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T00:10:14.768785+00:00",
+    "eligibleAt": "2026-12-20T01:16:47.419518+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-51-dot-araki-rohan-20261027",
+    "startedAt": "2026-12-20T00:11:47.419523+00:00",
+    "limitAt": "2026-12-20T01:06:47.419518+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-5-dot-tezuka-adolf-20261025",
     "endedAt": "2026-12-20T00:00:14.768787+00:00"
@@ -121,8 +125,9 @@
       "checkedAt": "2026-12-19T17:38:04+00:00"
     },
     "collection-control/issue-sources/65.json": {
-      "status": "registered: issue-65-dot-inoue-three-20261029",
-      "checkedAt": "2026-12-19T17:38:06+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-20T00:11:05+00:00"
     },
     "collection-control/issue-sources/66.json": {
       "status": "registered: issue-66-dot-togashi-two-20261029",
@@ -192,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:02:11.958500+00:00"
+  "checkedAt": "2026-12-20T00:11:50.284365+00:00"
 }
