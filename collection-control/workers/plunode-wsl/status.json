@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T18:31:07.175266+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T19:37:03.965063+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T18:31:07.175266+00:00",
+    "eligibleAt": "2026-12-20T19:37:03.965063+00:00",
     "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-16-adachi-three-20261025",
+    "startedAt": "2026-12-20T18:32:03.965072+00:00",
+    "limitAt": "2026-12-20T19:27:03.965063+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-matsumoto-recovery-20261026-batch-01",
     "endedAt": "2026-12-20T18:21:07.175271+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-20T18:21:20.331077+00:00"
+  "checkedAt": "2026-12-20T18:32:05.681002+00:00"
 }
