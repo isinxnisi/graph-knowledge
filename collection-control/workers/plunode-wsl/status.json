@@ -26,30 +26,27 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T09:05:06.861798+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T08:10:54.730047+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T18:00:00+00:00",
-    "windowEndAt": "2026-12-20T22:00:00+00:00"
+    "eligibleAt": "2026-12-20T08:10:54.730047+00:00",
+    "windowEndAt": "2026-12-20T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-49-dot-hara-souten-20261027",
-    "startedAt": "2026-12-20T08:00:06.861806+00:00",
-    "limitAt": "2026-12-20T08:55:06.861798+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-67-dot-mizuki-two-20261029",
-    "endedAt": "2026-12-20T07:41:10.757355+00:00"
+    "requestId": "issue-49-dot-hara-souten-20261027",
+    "endedAt": "2026-12-20T08:00:54.730052+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
-    "waiting-control": 19,
+    "waiting-control": 17,
     "completed": 28,
-    "awaiting-recovery": 5
+    "awaiting-recovery": 5,
+    "retry-wait": 2
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -199,5 +196,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T08:00:12.785398+00:00"
+  "checkedAt": "2026-12-20T08:07:05.840513+00:00"
 }
