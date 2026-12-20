@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "waiting-control": 16,
-    "completed": 31,
+    "waiting-control": 17,
+    "completed": 27,
     "awaiting-recovery": 4,
-    "retry-wait": 2
+    "retry-wait": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -115,7 +115,7 @@
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
-      "checkedAt": "2026-12-19T06:42:49+00:00"
+      "checkedAt": "2026-12-20T04:37:01+00:00"
     },
     "collection-control/issue-sources/64.json": {
       "status": "registered: issue-64-dot-oda-onepiece-20261029",
@@ -193,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T04:30:09.471353+00:00"
+  "checkedAt": "2026-12-20T04:40:46.560477+00:00"
 }
