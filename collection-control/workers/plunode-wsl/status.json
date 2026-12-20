@@ -45,8 +45,8 @@
     "blocked": 11,
     "waiting-control": 16,
     "completed": 29,
-    "awaiting-recovery": 5,
-    "retry-wait": 1
+    "retry-wait": 1,
+    "awaiting-recovery": 5
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -174,7 +174,7 @@
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
-      "phase": "waiting-control"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-06": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-07",
@@ -193,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:25:36.309158+00:00"
+  "checkedAt": "2026-12-20T00:28:23.737215+00:00"
 }
