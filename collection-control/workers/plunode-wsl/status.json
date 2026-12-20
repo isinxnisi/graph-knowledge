@@ -44,9 +44,9 @@
   "requestsByPhase": {
     "blocked": 9,
     "waiting-control": 20,
-    "completed": 27,
+    "completed": 26,
     "awaiting-recovery": 4,
-    "retry-wait": 2
+    "retry-wait": 3
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -102,9 +102,8 @@
       "checkedAt": "2026-12-20T04:17:53+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "held",
-      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
-      "checkedAt": "2026-12-20T04:50:29+00:00"
+      "status": "registered: issue-59-dot-kubo-two-20261028",
+      "checkedAt": "2026-12-20T04:55:02+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
@@ -194,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T04:53:33.967010+00:00"
+  "checkedAt": "2026-12-20T04:57:18.940292+00:00"
 }
