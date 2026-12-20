@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T06:21:52.592691+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T07:27:13.131478+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T06:21:52.592691+00:00",
+    "eligibleAt": "2026-12-20T07:27:13.131478+00:00",
     "windowEndAt": "2026-12-20T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
+    "startedAt": "2026-12-20T06:22:13.131483+00:00",
+    "limitAt": "2026-12-20T07:17:13.131478+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-56-dot-urushibara-two-20261028",
     "endedAt": "2026-12-20T06:11:52.592697+00:00"
@@ -43,9 +47,9 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
-    "waiting-control": 21,
+    "waiting-control": 22,
     "completed": 24,
-    "retry-wait": 3,
+    "retry-wait": 2,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -193,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T06:19:20.058049+00:00"
+  "checkedAt": "2026-12-20T06:22:15.550846+00:00"
 }
