@@ -62,12 +62,12 @@
   },
   "requestSha256": "6f99836b9eb7221d5176dd9c536d2720d4192f5adc9f5ae010bca6bd6be3baa5",
   "kind": "issue-prepare",
-  "phase": "retry-wait",
-  "generation": 17472,
+  "phase": "waiting-control",
+  "generation": 17473,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-20T07:29:19+00:00",
+  "updatedAt": "2026-12-20T07:34:23+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -186,5 +186,5 @@
   },
   "executionComplete": true,
   "retryAt": 1797751892.534254,
-  "message": "Remote end closed connection without response"
+  "message": "Execution gate: interval"
 }
