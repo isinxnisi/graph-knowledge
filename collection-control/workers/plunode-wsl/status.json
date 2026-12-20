@@ -26,30 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T02:35:31.353426+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T01:40:45.643057+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T02:35:31.353426+00:00",
+    "eligibleAt": "2026-12-20T01:40:45.643057+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-utc-recovery-02",
-    "startedAt": "2026-12-20T01:30:31.353430+00:00",
-    "limitAt": "2026-12-20T02:25:31.353426+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-5-dot-tezuka-adolf-20261025",
-    "endedAt": "2026-12-20T01:18:38.672550+00:00"
+    "requestId": "issue-25-utc-recovery-02",
+    "endedAt": "2026-12-20T01:30:45.643063+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "waiting-control": 16,
+    "waiting-control": 15,
     "retry-wait": 4,
-    "completed": 29,
+    "completed": 30,
     "awaiting-recovery": 4
   },
   "issueIntake": {
@@ -166,7 +162,7 @@
     },
     "issue-25-utc-recovery-02": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-01",
-      "phase": "waiting-control"
+      "phase": "completed"
     },
     "issue-25-utc-recovery-03": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-04",
@@ -197,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T01:30:33.043931+00:00"
+  "checkedAt": "2026-12-20T01:31:07.285808+00:00"
 }
