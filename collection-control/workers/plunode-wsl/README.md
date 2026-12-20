@@ -1,10 +1,10 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 17:52:01 JST。
+確認: 2026-12-20 18:10:21 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
-**closing-window**／停止モード: なし
+**outside-window**／停止モード: なし
 
 日本時間: 03:00〜07:00、09:00〜12:00、15:00〜18:00。ジョブ間10分休憩。
 
@@ -23,9 +23,8 @@ Issue確認結果:
 ```json
 {
   "collection-control/issue-sources/25.json": {
-    "status": "held",
-    "reason": "Remote end closed connection without response",
-    "checkedAt": "2026-12-20T08:41:54+00:00"
+    "status": "registered: issue-25-manga23-20261019",
+    "checkedAt": "2026-12-20T08:59:26+00:00"
   },
   "collection-control/issue-sources/16.json": {
     "status": "registered: issue-16-adachi-three-20261025",
