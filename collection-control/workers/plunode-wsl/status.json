@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T00:34:54.511483+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T01:40:32.590491+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T00:34:54.511483+00:00",
+    "eligibleAt": "2026-12-20T01:40:32.590491+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-65-dot-inoue-three-20261029",
+    "startedAt": "2026-12-20T00:35:32.590497+00:00",
+    "limitAt": "2026-12-20T01:30:32.590491+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-67-dot-mizuki-two-20261029",
     "endedAt": "2026-12-20T00:24:54.511487+00:00"
@@ -193,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:33:52.680974+00:00"
+  "checkedAt": "2026-12-20T00:35:34.434194+00:00"
 }
