@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T01:07:07.593377+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T02:12:15.291749+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T01:07:07.593377+00:00",
+    "eligibleAt": "2026-12-20T02:12:15.291749+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-49-dot-hara-souten-20261027",
+    "startedAt": "2026-12-20T01:07:15.291753+00:00",
+    "limitAt": "2026-12-20T02:02:15.291749+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-01",
     "endedAt": "2026-12-20T00:57:07.593379+00:00"
@@ -193,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T01:00:24.047503+00:00"
+  "checkedAt": "2026-12-20T01:07:16.912211+00:00"
 }
