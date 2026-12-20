@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 10,
-    "waiting-control": 22,
+    "waiting-control": 23,
     "completed": 24,
     "awaiting-recovery": 4,
-    "retry-wait": 2
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -54,8 +54,9 @@
       "checkedAt": "2026-12-20T02:06:35+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "registered: issue-16-adachi-three-20261025",
-      "checkedAt": "2026-12-20T04:17:37+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+      "checkedAt": "2026-12-20T06:28:12+00:00"
     },
     "collection-control/issue-sources/5.json": {
       "status": "registered: issue-5-dot-tezuka-adolf-20261025",
@@ -193,5 +194,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T06:27:08.773275+00:00"
+  "checkedAt": "2026-12-20T06:31:15.631299+00:00"
 }
