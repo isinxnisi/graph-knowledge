@@ -102,8 +102,9 @@
       "checkedAt": "2026-12-20T04:17:53+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "registered: issue-59-dot-kubo-two-20261028",
-      "checkedAt": "2026-12-20T00:18:49+00:00"
+      "status": "held",
+      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
+      "checkedAt": "2026-12-20T04:50:29+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
@@ -193,5 +194,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T04:49:18.620437+00:00"
+  "checkedAt": "2026-12-20T04:53:33.967010+00:00"
 }
