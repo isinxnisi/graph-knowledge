@@ -44,8 +44,9 @@
   "requestsByPhase": {
     "blocked": 10,
     "waiting-control": 14,
-    "completed": 32,
-    "awaiting-recovery": 6
+    "completed": 31,
+    "awaiting-recovery": 6,
+    "retry-wait": 1
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -93,8 +94,9 @@
       "checkedAt": "2026-12-19T10:35:44+00:00"
     },
     "collection-control/issue-sources/57.json": {
-      "status": "registered: issue-57-dot-oshima-two-20261028",
-      "checkedAt": "2026-12-19T13:02:51+00:00"
+      "status": "held",
+      "reason": "<urlopen error _ssl.c:990: The handshake operation timed out>",
+      "checkedAt": "2026-12-20T03:58:23+00:00"
     },
     "collection-control/issue-sources/58.json": {
       "status": "registered: issue-58-dot-takeuchi-two-20261028",
@@ -192,5 +194,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T03:54:29.653755+00:00"
+  "checkedAt": "2026-12-20T04:01:46.356667+00:00"
 }
