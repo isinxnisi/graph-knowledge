@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T02:23:22.763736+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-20T01:28:38.672545+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T02:23:22.763736+00:00",
+    "eligibleAt": "2026-12-20T01:28:38.672545+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-5-dot-tezuka-adolf-20261025",
-    "startedAt": "2026-12-20T01:18:22.763743+00:00",
-    "limitAt": "2026-12-20T02:13:22.763736+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-49-dot-hara-souten-20261027",
-    "endedAt": "2026-12-20T01:07:28.004814+00:00"
+    "requestId": "issue-5-dot-tezuka-adolf-20261025",
+    "endedAt": "2026-12-20T01:18:38.672550+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 17,
-    "completed": 28,
+    "waiting-control": 16,
+    "completed": 29,
     "awaiting-recovery": 4,
     "retry-wait": 1
   },
@@ -197,5 +193,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T01:18:25.077983+00:00"
+  "checkedAt": "2026-12-20T01:19:48.862309+00:00"
 }
