@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T00:56:58.740195+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T02:02:01.646073+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T00:56:58.740195+00:00",
+    "eligibleAt": "2026-12-20T02:02:01.646073+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-01",
+    "startedAt": "2026-12-20T00:57:01.646076+00:00",
+    "limitAt": "2026-12-20T01:52:01.646073+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-68-dot-fujikoa-two-20261029",
     "endedAt": "2026-12-20T00:46:58.740199+00:00"
@@ -43,10 +47,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 11,
-    "waiting-control": 16,
-    "completed": 29,
-    "awaiting-recovery": 4,
-    "retry-wait": 2
+    "waiting-control": 17,
+    "completed": 27,
+    "retry-wait": 3,
+    "awaiting-recovery": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -86,8 +90,9 @@
       "checkedAt": "2026-12-19T13:02:43+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "registered: issue-51-dot-araki-rohan-20261027",
-      "checkedAt": "2026-12-19T15:47:24+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-20T00:54:53+00:00"
     },
     "collection-control/issue-sources/56.json": {
       "status": "registered: issue-56-dot-urushibara-two-20261028",
@@ -193,5 +198,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:54:08.123243+00:00"
+  "checkedAt": "2026-12-20T00:57:03.300740+00:00"
 }
