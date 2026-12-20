@@ -43,10 +43,10 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 9,
-    "waiting-control": 20,
+    "waiting-control": 19,
     "completed": 26,
     "awaiting-recovery": 4,
-    "retry-wait": 3
+    "retry-wait": 4
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -102,16 +102,18 @@
       "checkedAt": "2026-12-20T04:17:53+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "registered: issue-59-dot-kubo-two-20261028",
-      "checkedAt": "2026-12-20T04:55:02+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-20T04:58:29+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
       "checkedAt": "2026-12-19T18:27:01+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
-      "checkedAt": "2026-12-19T05:28:57+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-20T04:58:47+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
@@ -193,5 +195,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T04:57:18.940292+00:00"
+  "checkedAt": "2026-12-20T05:04:03.103618+00:00"
 }
