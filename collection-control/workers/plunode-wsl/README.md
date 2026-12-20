@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 09:13:09 JST。
+確認: 2026-12-20 09:17:17 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -75,8 +75,9 @@ Issue確認結果:
     "checkedAt": "2026-12-19T06:32:53+00:00"
   },
   "collection-control/issue-sources/59.json": {
-    "status": "registered: issue-59-dot-kubo-two-20261028",
-    "checkedAt": "2026-12-19T14:29:23+00:00"
+    "status": "held",
+    "reason": "<urlopen error [Errno 104] Connection reset by peer>",
+    "checkedAt": "2026-12-20T00:15:09+00:00"
   },
   "collection-control/issue-sources/60.json": {
     "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
@@ -95,9 +96,8 @@ Issue確認結果:
     "checkedAt": "2026-12-19T17:38:04+00:00"
   },
   "collection-control/issue-sources/65.json": {
-    "status": "held",
-    "reason": "Remote end closed connection without response",
-    "checkedAt": "2026-12-20T00:11:05+00:00"
+    "status": "registered: issue-65-dot-inoue-three-20261029",
+    "checkedAt": "2026-12-20T00:15:24+00:00"
   },
   "collection-control/issue-sources/66.json": {
     "status": "registered: issue-66-dot-togashi-two-20261029",
