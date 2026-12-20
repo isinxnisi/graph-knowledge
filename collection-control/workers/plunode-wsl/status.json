@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T07:51:10.757346+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T09:05:06.861798+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T07:51:10.757346+00:00",
-    "windowEndAt": "2026-12-20T09:00:00+00:00"
+    "eligibleAt": "2026-12-20T18:00:00+00:00",
+    "windowEndAt": "2026-12-20T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-49-dot-hara-souten-20261027",
+    "startedAt": "2026-12-20T08:00:06.861806+00:00",
+    "limitAt": "2026-12-20T08:55:06.861798+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-67-dot-mizuki-two-20261029",
     "endedAt": "2026-12-20T07:41:10.757355+00:00"
@@ -105,16 +109,19 @@
       "checkedAt": "2026-12-20T05:33:20+00:00"
     },
     "collection-control/issue-sources/60.json": {
-      "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
-      "checkedAt": "2026-12-20T05:33:23+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-20T07:58:02+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
-      "checkedAt": "2026-12-20T05:05:55+00:00"
+      "status": "held",
+      "reason": "<urlopen error [Errno -3] Temporary failure in name resolution>",
+      "checkedAt": "2026-12-20T07:58:15+00:00"
     },
     "collection-control/issue-sources/62.json": {
-      "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
-      "checkedAt": "2026-12-20T04:37:01+00:00"
+      "status": "held",
+      "reason": "Remote end closed connection without response",
+      "checkedAt": "2026-12-20T07:58:32+00:00"
     },
     "collection-control/issue-sources/64.json": {
       "status": "registered: issue-64-dot-oda-onepiece-20261029",
@@ -192,5 +199,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T07:43:40.083991+00:00"
+  "checkedAt": "2026-12-20T08:00:12.785398+00:00"
 }
