@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-20 10:55:02 JST。
+確認: 2026-12-20 11:04:42 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -8,9 +8,11 @@
 
 日本時間: 03:00〜07:00、09:00〜12:00、15:00〜18:00。ジョブ間10分休憩。
 
-次の開始候補: 2026-12-20 11:04:16 JST
+次の開始候補: 2026-12-20 15:00:00 JST
 
 最後の操作SHA-256: 1cef6cdd4cb0e4eca8b60a3ae51c6b25a96271b01ffcac788f41f36a5439bf79
+
+処理中: issue-70-dot-fujikof-doraemon-20261029
 
 ChatGPTは[未承認の操作雛形](control-template.json)を読み、運営者が明示した操作だけを controls/plunode-wsl/ID.json に新規登録する。
 
@@ -23,24 +25,28 @@ Issue確認結果:
 ```json
 {
   "collection-control/issue-sources/25.json": {
-    "status": "registered: issue-25-manga23-20261019",
-    "checkedAt": "2026-12-19T18:40:35+00:00"
+    "status": "held",
+    "reason": "GitHub Issue read failed: HTTP 503",
+    "checkedAt": "2026-12-20T02:03:40+00:00"
   },
   "collection-control/issue-sources/16.json": {
-    "status": "registered: issue-16-adachi-three-20261025",
-    "checkedAt": "2026-12-19T18:22:43+00:00"
+    "status": "held",
+    "reason": "GitHub Issue read failed: HTTP 503",
+    "checkedAt": "2026-12-20T02:03:37+00:00"
   },
   "collection-control/issue-sources/5.json": {
     "status": "registered: issue-5-dot-tezuka-adolf-20261025",
     "checkedAt": "2026-12-19T19:03:40+00:00"
   },
   "collection-control/issue-sources/42.json": {
-    "status": "registered: issue-42-dot-matsumoto-three-20261026",
-    "checkedAt": "2026-12-20T00:45:38+00:00"
+    "status": "held",
+    "reason": "GitHub Issue read failed: HTTP 503",
+    "checkedAt": "2026-12-20T02:03:43+00:00"
   },
   "collection-control/issue-sources/46.json": {
-    "status": "registered: issue-46-dot-aoyama-three-20261027",
-    "checkedAt": "2026-12-19T19:03:37+00:00"
+    "status": "held",
+    "reason": "GitHub Issue read failed: HTTP 503",
+    "checkedAt": "2026-12-20T02:03:45+00:00"
   },
   "collection-control/issue-sources/47.json": {
     "status": "registered: issue-47-dot-yukimura-two-20261027",
