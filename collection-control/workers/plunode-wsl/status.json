@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T00:45:44.174951+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-20T01:51:44.507437+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-20T00:45:44.174951+00:00",
+    "eligibleAt": "2026-12-20T01:51:44.507437+00:00",
     "windowEndAt": "2026-12-20T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-68-dot-fujikoa-two-20261029",
+    "startedAt": "2026-12-20T00:46:44.507442+00:00",
+    "limitAt": "2026-12-20T01:41:44.507437+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-65-dot-inoue-three-20261029",
     "endedAt": "2026-12-20T00:35:44.174953+00:00"
@@ -62,9 +66,8 @@
       "checkedAt": "2026-12-19T19:03:40+00:00"
     },
     "collection-control/issue-sources/42.json": {
-      "status": "held",
-      "reason": "<urlopen error [Errno 104] Connection reset by peer>",
-      "checkedAt": "2026-12-20T00:42:29+00:00"
+      "status": "registered: issue-42-dot-matsumoto-three-20261026",
+      "checkedAt": "2026-12-20T00:45:38+00:00"
     },
     "collection-control/issue-sources/46.json": {
       "status": "registered: issue-46-dot-aoyama-three-20261027",
@@ -194,5 +197,5 @@
       "phase": "waiting-control"
     }
   },
-  "checkedAt": "2026-12-20T00:44:44.226579+00:00"
+  "checkedAt": "2026-12-20T00:46:46.874589+00:00"
 }
