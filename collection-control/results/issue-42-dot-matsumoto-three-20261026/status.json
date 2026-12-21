@@ -70,12 +70,12 @@
   },
   "requestSha256": "90859cacf56fa33c3fc06c58206d81879a7d4e3995746680dd483e94a7cdcafc",
   "kind": "issue-prepare",
-  "phase": "waiting-control",
-  "generation": 19217,
+  "phase": "blocked",
+  "generation": 19229,
   "attempts": 6,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-21T16:19:09+00:00",
+  "updatedAt": "2026-12-21T18:26:02+00:00",
   "retryAt": 1797858484.3449714,
   "result": {
     "schemaVersion": 1,
@@ -122,5 +122,5 @@
     "generatedArtifacts": {}
   },
   "executionComplete": true,
-  "message": "Execution gate: outside-window"
+  "message": "Immutable GitHub artifact changed: collection-control/artifacts/issue-42-dot-matsumoto-three-20261026/.local/collection-issues/issue-42-dot-matsumoto-three-20261026/request-cache/requests.json"
 }
