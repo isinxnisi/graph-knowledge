@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-20T21:44:11.169080+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-21T02:08:07.818823+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-21T00:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-21T02:08:07.818823+00:00",
     "windowEndAt": "2026-12-21T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-01",
+    "startedAt": "2026-12-21T01:03:07.818832+00:00",
+    "limitAt": "2026-12-21T01:58:07.818823+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-68-dot-fujikoa-two-20261029-batch-01",
     "endedAt": "2026-12-20T21:34:11.169084+00:00"
@@ -193,5 +197,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-20T23:24:38.998979+00:00"
+  "checkedAt": "2026-12-21T01:03:14.940709+00:00"
 }
