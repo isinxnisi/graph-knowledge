@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-21T18:36:25.673947+00:00",
-  "phase": "ready",
+  "nextStartAt": "2026-12-21T19:45:14.141109+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
+    "ready": false,
+    "reason": "interval",
+    "eligibleAt": "2026-12-21T19:45:14.141109+00:00",
     "windowEndAt": "2026-12-21T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-07",
+    "startedAt": "2026-12-21T18:40:14.141116+00:00",
+    "limitAt": "2026-12-21T19:35:14.141109+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-42-dot-matsumoto-three-20261026",
     "endedAt": "2026-12-21T18:26:25.673950+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-21T18:36:25.862884+00:00"
+  "checkedAt": "2026-12-21T18:40:17.982851+00:00"
 }
