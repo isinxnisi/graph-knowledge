@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T02:28:23.210713+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-22T01:33:36.757522+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T02:28:23.210713+00:00",
+    "eligibleAt": "2026-12-22T01:33:36.757522+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-59-dot-kubo-two-20261028",
-    "startedAt": "2026-12-22T01:23:23.210717+00:00",
-    "limitAt": "2026-12-22T02:18:23.210713+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-58-dot-takeuchi-two-20261028",
-    "endedAt": "2026-12-22T01:12:33.843633+00:00"
+    "requestId": "issue-59-dot-kubo-two-20261028",
+    "endedAt": "2026-12-22T01:23:36.757526+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 42,
-    "awaiting-recovery": 6,
-    "waiting-control": 1
+    "completed": 43,
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T01:23:24.868117+00:00"
+  "checkedAt": "2026-12-22T01:24:29.737472+00:00"
 }
