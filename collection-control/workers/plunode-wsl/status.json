@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T01:33:36.757522+00:00",
-  "phase": "outside-window",
+  "nextStartAt": "2026-12-22T07:06:23.665154+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
-    "reason": "outside-window",
-    "eligibleAt": "2026-12-22T06:00:00+00:00",
+    "reason": "interval",
+    "eligibleAt": "2026-12-22T07:06:23.665154+00:00",
     "windowEndAt": "2026-12-22T09:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
+    "startedAt": "2026-12-22T06:01:23.665158+00:00",
+    "limitAt": "2026-12-22T06:56:23.665154+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-59-dot-kubo-two-20261028",
     "endedAt": "2026-12-22T01:23:36.757526+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T05:47:50.603886+00:00"
+  "checkedAt": "2026-12-22T06:01:25.312800+00:00"
 }
