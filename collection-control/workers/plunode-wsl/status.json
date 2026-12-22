@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T00:21:24.027647+00:00",
-  "phase": "ready",
+  "nextStartAt": "2026-12-22T01:28:25.670106+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
+    "ready": false,
+    "reason": "interval",
+    "eligibleAt": "2026-12-22T01:28:25.670106+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-50-dot-endo-tista-20261027",
+    "startedAt": "2026-12-22T00:23:25.670113+00:00",
+    "limitAt": "2026-12-22T01:18:25.670106+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-5-dot-tezuka-adolf-20261025",
     "endedAt": "2026-12-22T00:11:24.027651+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T00:21:28.230468+00:00"
+  "checkedAt": "2026-12-22T00:23:27.457425+00:00"
 }
