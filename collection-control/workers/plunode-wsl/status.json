@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T19:05:04.828934+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-22T18:10:16.821298+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T19:05:04.828934+00:00",
+    "eligibleAt": "2026-12-22T18:10:16.821298+00:00",
     "windowEndAt": "2026-12-22T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-48-dot-toriyama-three-20261027",
-    "startedAt": "2026-12-22T18:00:04.828938+00:00",
-    "limitAt": "2026-12-22T18:55:04.828934+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-71-dot-tezuka-hinotori-com-20261029",
-    "endedAt": "2026-12-22T06:01:36.938403+00:00"
+    "requestId": "issue-48-dot-toriyama-three-20261027",
+    "endedAt": "2026-12-22T18:00:16.821301+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 6,
+    "waiting-control": 5,
     "blocked": 12,
-    "completed": 38,
+    "completed": 39,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T18:00:06.531375+00:00"
+  "checkedAt": "2026-12-22T18:01:25.343149+00:00"
 }
