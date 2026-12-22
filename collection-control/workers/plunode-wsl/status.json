@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T00:58:53.058777+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-22T02:04:13.971052+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T00:58:53.058777+00:00",
+    "eligibleAt": "2026-12-22T02:04:13.971052+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-57-dot-oshima-two-20261028",
+    "startedAt": "2026-12-22T00:59:13.971057+00:00",
+    "limitAt": "2026-12-22T01:54:13.971052+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-56-dot-urushibara-two-20261028",
     "endedAt": "2026-12-22T00:48:53.058781+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T00:50:05.866338+00:00"
+  "checkedAt": "2026-12-22T00:59:15.533318+00:00"
 }
