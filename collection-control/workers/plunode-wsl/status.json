@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T19:15:49.684075+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-22T18:21:01.897699+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T19:15:49.684075+00:00",
+    "eligibleAt": "2026-12-22T18:21:01.897699+00:00",
     "windowEndAt": "2026-12-22T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-57-dot-oshima-two-20261028-batch-01",
-    "startedAt": "2026-12-22T18:10:49.684078+00:00",
-    "limitAt": "2026-12-22T19:05:49.684075+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-48-dot-toriyama-three-20261027",
-    "endedAt": "2026-12-22T18:00:16.821301+00:00"
+    "requestId": "issue-57-dot-oshima-two-20261028-batch-01",
+    "endedAt": "2026-12-22T18:11:01.897702+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "waiting-control": 5,
+    "waiting-control": 4,
     "blocked": 12,
-    "completed": 39,
+    "completed": 40,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T18:10:51.226853+00:00"
+  "checkedAt": "2026-12-22T18:11:07.088224+00:00"
 }
