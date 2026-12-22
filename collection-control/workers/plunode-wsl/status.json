@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T00:34:03.378857+00:00",
-  "phase": "ready",
+  "nextStartAt": "2026-12-22T01:41:17.640903+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
+    "ready": false,
+    "reason": "interval",
+    "eligibleAt": "2026-12-22T01:41:17.640903+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-51-dot-araki-rohan-20261027",
+    "startedAt": "2026-12-22T00:36:17.640907+00:00",
+    "limitAt": "2026-12-22T01:31:17.640903+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-50-dot-endo-tista-20261027",
     "endedAt": "2026-12-22T00:24:03.378862+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T00:34:26.788466+00:00"
+  "checkedAt": "2026-12-22T00:36:19.127753+00:00"
 }
