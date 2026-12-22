@@ -70,12 +70,12 @@
   },
   "requestSha256": "5b9b942bc0bce702658f19be34503c58facd1a72f12bb45e79f6ca63d9491c62",
   "kind": "issue-prepare",
-  "phase": "completed",
-  "generation": 17497,
+  "phase": "retry-wait",
+  "generation": 18619,
   "attempts": 2,
   "workerId": "plunode-wsl",
   "sourceCommit": "973c7b0c599f79905a029b28b524f4924e169376",
-  "updatedAt": "2026-12-20T06:32:37+00:00",
+  "updatedAt": "2026-12-22T14:01:00+00:00",
   "result": {
     "schemaVersion": 1,
     "status": "prepared-candidates-not-accepted",
@@ -204,5 +204,6 @@
     }
   },
   "executionComplete": true,
-  "retryAt": 1797746764.0933874
+  "retryAt": 1797948304.1733942,
+  "message": "GitHub Issue read failed: HTTP 503"
 }
