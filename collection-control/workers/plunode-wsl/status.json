@@ -26,30 +26,26 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T01:53:37.151023+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-22T00:58:53.058777+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T01:53:37.151023+00:00",
+    "eligibleAt": "2026-12-22T00:58:53.058777+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-56-dot-urushibara-two-20261028",
-    "startedAt": "2026-12-22T00:48:37.151030+00:00",
-    "limitAt": "2026-12-22T01:43:37.151023+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-51-dot-araki-rohan-20261027",
-    "endedAt": "2026-12-22T00:36:29.458260+00:00"
+    "requestId": "issue-56-dot-urushibara-two-20261028",
+    "endedAt": "2026-12-22T00:48:53.058781+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 39,
+    "completed": 40,
     "awaiting-recovery": 6,
-    "waiting-control": 4
+    "waiting-control": 3
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T00:48:39.374316+00:00"
+  "checkedAt": "2026-12-22T00:50:05.866338+00:00"
 }
