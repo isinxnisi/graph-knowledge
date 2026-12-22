@@ -42,7 +42,7 @@
   },
   "controlError": null,
   "requestsByPhase": {
-    "retry-wait": 2,
+    "waiting-control": 2,
     "blocked": 12,
     "completed": 42,
     "awaiting-recovery": 6
@@ -192,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T14:03:35.513216+00:00"
+  "checkedAt": "2026-12-22T14:07:54.771912+00:00"
 }
