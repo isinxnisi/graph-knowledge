@@ -49,74 +49,60 @@
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:40+00:00"
+      "status": "registered: issue-25-manga23-20261019",
+      "checkedAt": "2026-12-22T15:20:37+00:00"
     },
     "collection-control/issue-sources/16.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:37+00:00"
+      "status": "registered: issue-16-adachi-three-20261025",
+      "checkedAt": "2026-12-22T15:20:35+00:00"
     },
     "collection-control/issue-sources/5.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:58+00:00"
+      "status": "registered: issue-5-dot-tezuka-adolf-20261025",
+      "checkedAt": "2026-12-22T15:20:44+00:00"
     },
     "collection-control/issue-sources/42.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:43+00:00"
+      "status": "registered: issue-42-dot-matsumoto-three-20261026",
+      "checkedAt": "2026-12-22T15:20:38+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:46+00:00"
+      "status": "registered: issue-46-dot-aoyama-three-20261027",
+      "checkedAt": "2026-12-22T15:20:40+00:00"
     },
     "collection-control/issue-sources/47.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:49+00:00"
+      "status": "registered: issue-47-dot-yukimura-two-20261027",
+      "checkedAt": "2026-12-22T15:20:41+00:00"
     },
     "collection-control/issue-sources/48.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:52+00:00"
+      "status": "registered: issue-48-dot-toriyama-three-20261027",
+      "checkedAt": "2026-12-22T15:20:42+00:00"
     },
     "collection-control/issue-sources/49.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:17:56+00:00"
+      "status": "registered: issue-49-dot-hara-souten-20261027",
+      "checkedAt": "2026-12-22T15:20:43+00:00"
     },
     "collection-control/issue-sources/50.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:01+00:00"
+      "status": "registered: issue-50-dot-endo-tista-20261027",
+      "checkedAt": "2026-12-22T15:20:45+00:00"
     },
     "collection-control/issue-sources/51.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:05+00:00"
+      "status": "registered: issue-51-dot-araki-rohan-20261027",
+      "checkedAt": "2026-12-22T15:20:46+00:00"
     },
     "collection-control/issue-sources/56.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:08+00:00"
+      "status": "registered: issue-56-dot-urushibara-two-20261028",
+      "checkedAt": "2026-12-22T15:20:47+00:00"
     },
     "collection-control/issue-sources/57.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:11+00:00"
+      "status": "registered: issue-57-dot-oshima-two-20261028",
+      "checkedAt": "2026-12-22T15:20:48+00:00"
     },
     "collection-control/issue-sources/58.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:14+00:00"
+      "status": "registered: issue-58-dot-takeuchi-two-20261028",
+      "checkedAt": "2026-12-22T15:20:49+00:00"
     },
     "collection-control/issue-sources/59.json": {
-      "status": "held",
-      "reason": "GitHub Issue read failed: HTTP 503",
-      "checkedAt": "2026-12-22T15:18:17+00:00"
+      "status": "registered: issue-59-dot-kubo-two-20261028",
+      "checkedAt": "2026-12-22T15:20:50+00:00"
     },
     "collection-control/issue-sources/60.json": {
       "status": "registered: issue-60-dot-ichikawa-houseki-20261028",
@@ -206,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T15:20:17.393089+00:00"
+  "checkedAt": "2026-12-22T15:22:47.989033+00:00"
 }
