@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-22T01:28:25.670106+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-22T00:34:03.378857+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-22T01:28:25.670106+00:00",
+    "eligibleAt": "2026-12-22T00:34:03.378857+00:00",
     "windowEndAt": "2026-12-22T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-50-dot-endo-tista-20261027",
-    "startedAt": "2026-12-22T00:23:25.670113+00:00",
-    "limitAt": "2026-12-22T01:18:25.670106+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-5-dot-tezuka-adolf-20261025",
-    "endedAt": "2026-12-22T00:11:24.027651+00:00"
+    "requestId": "issue-50-dot-endo-tista-20261027",
+    "endedAt": "2026-12-22T00:24:03.378862+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
     "completed": 38,
-    "awaiting-recovery": 5,
-    "running": 1,
+    "awaiting-recovery": 6,
     "waiting-control": 5
   },
   "issueIntake": {
@@ -197,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-22T00:23:45.829163+00:00"
+  "checkedAt": "2026-12-22T00:25:13.003088+00:00"
 }
