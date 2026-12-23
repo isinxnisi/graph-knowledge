@@ -26,16 +26,20 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-23T18:11:32.619380+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-23T19:18:23.261702+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-23T18:11:32.619380+00:00",
+    "eligibleAt": "2026-12-23T19:18:23.261702+00:00",
     "windowEndAt": "2026-12-23T22:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-02",
+    "startedAt": "2026-12-23T18:13:23.261707+00:00",
+    "limitAt": "2026-12-23T19:08:23.261702+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-48-dot-toriyama-three-20261027",
     "endedAt": "2026-12-23T18:01:32.619383+00:00"
@@ -192,5 +196,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T18:02:54.735019+00:00"
+  "checkedAt": "2026-12-23T18:13:25.566408+00:00"
 }
