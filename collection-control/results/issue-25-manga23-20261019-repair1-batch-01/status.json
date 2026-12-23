@@ -92,12 +92,12 @@
   },
   "requestSha256": "9e62bc58b8c3047940024842cc6b23c2744de2d19667d399d82fd9d6a4782baf",
   "kind": "collect-review",
-  "phase": "blocked",
-  "generation": 28354,
+  "phase": "retry-wait",
+  "generation": 29486,
   "attempts": 1,
   "workerId": "plunode-wsl",
   "sourceCommit": "916cc77d3aeab22650e309b694661cac07a72a47",
-  "updatedAt": "2026-12-21T01:02:54+00:00",
-  "message": "Installed code differs from source commit; reviewed worker upgrade required",
-  "retryAt": 1797808824.895585
+  "updatedAt": "2026-12-23T01:06:25+00:00",
+  "message": "GitHub Issue read failed: HTTP 503",
+  "retryAt": 1797988107.7795525
 }
