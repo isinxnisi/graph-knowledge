@@ -1,6 +1,6 @@
 # CollectionWorkerの実行制御
 
-確認: 2026-12-23 10:33:18 JST。
+確認: 2026-12-23 10:34:43 JST。
 
 反映済みcontrolRevision: 8／最後の操作: pub-13abfb93-ba2d-44f7-a56b-352aa7ab0ab0-resume。
 
@@ -115,19 +115,16 @@ Issue確認結果:
     "checkedAt": "2026-12-20T01:15:59+00:00"
   },
   "collection-control/issue-sources/70.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-23T01:31:55+00:00"
+    "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
+    "checkedAt": "2026-12-23T01:33:52+00:00"
   },
   "collection-control/issue-sources/71.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-23T01:31:58+00:00"
+    "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
+    "checkedAt": "2026-12-23T01:33:53+00:00"
   },
   "collection-control/issue-sources/73.json": {
-    "status": "held",
-    "reason": "GitHub Issue read failed: HTTP 503",
-    "checkedAt": "2026-12-23T01:32:01+00:00"
+    "status": "registered: issue-73-dot-murata-onepunch-20261030",
+    "checkedAt": "2026-12-23T01:33:53+00:00"
   }
 }
 ```
