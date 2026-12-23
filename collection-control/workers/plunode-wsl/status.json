@@ -43,7 +43,8 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 43,
+    "completed": 42,
+    "retry-wait": 1,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -168,7 +169,7 @@
     },
     "issue-25-utc-recovery-04": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-05",
-      "phase": "completed"
+      "phase": "retry-wait"
     },
     "issue-25-utc-recovery-05": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-06",
@@ -191,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T06:17:44.371160+00:00"
+  "checkedAt": "2026-12-23T06:33:49.226968+00:00"
 }
