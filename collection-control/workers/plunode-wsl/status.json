@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-23T19:06:16.391031+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-23T18:11:32.619380+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-23T19:06:16.391031+00:00",
+    "eligibleAt": "2026-12-23T18:11:32.619380+00:00",
     "windowEndAt": "2026-12-23T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-48-dot-toriyama-three-20261027",
-    "startedAt": "2026-12-23T18:01:16.391035+00:00",
-    "limitAt": "2026-12-23T18:56:16.391031+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-utc-recovery-04",
-    "endedAt": "2026-12-23T07:41:41.324833+00:00"
+    "requestId": "issue-48-dot-toriyama-three-20261027",
+    "endedAt": "2026-12-23T18:01:32.619383+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 3,
-    "completed": 41,
+    "waiting-control": 2,
+    "completed": 42,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T18:01:18.270528+00:00"
+  "checkedAt": "2026-12-23T18:02:54.735019+00:00"
 }
