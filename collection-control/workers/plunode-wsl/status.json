@@ -26,25 +26,30 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-23T01:32:30.098429+00:00",
-  "phase": "interval",
+  "nextStartAt": "2026-12-23T02:37:46.602294+00:00",
+  "phase": "running",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-23T01:32:30.098429+00:00",
+    "eligibleAt": "2026-12-23T02:37:46.602294+00:00",
     "windowEndAt": "2026-12-23T03:00:00+00:00"
   },
-  "activeAttempt": null,
+  "activeAttempt": {
+    "requestId": "issue-25-manga23-20261019-repair1-batch-03",
+    "startedAt": "2026-12-23T01:32:46.602296+00:00",
+    "limitAt": "2026-12-23T02:27:46.602294+00:00"
+  },
   "lastAttempt": {
     "requestId": "issue-25-manga23-20261019-repair1-batch-01",
     "endedAt": "2026-12-23T01:22:30.098430+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 12,
+    "blocked": 11,
+    "retry-wait": 2,
     "waiting-control": 1,
-    "completed": 43,
+    "completed": 42,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -141,16 +146,19 @@
       "checkedAt": "2026-12-20T01:15:59+00:00"
     },
     "collection-control/issue-sources/70.json": {
-      "status": "registered: issue-70-dot-fujikof-doraemon-20261029",
-      "checkedAt": "2026-12-19T18:17:58+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-23T01:31:55+00:00"
     },
     "collection-control/issue-sources/71.json": {
-      "status": "registered: issue-71-dot-tezuka-hinotori-com-20261029",
-      "checkedAt": "2026-12-20T01:16:04+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-23T01:31:58+00:00"
     },
     "collection-control/issue-sources/73.json": {
-      "status": "registered: issue-73-dot-murata-onepunch-20261030",
-      "checkedAt": "2026-12-19T15:16:50+00:00"
+      "status": "held",
+      "reason": "GitHub Issue read failed: HTTP 503",
+      "checkedAt": "2026-12-23T01:32:01+00:00"
     }
   },
   "publicApply": false,
@@ -192,5 +200,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T01:23:00.859217+00:00"
+  "checkedAt": "2026-12-23T01:32:48.024286+00:00"
 }
