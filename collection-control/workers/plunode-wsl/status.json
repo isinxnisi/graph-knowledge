@@ -26,28 +26,23 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-23T03:01:02.573324+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-23T02:06:08.909512+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-23T06:00:00+00:00",
-    "windowEndAt": "2026-12-23T09:00:00+00:00"
+    "eligibleAt": "2026-12-23T02:06:08.909512+00:00",
+    "windowEndAt": "2026-12-23T03:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1",
-    "startedAt": "2026-12-23T01:56:02.573333+00:00",
-    "limitAt": "2026-12-23T02:51:02.573324+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-16-adachi-three-20261025",
-    "endedAt": "2026-12-23T01:44:06.903404+00:00"
+    "requestId": "issue-25-manga23-20261019-repair1",
+    "endedAt": "2026-12-23T01:56:08.909514+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
-    "blocked": 12,
-    "waiting-control": 1,
+    "blocked": 13,
     "completed": 43,
     "awaiting-recovery": 6
   },
@@ -196,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T01:56:04.375954+00:00"
+  "checkedAt": "2026-12-23T01:57:08.602018+00:00"
 }
