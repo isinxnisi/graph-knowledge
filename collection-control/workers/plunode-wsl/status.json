@@ -43,10 +43,9 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 2,
+    "waiting-control": 3,
     "completed": 41,
-    "awaiting-recovery": 6,
-    "retry-wait": 1
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -193,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-23T14:47:52.717040+00:00"
+  "checkedAt": "2026-12-23T14:58:35.996777+00:00"
 }
