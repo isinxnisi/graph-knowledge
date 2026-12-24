@@ -65,9 +65,8 @@
       "checkedAt": "2026-12-22T15:20:38+00:00"
     },
     "collection-control/issue-sources/46.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-24T13:34:37+00:00"
+      "status": "registered: issue-46-dot-aoyama-three-20261027",
+      "checkedAt": "2026-12-24T13:36:36+00:00"
     },
     "collection-control/issue-sources/47.json": {
       "status": "registered: issue-47-dot-yukimura-two-20261027",
@@ -193,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-24T13:35:47.752806+00:00"
+  "checkedAt": "2026-12-24T13:37:50.894420+00:00"
 }
