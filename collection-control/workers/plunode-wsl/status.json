@@ -26,29 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-24T07:06:03.107700+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-24T06:11:13.987849+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-24T07:06:03.107700+00:00",
+    "eligibleAt": "2026-12-24T06:11:13.987849+00:00",
     "windowEndAt": "2026-12-24T09:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-5-dot-tezuka-adolf-20261025",
-    "startedAt": "2026-12-24T06:01:03.107703+00:00",
-    "limitAt": "2026-12-24T06:56:03.107700+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-59-dot-kubo-two-20261028-batch-01",
-    "endedAt": "2026-12-23T18:36:55.603526+00:00"
+    "requestId": "issue-5-dot-tezuka-adolf-20261025",
+    "endedAt": "2026-12-24T06:01:13.987853+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 12,
-    "waiting-control": 2,
-    "completed": 42,
+    "waiting-control": 1,
+    "completed": 43,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -196,5 +192,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-24T06:01:04.669760+00:00"
+  "checkedAt": "2026-12-24T06:01:59.759064+00:00"
 }
