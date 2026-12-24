@@ -26,30 +26,25 @@
   "finishGraceMinutes": 10,
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
-  "nextStartAt": "2026-12-24T19:05:18.036258+00:00",
-  "phase": "running",
+  "nextStartAt": "2026-12-24T18:10:51.490952+00:00",
+  "phase": "interval",
   "recoveredAttempt": null,
   "admission": {
     "ready": false,
     "reason": "interval",
-    "eligibleAt": "2026-12-24T19:05:18.036258+00:00",
+    "eligibleAt": "2026-12-24T18:10:51.490952+00:00",
     "windowEndAt": "2026-12-24T22:00:00+00:00"
   },
-  "activeAttempt": {
-    "requestId": "issue-60-dot-ichikawa-houseki-20261028",
-    "startedAt": "2026-12-24T18:00:18.036261+00:00",
-    "limitAt": "2026-12-24T18:55:18.036258+00:00"
-  },
+  "activeAttempt": null,
   "lastAttempt": {
-    "requestId": "issue-25-manga23-20261019-repair1-batch-03",
-    "endedAt": "2026-12-24T06:11:24.444505+00:00"
+    "requestId": "issue-60-dot-ichikawa-houseki-20261028",
+    "endedAt": "2026-12-24T18:00:51.490956+00:00"
   },
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
     "completed": 43,
-    "awaiting-recovery": 5,
-    "running": 1
+    "awaiting-recovery": 6
   },
   "issueIntake": {
     "collection-control/issue-sources/25.json": {
@@ -196,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-24T18:00:33.134089+00:00"
+  "checkedAt": "2026-12-24T18:01:32.594307+00:00"
 }
