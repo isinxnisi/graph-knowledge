@@ -43,7 +43,8 @@
   "controlError": null,
   "requestsByPhase": {
     "blocked": 13,
-    "completed": 43,
+    "completed": 42,
+    "retry-wait": 1,
     "awaiting-recovery": 6
   },
   "issueIntake": {
@@ -188,8 +189,8 @@
     },
     "issue-25-utc-recovery-09": {
       "predecessor": "issue-25-manga23-20261019-repair1-batch-10",
-      "phase": "completed"
+      "phase": "retry-wait"
     }
   },
-  "checkedAt": "2026-12-27T15:24:59.807487+00:00"
+  "checkedAt": "2026-12-27T15:33:52.203840+00:00"
 }
