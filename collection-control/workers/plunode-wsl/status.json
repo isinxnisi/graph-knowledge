@@ -27,13 +27,13 @@
   "workflowLimitMinutes": 55,
   "cycleLimitMinutes": 57,
   "nextStartAt": "2026-12-30T18:25:21.715370+00:00",
-  "phase": "ready",
+  "phase": "closing-window",
   "recoveredAttempt": null,
   "admission": {
-    "ready": true,
-    "reason": "ready",
-    "eligibleAt": null,
-    "windowEndAt": "2026-12-30T22:00:00+00:00"
+    "ready": false,
+    "reason": "closing-window",
+    "eligibleAt": "2026-12-31T00:00:00+00:00",
+    "windowEndAt": "2026-12-31T03:00:00+00:00"
   },
   "activeAttempt": null,
   "lastAttempt": {
@@ -191,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-30T21:31:44.588174+00:00"
+  "checkedAt": "2026-12-30T21:45:14.512600+00:00"
 }
