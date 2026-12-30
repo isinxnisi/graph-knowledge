@@ -108,9 +108,8 @@
       "checkedAt": "2026-12-21T22:20:21+00:00"
     },
     "collection-control/issue-sources/61.json": {
-      "status": "held",
-      "reason": "Remote end closed connection without response",
-      "checkedAt": "2026-12-30T09:47:50+00:00"
+      "status": "registered: issue-61-dot-gotouge-kimetsu-20261028",
+      "checkedAt": "2026-12-30T09:49:51+00:00"
     },
     "collection-control/issue-sources/62.json": {
       "status": "registered: issue-62-dot-akutami-jujutsu-20261028",
@@ -192,5 +191,5 @@
       "phase": "completed"
     }
   },
-  "checkedAt": "2026-12-30T09:49:11.920741+00:00"
+  "checkedAt": "2026-12-30T09:51:44.930019+00:00"
 }
